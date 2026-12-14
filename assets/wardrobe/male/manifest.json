@@ -8,11 +8,12 @@
     "shortHair": {
       "bang": "male-bang-01",
       "side": "male-side-01",
+      "hat": null,
       "eye": "male-eye-01",
-      "brow": null,
-      "mouth": "male-mouth-02",
-      "blush": null,
-      "top": "male-top-01",
+      "brow": "male-brow-01",
+      "mouth": "male-mouth-01",
+      "blush": "male-blush-01",
+      "top": "male-top-02",
       "bottom": "male-bottom-01",
       "outfit": null,
       "shoe": null,
@@ -56,14 +57,6 @@
       {
         "id": "male-bang-09",
         "label": "앞머리 9"
-      },
-      {
-        "id": "male-bang-10",
-        "label": "앞머리 10"
-      },
-      {
-        "id": "male-bang-11",
-        "label": "앞머리 11"
       }
     ],
     "side": [
@@ -101,11 +94,27 @@
         "id": "male-side-07",
         "label": "옆머리 7",
         "face": "face-01"
+      }
+    ],
+    "hat": [
+      {
+        "id": "male-hat-beret",
+        "label": "군인 베레모",
+        "named": true,
+        "hideHair": true
       },
       {
-        "id": "male-side-08",
-        "label": "옆머리 8",
-        "face": "face-01"
+        "id": "male-hat-bald",
+        "label": "대머리",
+        "named": true,
+        "hideHair": true,
+        "isBald": true
+      },
+      {
+        "id": "male-hat-shortcut",
+        "label": "숏컷",
+        "named": true,
+        "hideHair": true
       }
     ],
     "eye": [
@@ -150,10 +159,6 @@
       {
         "id": "male-brow-03",
         "label": "눈썹 3"
-      },
-      {
-        "id": "male-brow-04",
-        "label": "눈썹 4"
       }
     ],
     "mouth": [
@@ -264,14 +269,6 @@
       {
         "id": "male-top-14",
         "label": "상의 14"
-      },
-      {
-        "id": "male-top-15",
-        "label": "상의 15"
-      },
-      {
-        "id": "male-top-16",
-        "label": "상의 16"
       }
     ],
     "bottom": [
@@ -307,15 +304,19 @@
     "outfit": [
       {
         "id": "male-outfit-01",
-        "label": "롱패딩"
+        "label": "전신 1"
       },
       {
         "id": "male-outfit-02",
-        "label": "삐에로"
+        "label": "전신 2"
       },
       {
         "id": "male-outfit-03",
-        "label": "잠옷"
+        "label": "전신 3"
+      },
+      {
+        "id": "male-outfit-04",
+        "label": "전신 4"
       }
     ],
     "shoe": [
@@ -334,37 +335,21 @@
     ],
     "accessory": [
       {
-        "id": "male-acc-01",
-        "label": "곰돌이 머리띠"
+        "id": "male-acc-headset",
+        "label": "헤드셋",
+        "named": true,
+        "isHeadset": true
       },
       {
-        "id": "male-acc-02",
-        "label": "다크서클"
+        "id": "male-acc-glasses",
+        "label": "안경",
+        "named": true
       },
       {
-        "id": "male-acc-03",
-        "label": "목도리"
-      },
-      {
-        "id": "male-acc-04",
-        "label": "반창고"
-      },
-      {
-        "id": "male-acc-05",
-        "label": "삐에로 코"
-      },
-      {
-        "id": "male-acc-06",
-        "label": "수염"
-      },
-      {
-        "id": "male-acc-07",
-        "label": "캡모자",
-        "hideHair": true
-      },
-      {
-        "id": "male-acc-08",
-        "label": "헤드셋"
+        "id": "male-acc-clown-nose",
+        "label": "삐에로 코",
+        "named": true,
+        "hideMouth": true
       }
     ]
   }

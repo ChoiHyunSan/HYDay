@@ -2,8 +2,32 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { PNG } = require('pngjs');
 
-const sections = ['bang', 'side', 'eye', 'brow', 'mouth', 'blush', 'top', 'bottom', 'outfit', 'shoe', 'accessory'];
-const optionalSections = new Set(['brow', 'blush', 'outfit', 'shoe', 'accessory']);
+const sections = [
+  'bang',
+  'side',
+  'hat',
+  'eye',
+  'brow',
+  'mouth',
+  'blush',
+  'top',
+  'bottom',
+  'outfit',
+  'shoe',
+  'accessory',
+];
+const optionalSections = new Set([
+  'bang',
+  'side',
+  'hat',
+  'brow',
+  'blush',
+  'top',
+  'bottom',
+  'outfit',
+  'shoe',
+  'accessory',
+]);
 const validId = (id) => typeof id === 'string' && /^[a-z][a-z0-9-]*$/.test(id);
 const data = (bytes) => 'data:image/png;base64,' + bytes.toString('base64');
 
@@ -50,7 +74,7 @@ function cropped(image) {
   return { x, y, width, height, uri: data(encodeOptimizedPng(tile)) };
 }
 
-function compileCatalog(root) {
+function compileCatalog(root, kit) {
   const read = (file) => fs.readFileSync(path.join(root, file));
   const manifest = JSON.parse(read('manifest.json'));
   const { width, height, faces, defaults, groups } = manifest;
@@ -93,7 +117,7 @@ function compileCatalog(root) {
       throw new Error(`Missing wardrobe section "${section}" in ${root}`);
     }
     const ids = new Set();
-    catalog.groups[section] = list.map(({ id, label, face, hideHair }) => {
+    catalog.groups[section] = list.map(({ id, label, face, named, hideHair, hideMouth, isBald, isHeadset }) => {
       if (!validId(id) || ids.has(id) || !label || (face != null && !faces.includes(face))) {
         throw new Error(`Invalid or duplicate wardrobe entry: ${section}/${id}`);
       }
@@ -113,7 +137,11 @@ function compileCatalog(root) {
         thumb: data(read(`${prefix}/thumbnail.png`)),
       };
       if (face != null) entry.face = face;
+      if (named) entry.named = true;
       if (hideHair) entry.hideHair = true;
+      if (hideMouth) entry.hideMouth = true;
+      if (isBald) entry.isBald = true;
+      if (isHeadset) entry.isHeadset = true;
       return entry;
     });
 
@@ -130,7 +158,8 @@ function compileCatalog(root) {
 
     for (const [profile, selection] of Object.entries(defaults)) {
       const value = selection[section];
-      if (!ids.has(value) && !(optionalSections.has(section) && value === null)) {
+      const canBeNull = optionalSections.has(section) && !(kit === 'female' && section === 'side');
+      if (!ids.has(value) && !(canBeNull && value === null)) {
         throw new Error(`Replace the removed default ${section} in ${profile}.`);
       }
     }
@@ -191,7 +220,7 @@ function downsampleHalf(src) {
   return out;
 }
 
-function renderDefaultAvatar(root, manifest, profileKey, outPath) {
+function renderDefaultAvatar(root, manifest, kit, profileKey, outPath) {
   const selection = manifest.defaults[profileKey] || manifest.defaults.shortHair;
   const decode = (file) => PNG.sync.read(fs.readFileSync(path.join(root, file)));
   const canvas = new PNG({ width: manifest.width, height: manifest.height });
@@ -201,6 +230,7 @@ function renderDefaultAvatar(root, manifest, profileKey, outPath) {
     return manifest.groups[section].find((item) => item.id === id);
   };
   const side = findEntry('side');
+  const hat = findEntry('hat');
   const shoe = findEntry('shoe');
   const bottom = findEntry('bottom');
   const top = findEntry('top');
@@ -211,23 +241,40 @@ function renderDefaultAvatar(root, manifest, profileKey, outPath) {
   const brow = findEntry('brow');
   const eye = findEntry('eye');
   const accessory = findEntry('accessory');
-  const hideHair = Boolean(accessory && accessory.hideHair);
+  const hideHair = Boolean(hat && hat.hideHair);
+  const hideMouth = Boolean(accessory && accessory.hideMouth);
   const faceId = (side && side.face) || manifest.faces[0];
 
-  const layerFiles = [
-    !hideHair && side ? `side/${side.id}/art.png` : null,
-    'base/body.png',
-    shoe ? `shoe/${shoe.id}/art.png` : null,
-    !outfit && bottom ? `bottom/${bottom.id}/art.png` : null,
-    outfit ? `outfit/${outfit.id}/art.png` : top ? `top/${top.id}/art.png` : null,
-    `base/${faceId}.png`,
-    !hideHair && bang ? `bang/${bang.id}/art.png` : null,
-    blush ? `blush/${blush.id}/art.png` : null,
-    mouth ? `mouth/${mouth.id}/art.png` : null,
-    brow ? `brow/${brow.id}/art.png` : null,
-    eye ? `eye/${eye.id}/art.png` : null,
-    accessory ? `accessory/${accessory.id}/art.png` : null,
-  ].filter(Boolean);
+  const layerFiles = kit === 'male'
+    ? [
+        !hideHair && side ? `side/${side.id}/art.png` : null,
+        'base/body.png',
+        shoe ? `shoe/${shoe.id}/art.png` : null,
+        !outfit && bottom ? `bottom/${bottom.id}/art.png` : null,
+        outfit ? `outfit/${outfit.id}/art.png` : top ? `top/${top.id}/art.png` : null,
+        `base/${faceId}.png`,
+        !hideHair && bang ? `bang/${bang.id}/art.png` : null,
+        hat ? `hat/${hat.id}/art.png` : null,
+        blush ? `blush/${blush.id}/art.png` : null,
+        !hideMouth && mouth ? `mouth/${mouth.id}/art.png` : null,
+        brow ? `brow/${brow.id}/art.png` : null,
+        eye ? `eye/${eye.id}/art.png` : null,
+        accessory ? `accessory/${accessory.id}/art.png` : null,
+      ].filter(Boolean)
+    : [
+        side ? `side/${side.id}/art.png` : null,
+        'base/body.png',
+        shoe ? `shoe/${shoe.id}/art.png` : null,
+        !outfit && bottom ? `bottom/${bottom.id}/art.png` : null,
+        outfit ? `outfit/${outfit.id}/art.png` : top ? `top/${top.id}/art.png` : null,
+        `base/${faceId}.png`,
+        blush ? `blush/${blush.id}/art.png` : null,
+        bang ? `bang/${bang.id}/art.png` : null,
+        !hideMouth && mouth ? `mouth/${mouth.id}/art.png` : null,
+        brow ? `brow/${brow.id}/art.png` : null,
+        eye ? `eye/${eye.id}/art.png` : null,
+        accessory ? `accessory/${accessory.id}/art.png` : null,
+      ].filter(Boolean);
 
   for (const file of layerFiles) {
     blendOver(canvas, decode(file));
@@ -245,17 +292,19 @@ function renderDefaultAvatar(root, manifest, profileKey, outPath) {
 
 const wardrobe = path.join(__dirname, '..', 'assets', 'wardrobe');
 const defaultAvatarsDir = path.join(__dirname, '..', 'assets', 'design', 'avatars');
-compileCatalog(wardrobe);
-compileCatalog(path.join(wardrobe, 'male'));
+compileCatalog(wardrobe, 'female');
+compileCatalog(path.join(wardrobe, 'male'), 'male');
 renderDefaultAvatar(
   path.join(wardrobe, 'male'),
   JSON.parse(fs.readFileSync(path.join(wardrobe, 'male', 'manifest.json'), 'utf-8')),
+  'male',
   'shortHair',
   path.join(defaultAvatarsDir, 'default-male.png'),
 );
 renderDefaultAvatar(
   wardrobe,
   JSON.parse(fs.readFileSync(path.join(wardrobe, 'manifest.json'), 'utf-8')),
+  'female',
   'longHair',
   path.join(defaultAvatarsDir, 'default-female.png'),
 );

@@ -405,9 +405,11 @@ export function seedCoupleJournal(today = localDate()): CoupleJournal {
           studio: {
             bang: 'male-bang-04',
             side: 'male-side-03',
+            hat: null,
             eye: 'male-eye-04',
             brow: 'male-brow-02',
             mouth: 'male-mouth-05',
+            blush: 'male-blush-01',
             top: 'male-top-05',
             bottom: 'male-bottom-03',
           },
@@ -417,9 +419,11 @@ export function seedCoupleJournal(today = localDate()): CoupleJournal {
           studio: {
             bang: 'bang-04',
             side: 'side-12',
+            hat: null,
             eye: 'eye-01',
             brow: 'brow-03',
             mouth: 'mouth-07',
+            blush: 'blush-01',
             top: 'top-03',
             bottom: 'bottom-07',
           },

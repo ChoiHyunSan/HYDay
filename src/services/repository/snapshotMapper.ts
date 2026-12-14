@@ -37,6 +37,7 @@ export type SyncVersions = {
 const STUDIO_KEYS = [
   'bang',
   'side',
+  'hat',
   'eye',
   'brow',
   'mouth',
@@ -48,34 +49,49 @@ const STUDIO_KEYS = [
   'accessory',
 ] as const;
 
+const NULLABLE_STUDIO_KEYS = new Set<string>([
+  'bang',
+  'side',
+  'hat',
+  'brow',
+  'blush',
+  'top',
+  'bottom',
+  'outfit',
+  'shoe',
+  'accessory',
+]);
+
 function serializeLook(look?: AvatarLook): Record<string, string> | undefined {
   if (!look?.studio) return undefined;
   const out: Record<string, string> = {};
   for (const key of STUDIO_KEYS) {
     const val = look.studio[key];
     if (typeof val === 'string') out[key] = val;
-    else if (key === 'brow' && val === null) out[key] = '';
+    else if (val === null && NULLABLE_STUDIO_KEYS.has(key)) out[key] = '';
   }
   return Object.keys(out).length ? out : undefined;
 }
 
 function deserializeLook(kit: AvatarKit, raw?: Record<string, string>): AvatarLook | undefined {
   if (!raw || typeof raw !== 'object' || Object.keys(raw).length === 0) return undefined;
-  if (!raw.bang || !raw.eye || !raw.mouth || !raw.top || !raw.bottom) return undefined;
+  if (!raw.eye || !raw.mouth) return undefined;
+  const opt = (key: string) => (key in raw ? (raw[key] ? raw[key] : null) : undefined);
   return {
     kit,
     studio: {
-      bang: raw.bang,
-      side: raw.side ?? '',
+      bang: opt('bang'),
+      side: opt('side'),
+      hat: opt('hat'),
       eye: raw.eye,
-      brow: raw.brow ? raw.brow : null,
+      brow: opt('brow'),
       mouth: raw.mouth,
-      ...(raw.blush ? { blush: raw.blush } : {}),
-      top: raw.top,
-      bottom: raw.bottom,
-      ...(raw.outfit ? { outfit: raw.outfit } : {}),
-      ...(raw.shoe ? { shoe: raw.shoe } : {}),
-      ...(raw.accessory ? { accessory: raw.accessory } : {}),
+      blush: opt('blush'),
+      top: opt('top'),
+      bottom: opt('bottom'),
+      outfit: opt('outfit'),
+      shoe: opt('shoe'),
+      accessory: opt('accessory'),
     },
   };
 }

@@ -1,7 +1,16 @@
 import { memo } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
-import { illustratedBackgrounds, isIllustratedBackground } from '../../avatar/avatarBackgrounds';
-import { StudioAvatar } from '../../avatar/avatarStudio';
+import {
+  DEFAULT_AVATAR_BACKGROUND,
+  FEMALE_FOOT_OFFSET_RATIO,
+  STAGE_ASPECT_RATIO,
+  STAGE_BOTTOM_INSET_RATIO,
+  STAGE_CHAR_WIDTH_RATIO,
+  STAGE_SIDE_INSET_RATIO,
+  illustratedBackgrounds,
+  isIllustratedBackground,
+} from '../../avatar/avatarBackgrounds';
+import { StudioAvatar, studioHeight, studioWidth } from '../../avatar/avatarStudio';
 import { useLayout } from '../../../shared/ui/ui';
 import type { CoupleJournal, PersonIndex } from '../coupleJournal';
 
@@ -9,7 +18,6 @@ const homeAvatars = [
   require('../../../../assets/design/avatars/default-male.png'),
   require('../../../../assets/design/avatars/default-female.png'),
 ];
-const STAGE_RATIO = 1024 / 526;
 
 export const CouplePair = memo(function CouplePair({
   data,
@@ -24,17 +32,19 @@ export const CouplePair = memo(function CouplePair({
   const lowLandscape = columns && height < 500;
   const outfitSet = data.outfitSets?.[owner];
   const pairLooks = [outfitSet?.male, outfitSet?.female] as const;
-  const rawBg = outfitSet?.background ?? 'space';
+  const rawBg = outfitSet?.background ?? DEFAULT_AVATAR_BACKGROUND;
   const illustratedBg = isIllustratedBackground(rawBg) ? illustratedBackgrounds[rawBg] : undefined;
   const setBg = !illustratedBg && rawBg !== 'transparent' ? rawBg : undefined;
 
   const maxStageWidth = columns ? Math.min(width * 0.48, 380) : Math.min(width - (small ? 12 : 8), 420);
   const stageWidth = lowLandscape ? Math.min(maxStageWidth, 260) : small ? Math.min(maxStageWidth, 356) : maxStageWidth;
-  const stageHeight = Math.round(stageWidth / STAGE_RATIO);
-  const avatarWidth = Math.round(stageWidth * (illustratedBg ? 0.255 : 0.285));
-  const avatarHeight = Math.round(avatarWidth * 1.24);
-  const avatarBottom = Math.round(stageHeight * (illustratedBg ? 0.19 : 0.06));
-  const avatarGap = Math.round(stageWidth * 0.025);
+  const stageHeight = Math.round(stageWidth / STAGE_ASPECT_RATIO);
+  const charWidth = stageWidth * STAGE_CHAR_WIDTH_RATIO;
+  const charHeight = charWidth * (studioHeight / studioWidth);
+  const sideInset = stageWidth * STAGE_SIDE_INSET_RATIO;
+  const bottomInset = stageHeight * STAGE_BOTTOM_INSET_RATIO;
+  const femaleDrop = charHeight * FEMALE_FOOT_OFFSET_RATIO;
+  const shadowColor = illustratedBg ? 'rgba(34, 72, 34, 0.22)' : 'rgba(126, 154, 120, 0.22)';
 
   return (
     <View
@@ -43,27 +53,53 @@ export const CouplePair = memo(function CouplePair({
         { width: stageWidth, height: stageHeight },
         small && styles.galleryStage,
         lowLandscape && styles.stageLandscape,
-        setBg ? [styles.stageFramed, { backgroundColor: setBg }] : undefined,
+        Boolean(illustratedBg || setBg) && styles.stageFramed,
+        setBg ? { backgroundColor: setBg } : undefined,
       ]}
       accessible={false}
     >
       {illustratedBg && (
-        <Image source={illustratedBg} resizeMode="contain" style={styles.illustratedBg} />
+        <Image source={illustratedBg} resizeMode="cover" style={styles.illustratedBg} />
       )}
-      <View style={[styles.pairRow, { bottom: avatarBottom, gap: avatarGap }]}>
-        {([0, 1] as const).map((index) => {
-          const look = pairLooks[index];
-          return (
-            <View key={index} style={{ width: avatarWidth, height: avatarHeight }}>
+      {([0, 1] as const).map((index) => {
+        const isFemale = index === 1;
+        const look = pairLooks[index];
+        const posStyle = isFemale ? { right: sideInset } : { left: sideInset };
+        return (
+          <View
+            key={index}
+            style={[
+              styles.characterAnchor,
+              posStyle,
+              { width: charWidth, height: charHeight, bottom: bottomInset },
+            ]}
+          >
+            <View
+              style={[
+                styles.shadow,
+                {
+                  width: charWidth * 0.56,
+                  height: Math.max(6, charWidth * 0.12),
+                  backgroundColor: shadowColor,
+                },
+              ]}
+            />
+            <View
+              style={[
+                styles.canvasWrap,
+                { width: charWidth, height: charHeight },
+                isFemale ? { transform: [{ translateY: femaleDrop }] } : undefined,
+              ]}
+            >
               {!look ? (
                 <Image source={homeAvatars[index]} resizeMode="contain" style={styles.homeAvatar} />
               ) : (
                 <StudioAvatar look={look} />
               )}
             </View>
-          );
-        })}
-      </View>
+          </View>
+        );
+      })}
     </View>
   );
 });
@@ -72,12 +108,10 @@ const styles = StyleSheet.create({
   stage: {
     alignSelf: 'center',
     position: 'relative',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
     marginVertical: 2,
   },
   stageFramed: {
-    borderRadius: 20,
+    borderRadius: 16,
     overflow: 'hidden',
   },
   stageLandscape: {
@@ -96,13 +130,19 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  pairRow: {
+  characterAnchor: {
     position: 'absolute',
-    left: 0,
-    right: 0,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'flex-end',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+  },
+  shadow: {
+    position: 'absolute',
+    bottom: 1,
+    borderRadius: 999,
+  },
+  canvasWrap: {
+    position: 'absolute',
+    bottom: 0,
   },
   homeAvatar: {
     width: '100%',

@@ -9,10 +9,11 @@
     "shortHair": {
       "bang": "bang-01",
       "side": "side-01",
-      "eye": "eye-02",
+      "hat": null,
+      "eye": "eye-01",
       "brow": "brow-01",
       "mouth": "mouth-01",
-      "blush": null,
+      "blush": "blush-01",
       "top": "top-01",
       "bottom": "bottom-01",
       "outfit": null,
@@ -21,13 +22,14 @@
     },
     "longHair": {
       "bang": "bang-01",
-      "side": "side-04",
-      "eye": "eye-02",
+      "side": "side-01",
+      "hat": null,
+      "eye": "eye-01",
       "brow": "brow-01",
       "mouth": "mouth-01",
-      "blush": null,
+      "blush": "blush-01",
       "top": "top-01",
-      "bottom": "bottom-06",
+      "bottom": "bottom-01",
       "outfit": null,
       "shoe": null,
       "accessory": null
@@ -75,105 +77,96 @@
     "side": [
       {
         "id": "side-01",
-        "label": "옆머리1-1",
+        "label": "옆머리 1-1",
         "face": "face-01"
       },
       {
         "id": "side-02",
-        "label": "옆머리1-2",
+        "label": "옆머리 1-2",
         "face": "face-01"
       },
       {
         "id": "side-03",
-        "label": "옆머리1-3",
+        "label": "옆머리 1-3",
         "face": "face-01"
       },
       {
         "id": "side-04",
-        "label": "옆머리1-4",
+        "label": "옆머리 1-4",
         "face": "face-01"
       },
       {
         "id": "side-05",
-        "label": "옆머리1-5",
+        "label": "옆머리 1-5",
         "face": "face-01"
       },
       {
         "id": "side-06",
-        "label": "옆머리1-6",
+        "label": "옆머리 1-6",
         "face": "face-01"
       },
       {
         "id": "side-07",
-        "label": "옆머리1-7",
+        "label": "옆머리 1-7",
         "face": "face-01"
       },
       {
         "id": "side-08",
-        "label": "옆머리2-1",
+        "label": "옆머리 2-1",
         "face": "face-02"
       },
       {
         "id": "side-09",
-        "label": "옆머리2-2",
+        "label": "옆머리 2-2",
         "face": "face-02"
       },
       {
         "id": "side-10",
-        "label": "옆머리2-3",
+        "label": "옆머리 2-3",
         "face": "face-02"
       },
       {
         "id": "side-11",
-        "label": "옆머리2-4",
+        "label": "옆머리 2-4",
         "face": "face-02"
       },
       {
         "id": "side-12",
-        "label": "옆머리2-5",
+        "label": "옆머리 2-5",
         "face": "face-02"
       },
       {
         "id": "side-13",
-        "label": "옆머리2-6",
+        "label": "옆머리 2-6",
         "face": "face-02"
       },
       {
         "id": "side-14",
-        "label": "옆머리2-7",
+        "label": "옆머리 2-7",
         "face": "face-02"
       },
       {
         "id": "side-15",
-        "label": "옆머리2-8",
+        "label": "옆머리 2-8",
         "face": "face-02"
       },
       {
         "id": "side-16",
-        "label": "옆머리2-9",
+        "label": "옆머리 2-9",
         "face": "face-02"
       },
       {
         "id": "side-17",
-        "label": "옆머리2-10",
+        "label": "옆머리 2-10",
         "face": "face-02"
       },
       {
         "id": "side-18",
-        "label": "옆머리2-11",
-        "face": "face-02"
-      },
-      {
-        "id": "side-19",
-        "label": "옆머리2-12",
-        "face": "face-02"
-      },
-      {
-        "id": "side-20",
-        "label": "옆머리2-13",
+        "label": "옆머리 2-11",
         "face": "face-02"
       }
     ],
+    "hat": [],
     "eye": [
       {
         "id": "eye-01",
@@ -202,18 +195,6 @@
       {
         "id": "eye-07",
         "label": "눈 7"
-      },
-      {
-        "id": "eye-08",
-        "label": "눈 8"
-      },
-      {
-        "id": "eye-09",
-        "label": "눈 9"
-      },
-      {
-        "id": "eye-10",
-        "label": "눈 10"
       }
     ],
     "brow": [
@@ -228,14 +209,6 @@
       {
         "id": "brow-03",
         "label": "눈썹 3"
-      },
-      {
-        "id": "brow-04",
-        "label": "눈썹 4"
-      },
-      {
-        "id": "brow-05",
-        "label": "눈썹 5"
       }
     ],
     "mouth": [
@@ -278,14 +251,6 @@
       {
         "id": "mouth-10",
         "label": "입 10"
-      },
-      {
-        "id": "mouth-11",
-        "label": "입 11"
-      },
-      {
-        "id": "mouth-12",
-        "label": "입 12"
       }
     ],
     "blush": [
@@ -354,10 +319,6 @@
       {
         "id": "top-12",
         "label": "상의 12"
-      },
-      {
-        "id": "top-13",
-        "label": "상의 13"
       }
     ],
     "bottom": [
@@ -396,32 +357,42 @@
       {
         "id": "bottom-09",
         "label": "하의 9"
+      },
+      {
+        "id": "bottom-10",
+        "label": "하의 10"
       }
     ],
     "outfit": [
       {
         "id": "outfit-01",
-        "label": "공주 드레스"
+        "label": "공주 드레스",
+        "named": true
       },
       {
         "id": "outfit-02",
-        "label": "드레스"
+        "label": "볼레로 원피스",
+        "named": true
       },
       {
         "id": "outfit-03",
-        "label": "롱패딩"
+        "label": "트렌치코트",
+        "named": true
       },
       {
         "id": "outfit-04",
-        "label": "볼레로 원피스"
+        "label": "롱패딩",
+        "named": true
       },
       {
         "id": "outfit-05",
-        "label": "삐에로"
+        "label": "잠옷",
+        "named": true
       },
       {
         "id": "outfit-06",
-        "label": "잠옷"
+        "label": "삐에로 옷",
+        "named": true
       }
     ],
     "shoe": [
@@ -444,49 +415,41 @@
     ],
     "accessory": [
       {
-        "id": "acc-01",
-        "label": "가방"
+        "id": "acc-heart-pin",
+        "label": "하트핀",
+        "named": true
       },
       {
-        "id": "acc-02",
-        "label": "다크서클"
+        "id": "acc-hairpin",
+        "label": "실핀",
+        "named": true
       },
       {
-        "id": "acc-03",
-        "label": "머리띠"
+        "id": "acc-crown",
+        "label": "왕관",
+        "named": true
       },
       {
-        "id": "acc-04",
-        "label": "목도리"
+        "id": "acc-bandaid",
+        "label": "반창고",
+        "named": true
       },
       {
-        "id": "acc-05",
-        "label": "삐에로 코"
+        "id": "acc-headset",
+        "label": "헤드셋",
+        "named": true,
+        "isHeadset": true
       },
       {
-        "id": "acc-06",
-        "label": "실핀"
+        "id": "acc-glasses",
+        "label": "안경",
+        "named": true
       },
       {
-        "id": "acc-07",
-        "label": "왕관"
-      },
-      {
-        "id": "acc-08",
-        "label": "반창고"
-      },
-      {
-        "id": "acc-09",
-        "label": "캡모자",
-        "hideHair": true
-      },
-      {
-        "id": "acc-10",
-        "label": "하트핀"
-      },
-      {
-        "id": "acc-11",
-        "label": "헤드셋"
+        "id": "acc-clown-nose",
+        "label": "삐에로 코",
+        "named": true,
+        "hideMouth": true
       }
     ]
   }

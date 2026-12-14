@@ -417,33 +417,36 @@ async function verify(browser, viewport, capture) {
     assert.ok(indPartner && indPartner.x < viewport.width / 4, `expected partner indicator on left, got x=${indPartner?.x}`);
     await shot('10b-daylog-partner');
 
-    // Avatar Dressing from Home (11 categories, non-destructive cap & outfit, 4 illustrated backgrounds)
+    // Avatar Dressing from Home (5 main tabs, sub-tabs, hidden badges/dots, bald+headset rule, backgrounds)
     await tab('홈').click();
     await button('아바타 꾸미기').click();
     const mannequin = page.getByTestId('mannequin');
     await mannequin.waitFor({ state: 'visible' });
     await shot('14-avatar-dressing');
-    await page.getByRole('radio', { name: '앞머리 5', exact: true }).click();
-    // Non-destructive full outfit check
-    await dialog.getByRole('tab', { name: '전신 의상', exact: true }).click();
+    await dialog.getByRole('radio', { name: '앞머리 5', exact: true }).click();
+    // Non-destructive full outfit check + orange dot & hidden badge + auto-unhide
+    await dialog.getByRole('tab', { name: '옷', exact: true }).click();
+    await dialog.getByRole('tab', { name: '전신', exact: true }).click();
     await dialog.getByRole('radio', { name: '공주 드레스', exact: true }).click();
+    await dialog.getByTestId('wardrobe-hidden-status').waitFor();
+    await dialog.getByTestId('hidden-dot-top').waitFor();
     await dialog.getByRole('tab', { name: '상의', exact: true }).click();
-    await dialog.getByTestId('wardrobe-override-banner').waitFor();
-    await dialog.getByRole('button', { name: '전신 의상 벗기', exact: true }).click();
-    assert.equal(await dialog.getByTestId('wardrobe-override-banner').count(), 0);
-    // Non-destructive cap check
+    await dialog.getByTestId('avatar-choice-hidden').waitFor();
+    await dialog.getByRole('radio', { name: '상의 2', exact: true }).click();
+    assert.equal(await dialog.getByTestId('wardrobe-hidden-status').count(), 0);
+    // Male kit edit + bald/headset rule
+    await dialog.getByRole('button', { name: '남자 꾸미기', exact: true }).click();
+    await dialog.getByRole('tab', { name: '머리', exact: true }).click();
+    await dialog.getByRole('tab', { name: '모자·특수헤어', exact: true }).click();
+    await dialog.getByRole('radio', { name: '대머리', exact: true }).click();
     await dialog.getByRole('tab', { name: '악세사리', exact: true }).click();
-    await dialog.getByRole('radio', { name: '캡모자', exact: true }).click();
+    await dialog.getByTestId('avatar-choice-disabled').waitFor();
+    await dialog.getByRole('tab', { name: '머리', exact: true }).click();
     await dialog.getByRole('tab', { name: '앞머리', exact: true }).click();
-    await dialog.getByTestId('wardrobe-override-banner').waitFor();
-    await dialog.getByRole('button', { name: '캡모자 벗기', exact: true }).click();
-    assert.equal(await dialog.getByTestId('wardrobe-override-banner').count(), 0);
-    assert.equal(await dialog.getByRole('radio', { name: '앞머리 5', exact: true }).getAttribute('aria-checked'), 'true');
-    // Male kit edit
-    await button('남자 캐릭터').click();
-    await page.getByRole('radio', { name: '앞머리 3', exact: true }).click();
-    // Background picker (4 official illustrated backgrounds + solid colors)
+    await dialog.getByRole('radio', { name: '앞머리 3', exact: true }).click();
+    // Background picker (없음 + 사과나무 언덕 + 우주 + 고양이 + 바다)
     await dialog.getByRole('tab', { name: '배경', exact: true }).click();
+    await dialog.getByRole('radio', { name: '사과나무 언덕 배경', exact: true }).waitFor();
     await dialog.getByRole('radio', { name: '고양이 배경', exact: true }).click();
     await shot('14b-avatar-backgrounds');
     await button('코디 저장하기').click();

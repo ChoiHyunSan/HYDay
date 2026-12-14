@@ -11,14 +11,15 @@ export type AvatarKit = 'female' | 'male';
 export type StudioAvatarLook = {
   kit?: AvatarKit;
   studio: {
-    bang: string;
-    side: string;
+    bang?: string | null;
+    side?: string | null;
+    hat?: string | null;
     eye: string;
-    brow: string | null;
+    brow?: string | null;
     mouth: string;
     blush?: string | null;
-    top: string;
-    bottom: string;
+    top?: string | null;
+    bottom?: string | null;
     outfit?: string | null;
     shoe?: string | null;
     accessory?: string | null;
