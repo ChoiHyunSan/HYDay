@@ -11,17 +11,13 @@ export {
 
 export const illustratedBackgrounds: Record<string, ImageSourcePropType> = {
   apple: require('../../../assets/design/backgrounds/apple-hill.jpg'),
-  space: require('../../../assets/design/backgrounds/space.png'),
-  cat: require('../../../assets/design/backgrounds/cat.png'),
-  sea: require('../../../assets/design/backgrounds/sea.png'),
+  space: require('../../../assets/design/backgrounds/space-planet.jpg'),
 };
 
 export const avatarBackgrounds = [
   { label: '없음', value: 'transparent', kind: 'none' as const },
   { label: '사과나무 언덕', value: 'apple', kind: 'image' as const },
   { label: '우주', value: 'space', kind: 'image' as const },
-  { label: '고양이', value: 'cat', kind: 'image' as const },
-  { label: '바다', value: 'sea', kind: 'image' as const },
 ] as const;
 
 export function isIllustratedBackground(value?: string): value is keyof typeof illustratedBackgrounds {

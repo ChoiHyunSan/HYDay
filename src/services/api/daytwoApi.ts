@@ -22,6 +22,12 @@ export type ApiOutfitSet = {
   background?: string;
 };
 
+export type ApiSavedOutfit = {
+  id: string;
+  outfitSet: ApiOutfitSet;
+  createdAt: string;
+};
+
 export type ApiSpaceMember = {
   id?: string;
   userId?: string;
@@ -512,6 +518,25 @@ export class DayTwoApiClient {
       `/v1/spaces/${encodeURIComponent(spaceId)}/daylogs/${encodeURIComponent(daylogId)}/comments/${encodeURIComponent(commentId)}`,
       { method: 'DELETE' },
     );
+  }
+
+  // --- Saved Couple Outfits ---
+
+  listSavedOutfits(): Promise<{ items: ApiSavedOutfit[] }> {
+    return this.requestJson('/v1/saved-outfits');
+  }
+
+  createSavedOutfit(outfitSet: ApiOutfitSet): Promise<ApiSavedOutfit> {
+    return this.requestJson('/v1/saved-outfits', {
+      method: 'POST',
+      body: { outfitSet },
+    });
+  }
+
+  deleteSavedOutfit(id: string): Promise<void> {
+    return this.requestVoid(`/v1/saved-outfits/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
   }
 
   // --- Media ---

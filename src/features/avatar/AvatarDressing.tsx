@@ -63,11 +63,9 @@ import {
 } from './avatarStudio';
 import {
   MAX_SAVED_OUTFITS,
-  createSavedCoupleOutfit,
+  deleteSavedOutfitEntry,
   loadSavedOutfits,
-  persistSavedOutfits,
-  prependSavedOutfit,
-  removeSavedOutfit,
+  saveSavedOutfitEntry,
   type SavedCoupleOutfit,
 } from './savedOutfitsStore';
 import { Button, colors, fonts, Notice, Sheet, ui, useLayout } from '../../shared/ui/ui';
@@ -445,15 +443,12 @@ export function AvatarDressing({
   }
 
   async function saveToWardrobeList() {
-    const entry = createSavedCoupleOutfit({
-      male: draft.male,
-      female: draft.female,
-      background: draft.background,
-    });
-    const next = prependSavedOutfit(savedOutfits, entry);
-    setSavedOutfits(next);
     try {
-      await persistSavedOutfits(next);
+      const next = await saveSavedOutfitEntry(
+        { male: draft.male, female: draft.female, background: draft.background },
+        savedOutfits,
+      );
+      setSavedOutfits(next);
       setMessage({ text: '현재 커플 코디를 저장한 코디 목록에 추가했어요.', error: false });
     } catch {
       setMessage({ text: '저장한 코디를 보관할 수 없어요.', error: true });
@@ -461,10 +456,9 @@ export function AvatarDressing({
   }
 
   async function deleteSavedOutfit(id: string) {
-    const next = removeSavedOutfit(savedOutfits, id);
-    setSavedOutfits(next);
     try {
-      await persistSavedOutfits(next);
+      const next = await deleteSavedOutfitEntry(id, savedOutfits);
+      setSavedOutfits(next);
     } catch {
       setMessage({ text: '저장한 코디를 삭제할 수 없어요.', error: true });
     }

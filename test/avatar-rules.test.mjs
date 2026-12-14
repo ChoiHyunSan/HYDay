@@ -308,10 +308,12 @@ test('saved outfits store persists, prepends newest, caps at 20, and removes cle
   const {
     MAX_SAVED_OUTFITS,
     createSavedCoupleOutfit,
+    deleteSavedOutfitEntry,
     loadSavedOutfits,
     persistSavedOutfits,
     prependSavedOutfit,
     removeSavedOutfit,
+    saveSavedOutfitEntry,
   } = await import('../src/features/avatar/savedOutfitsStore.ts');
 
   let list = [];
@@ -320,7 +322,7 @@ test('saved outfits store persists, prepends newest, caps at 20, and removes cle
       {
         male: studioDefault(0, 'male'),
         female: studioDefault(1, 'female'),
-        background: i % 2 === 0 ? 'apple' : 'transparent',
+        background: i % 2 === 0 ? 'apple' : 'space',
       },
       `saved-${i}`,
     );
@@ -338,4 +340,37 @@ test('saved outfits store persists, prepends newest, caps at 20, and removes cle
   const afterRemove = removeSavedOutfit(reloaded, 'saved-24');
   assert.equal(afterRemove.length, MAX_SAVED_OUTFITS - 1);
   assert.equal(afterRemove[0].id, 'saved-23');
+
+  // Remote sync round-trip (uses remote client when signed in, caches locally)
+  const remoteDb = [];
+  const fakeRemote = {
+    getSession: async () => ({ accessToken: 'tok' }),
+    listSavedOutfits: async () => ({ items: [...remoteDb] }),
+    createSavedOutfit: async (outfitSet) => {
+      const item = { id: `srv-${remoteDb.length + 1}`, outfitSet, createdAt: '2026-12-14T12:00:00.000Z' };
+      remoteDb.unshift(item);
+      return item;
+    },
+    deleteSavedOutfit: async (id) => {
+      const idx = remoteDb.findIndex((x) => x.id === id);
+      if (idx >= 0) remoteDb.splice(idx, 1);
+    },
+  };
+
+  const savedRemote = await saveSavedOutfitEntry(
+    { male: studioDefault(0, 'male'), female: studioDefault(1, 'female'), background: 'space' },
+    [],
+    fakeRemote,
+  );
+  assert.equal(savedRemote.length, 1);
+  assert.equal(savedRemote[0].id, 'srv-1');
+  assert.equal(savedRemote[0].background, 'space');
+
+  const fetchedRemote = await loadSavedOutfits(fakeRemote);
+  assert.equal(fetchedRemote.length, 1);
+  assert.equal(fetchedRemote[0].id, 'srv-1');
+
+  const afterDelRemote = await deleteSavedOutfitEntry('srv-1', fetchedRemote, fakeRemote);
+  assert.equal(afterDelRemote.length, 0);
+  assert.equal(remoteDb.length, 0);
 });

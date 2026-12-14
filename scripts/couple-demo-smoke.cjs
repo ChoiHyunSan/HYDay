@@ -444,10 +444,10 @@ async function verify(browser, viewport, capture) {
     await dialog.getByRole('tab', { name: '머리', exact: true }).click();
     await dialog.getByRole('tab', { name: '앞머리', exact: true }).click();
     await dialog.getByRole('radio', { name: '앞머리 3', exact: true }).click();
-    // Background picker (없음 + 사과나무 언덕 + 우주 + 고양이 + 바다)
+    // Background picker (없음 + 사과나무 언덕 + 우주)
     await dialog.getByRole('tab', { name: '배경', exact: true }).click();
     await dialog.getByRole('radio', { name: '사과나무 언덕 배경', exact: true }).waitFor();
-    await dialog.getByRole('radio', { name: '고양이 배경', exact: true }).click();
+    await dialog.getByRole('radio', { name: '우주 배경', exact: true }).click();
     await shot('14b-avatar-backgrounds');
     await button('코디 저장하기').click();
     await page.waitForTimeout(150);
