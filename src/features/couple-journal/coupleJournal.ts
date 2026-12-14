@@ -113,6 +113,9 @@ export type CoupleJournal = {
   anniversaryReminder: boolean;
   names: [string, string];
   bubbles: [string, string];
+  sharedBubble: string;
+  bubbleAuthor: PersonIndex;
+  maleSlot: PersonIndex;
   active: PersonIndex;
   partnerConnected?: boolean;
   outfitSets: Partial<Record<PersonIndex, CoupleOutfitSet>>;
@@ -140,6 +143,9 @@ export const emptyCoupleJournal: CoupleJournal = {
   anniversaryReminder: false,
   names: ['', ''],
   bubbles: ['', ''],
+  sharedBubble: '',
+  bubbleAuthor: 1,
+  maleSlot: 0,
   active: 1,
   outfitSets: {},
   looks: {},
@@ -326,6 +332,12 @@ export function normalizeJournal(raw: Partial<CoupleJournal> | null | undefined)
     return fallback;
   }) as SymbolColors;
   const active: PersonIndex = raw.active === 0 ? 0 : 1;
+  const maleSlot: PersonIndex = raw.maleSlot === 1 ? 1 : 0;
+  const bubbleAuthor: PersonIndex = raw.bubbleAuthor === 0 || raw.bubbleAuthor === 1 ? raw.bubbleAuthor : active;
+  const sharedBubble =
+    typeof raw.sharedBubble === 'string'
+      ? raw.sharedBubble.slice(0, bubbleMaxLength)
+      : (bubbles[bubbleAuthor] || bubbles[bubbleAuthor === 0 ? 1 : 0] || '');
   const legacyLooks = raw.looks ?? {};
   const legacyBackgrounds = raw.backgrounds ?? {};
   const outfitSets: Partial<Record<PersonIndex, CoupleOutfitSet>> = { ...(raw.outfitSets ?? {}) };
@@ -371,6 +383,9 @@ export function normalizeJournal(raw: Partial<CoupleJournal> | null | undefined)
     ...raw,
     names,
     bubbles,
+    sharedBubble,
+    bubbleAuthor,
+    maleSlot,
     active,
     partnerConnected: Boolean(raw.partnerConnected),
     outfitSets,
@@ -396,6 +411,9 @@ export function seedCoupleJournal(today = localDate()): CoupleJournal {
     firstDay: plusDays(today, -179),
     names: [...demoNames],
     bubbles: ['오늘 하루도 화이팅!', '글자수는 최대 20자가 좋을 것 같아요!'],
+    sharedBubble: '글자수는 최대 20자가 좋을 것 같아요!',
+    bubbleAuthor: 1,
+    maleSlot: 0,
     active: 1,
     outfitSets: {
       // 파트너(현산)가 직접 꾸민 커플 코디 세트 — Figma 데이로그 2의 다른 코디 예시

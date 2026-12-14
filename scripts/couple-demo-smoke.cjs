@@ -164,19 +164,21 @@ async function verify(browser, viewport, capture) {
     await dialog.getByRole('button', { name: '닫기', exact: true }).click();
     await dialog.getByRole('button', { name: '저장', exact: true }).click();
 
-    // Home Profile popover (library-6.fig: includes 파트너 초대 when unconnected)
+    // Home Profile popover (library-6.fig: includes 파트너 초대 when unconnected + 프로필 설정 with character role)
     await button('내 프로필').click();
-    await text('프로필에 표시할 이름을 설정해요.').waitFor();
+    await text('이름과 내 캐릭터(남자·여자)를 설정해요.').waitFor();
     await text('파트너 초대').waitFor();
     await shot('02d-home-profile-popover');
     await page.getByText('파트너 초대', { exact: true }).click();
     await dialog.getByRole('heading', { name: '파트너 초대', exact: true }).waitFor();
     await close();
     await button('내 프로필').click();
-    await page.getByText('이름 변경', { exact: true }).click();
+    await page.getByText('프로필 설정', { exact: true }).click();
     await dialog.getByRole('heading', { name: '내 프로필', exact: true }).waitFor();
+    await dialog.getByRole('radio', { name: '남자 캐릭터', exact: true }).waitFor();
+    await dialog.getByRole('radio', { name: '여자 캐릭터', exact: true }).waitFor();
     const nameSheetBox = await dialog.boundingBox();
-    assert.ok(nameSheetBox && nameSheetBox.height >= 160, 'NameEditor sheet should not collapse');
+    assert.ok(nameSheetBox && nameSheetBox.height >= 220, 'NameEditor sheet should not collapse');
     await close();
     await button('내 프로필').click();
     await page.getByText('상징 색상 변경', { exact: true }).click();

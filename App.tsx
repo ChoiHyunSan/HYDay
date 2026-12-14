@@ -177,7 +177,8 @@ function AppContent() {
   const currentName = data.names[data.active] || indexName(data.active);
   const symbolColors = data.symbolColors ?? defaultSymbolColors;
   const homeLayout = data.homeLayout ?? defaultHomeLayout;
-  const activeBubble = data.bubbles?.[data.active]?.trim() || '글자수는 최대 20자가 좋을 것 같아요!';
+  const activeBubble = data.sharedBubble.trim() || '글자수는 최대 20자가 좋을 것 같아요!';
+  const bubbleTailSide: 'left' | 'right' = data.bubbleAuthor === data.maleSlot ? 'left' : 'right';
 
   const pinnedMemos = useMemo(
     () => [...data.memos].filter((memo) => memo.pinned).sort((a, b) => a.homeOrder - b.homeOrder),
@@ -457,6 +458,7 @@ function AppContent() {
               data={data}
               elapsed={elapsed}
               activeBubble={activeBubble}
+              bubbleTailSide={bubbleTailSide}
               pinnedMemos={pinnedMemos}
               feed={feed}
               symbolColors={symbolColors}

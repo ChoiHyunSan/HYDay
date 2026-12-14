@@ -186,12 +186,13 @@ export class RemoteJournalRepository implements JournalRepository {
     let remoteMutated = false;
 
     try {
-      // 1. Space metadata (D-day, couple name, symbol colors)
+      // 1. Space metadata (D-day, couple name, symbol colors, character role)
       const spaceChanged =
         prev.name !== next.name ||
         prev.firstDay !== next.firstDay ||
         prev.includeFirstDay !== next.includeFirstDay ||
-        prev.symbolColors.join() !== next.symbolColors.join();
+        prev.symbolColors.join() !== next.symbolColors.join() ||
+        prev.maleSlot !== next.maleSlot;
       if (spaceChanged) {
         // Server bumps spaces.version on every memo/schedule/daylog/media write, so sync version if dirty
         if (!this.lastEtag) {
@@ -204,24 +205,27 @@ export class RemoteJournalRepository implements JournalRepository {
           firstDay: next.firstDay,
           includeFirstDay: next.includeFirstDay,
           symbolColors: next.symbolColors,
+          maleSlot: next.maleSlot,
         });
         versions.spaceVersion = updated.version;
         remoteMutated = true;
       }
 
-      // 2. My member profile (displayName, bubble, outfitSet)
+      // 2. My member profile (displayName, shared bubble, outfitSet)
       const active = prev.active;
+      const nameChanged = prev.names[active] !== next.names[active];
+      const bubbleChanged =
+        prev.sharedBubble !== next.sharedBubble ||
+        prev.bubbleAuthor !== next.bubbleAuthor ||
+        prev.bubbles[active] !== next.bubbles[active];
       const myOutfitChanged =
         JSON.stringify(toApiOutfitSet(prev.outfitSets[active])) !==
         JSON.stringify(toApiOutfitSet(next.outfitSets[active]));
-      const memberChanged =
-        prev.names[active] !== next.names[active] ||
-        prev.bubbles[active] !== next.bubbles[active] ||
-        myOutfitChanged;
+      const memberChanged = nameChanged || bubbleChanged || myOutfitChanged;
       if (memberChanged) {
         await this.api.patchMyMember({
-          displayName: next.names[active],
-          bubble: next.bubbles[active],
+          ...(nameChanged ? { displayName: next.names[active] } : {}),
+          ...(bubbleChanged ? { bubble: next.sharedBubble } : {}),
           ...(myOutfitChanged ? { outfitSet: toApiOutfitSet(next.outfitSets[active]) } : {}),
         });
         remoteMutated = true;

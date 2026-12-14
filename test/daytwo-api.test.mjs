@@ -157,6 +157,9 @@ test('snapshotMapper round-trips outfitSet and merges local prefs onto server sn
         firstDay: '2026-06-13',
         includeFirstDay: true,
         symbolColors: [1, 0, 2],
+        bubble: '같이 저녁 먹자',
+        bubbleAuthorSlot: 0,
+        maleSlot: 1,
         version: 4,
         mySlot: 1,
       },
@@ -199,6 +202,9 @@ test('snapshotMapper round-trips outfitSet and merges local prefs onto server sn
 
   assert.equal(journal.active, 1);
   assert.equal(journal.partnerConnected, true);
+  assert.equal(journal.sharedBubble, '같이 저녁 먹자');
+  assert.equal(journal.bubbleAuthor, 0);
+  assert.equal(journal.maleSlot, 1);
   assert.equal(journal.homeLayout.showFeed, false);
   assert.equal(journal.memos[0].homeOrder, 3);
   assert.equal(journal.memos[0].collapsed, true);
@@ -353,6 +359,9 @@ test('RemoteJournalRepository auto-creates space, syncs diffs + media upload, ba
     ...initial,
     name: '현산 ❤️ 기연',
     bubbles: ['', '안녕'],
+    sharedBubble: '안녕',
+    bubbleAuthor: 1,
+    maleSlot: 1,
     memoCategories: ['요리'],
     memos: [
       {

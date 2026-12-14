@@ -44,6 +44,9 @@ export type ApiSpace = {
   firstDay: string;
   includeFirstDay: boolean;
   symbolColors: [number, number, number];
+  bubble?: string;
+  bubbleAuthorSlot?: 0 | 1 | null;
+  maleSlot?: 0 | 1;
   version: number;
   mySlot: 0 | 1;
   members?: ApiSpaceMember[];
@@ -386,6 +389,7 @@ export class DayTwoApiClient {
     firstDay?: string;
     includeFirstDay?: boolean;
     symbolColors?: [number, number, number];
+    maleSlot?: 0 | 1;
   }): Promise<ApiSpace> {
     return this.requestJson<ApiSpace>('/v1/space', { method: 'PATCH', body });
   }

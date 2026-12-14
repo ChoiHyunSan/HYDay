@@ -110,13 +110,13 @@ export function JournalModalHost({
 
       {panel === 'bubble' && (
         <BubbleEditor
-          value={data.bubbles?.[data.active] ?? ''}
+          value={data.sharedBubble ?? ''}
           close={() => setPanel(undefined)}
           save={(text) =>
             update((old) => {
               const bubbles: [string, string] = [...(old.bubbles ?? ['', ''])];
               bubbles[old.active] = text;
-              return { ...old, bubbles };
+              return { ...old, bubbles, sharedBubble: text, bubbleAuthor: old.active };
             })
           }
         />
@@ -146,12 +146,14 @@ export function JournalModalHost({
       {panel === 'profile' && (
         <NameEditor
           name={data.names[data.active]}
+          character={data.active === data.maleSlot ? 'male' : 'female'}
           close={() => setPanel(undefined)}
-          save={(name) =>
+          save={(name, character) =>
             update((old) => {
               const names: [string, string] = [...old.names];
               names[old.active] = name;
-              return { ...old, names };
+              const maleSlot: PersonIndex = character === 'male' ? old.active : (old.active === 0 ? 1 : 0);
+              return { ...old, names, maleSlot };
             })
           }
         />
@@ -191,7 +193,7 @@ export function JournalModalHost({
       {panel === 'wardrobe' && (
         <AvatarDressing
           name={currentName}
-          initialSide={data.active === 0 ? 'male' : 'female'}
+          initialSide={data.active === data.maleSlot ? 'male' : 'female'}
           outfitSet={data.outfitSets?.[data.active]}
           close={() => setPanel(undefined)}
           save={(nextSet) =>

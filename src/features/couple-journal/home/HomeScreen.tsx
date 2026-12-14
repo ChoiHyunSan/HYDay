@@ -118,8 +118,8 @@ export function HomeProfilePopover({
           <Text style={popoverStyles.title}>내 프로필</Text>
           <MenuOption
             icon={User}
-            title="이름 변경"
-            detail="프로필에 표시할 이름을 설정해요."
+            title="프로필 설정"
+            detail="이름과 내 캐릭터(남자·여자)를 설정해요."
             onPress={onEditName}
           />
           <MenuOption
@@ -174,6 +174,7 @@ export function HomeScreen({
   data,
   elapsed,
   activeBubble,
+  bubbleTailSide,
   pinnedMemos,
   feed,
   symbolColors,
@@ -211,6 +212,7 @@ export function HomeScreen({
   data: CoupleJournal;
   elapsed: number;
   activeBubble: string;
+  bubbleTailSide: 'left' | 'right';
   pinnedMemos: MemoNote[];
   feed: DaylogEntry[];
   symbolColors: SymbolColors;
@@ -357,7 +359,8 @@ export function HomeScreen({
               </Text>
               <View
                 pointerEvents="none"
-                style={[styles.quoteTailWrap, data.active === 0 ? styles.quoteTailLeft : styles.quoteTailRight]}
+                testID={`quote-tail-${bubbleTailSide}`}
+                style={[styles.quoteTailWrap, bubbleTailSide === 'left' ? styles.quoteTailLeft : styles.quoteTailRight]}
               >
                 <Svg width={14} height={8} viewBox="0 0 14 8" accessible={false}>
                   <Path d="M 1 0 L 7 7 L 13 0 Z" fill={colors.white} />

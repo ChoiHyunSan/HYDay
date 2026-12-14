@@ -200,14 +200,17 @@ export function BubbleEditor({
 
 export function NameEditor({
   name,
+  character,
   close,
   save,
 }: {
   name: string;
+  character: 'male' | 'female';
   close: () => void;
-  save: (value: string) => Promise<void>;
+  save: (value: string, character: 'male' | 'female') => Promise<void>;
 }) {
   const [text, setText] = useState(name);
+  const [role, setRole] = useState<'male' | 'female'>(character);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -218,10 +221,10 @@ export function NameEditor({
     }
     setBusy(true);
     try {
-      await save(text.trim());
+      await save(text.trim(), role);
       close();
     } catch {
-      setError('이름을 저장할 수 없어요.');
+      setError('프로필을 저장할 수 없어요.');
     } finally {
       setBusy(false);
     }
@@ -232,10 +235,10 @@ export function NameEditor({
       title="내 프로필"
       close={close}
       locked={busy}
-      dirty={text !== name}
+      dirty={text !== name || role !== character}
       headerLeftIcon={X}
       headerRight={
-        <IconButton label="이름 저장" icon={Check} disabled={busy} color={colors.ink} onPress={() => void submit()} />
+        <IconButton label="프로필 저장" icon={Check} disabled={busy} color={colors.ink} onPress={() => void submit()} />
       }
       footer={error ? <Notice text={error} error /> : undefined}
     >
@@ -249,6 +252,38 @@ export function NameEditor({
         maxLength={30}
         style={styles.profileInput}
       />
+      <View style={styles.roleSection}>
+        <Text style={styles.roleLabel}>내 캐릭터</Text>
+        <View accessibilityRole="radiogroup" style={styles.roleRow}>
+          {([
+            ['male', '남자', '왼쪽 캐릭터'],
+            ['female', '여자', '오른쪽 캐릭터'],
+          ] as const).map(([value, label, sub]) => {
+            const selected = role === value;
+            return (
+              <Pressable
+                key={value}
+                accessibilityRole="radio"
+                accessibilityLabel={`${label} 캐릭터`}
+                accessibilityState={{ checked: selected }}
+                aria-checked={selected}
+                onPress={() => setRole(value)}
+                style={({ pressed }) => [
+                  styles.roleOption,
+                  selected && styles.roleOptionSelected,
+                  pressed && ui.pressed,
+                ]}
+              >
+                <Text style={[styles.roleOptionTitle, selected && styles.roleOptionTitleSelected]}>{label}</Text>
+                <Text style={[styles.roleOptionSub, selected && styles.roleOptionSubSelected]}>{sub}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Text style={styles.roleHint}>
+          선택한 캐릭터가 내 아바타가 되며, 말풍선 꼬리가 마지막 작성자 캐릭터 쪽을 향해요.
+        </Text>
+      </View>
     </Sheet>
   );
 }
@@ -500,4 +535,28 @@ const styles = StyleSheet.create({
   inviteRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   inviteLabel: { fontFamily: fonts.strong, fontSize: 12.5, color: colors.subInk },
   inviteCode: { fontFamily: fonts.number, fontSize: 20, color: colors.primary, letterSpacing: 1.2 },
+  roleSection: { gap: 8, marginTop: 4 },
+  roleLabel: { fontFamily: fonts.strong, fontSize: 13.5, color: colors.ink },
+  roleRow: { flexDirection: 'row', gap: 10 },
+  roleOption: {
+    flex: 1,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.white,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    gap: 2,
+  },
+  roleOptionSelected: {
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+    backgroundColor: colors.softPink,
+  },
+  roleOptionTitle: { fontFamily: fonts.strong, fontSize: 14.5, color: colors.ink },
+  roleOptionTitleSelected: { color: colors.primary },
+  roleOptionSub: { fontFamily: fonts.body, fontSize: 11.5, color: colors.muted },
+  roleOptionSubSelected: { color: colors.primary },
+  roleHint: { fontFamily: fonts.body, fontSize: 12, color: colors.subInk, lineHeight: 17 },
 });

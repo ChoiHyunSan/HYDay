@@ -233,6 +233,18 @@ export function snapshotToJournal(
     }));
   }
 
+  const mySlot: PersonIndex = snapshot.space.mySlot === 0 ? 0 : 1;
+  const partnerSlot: PersonIndex = mySlot === 0 ? 1 : 0;
+  const maleSlot: PersonIndex = snapshot.space.maleSlot === 1 ? 1 : 0;
+  const hasSharedBubble = typeof snapshot.space.bubble === 'string';
+  const sharedBubble = hasSharedBubble
+    ? snapshot.space.bubble
+    : (bubbles[mySlot] || bubbles[partnerSlot] || '');
+  const bubbleAuthor: PersonIndex =
+    snapshot.space.bubbleAuthorSlot === 0 || snapshot.space.bubbleAuthorSlot === 1
+      ? snapshot.space.bubbleAuthorSlot
+      : mySlot;
+
   const journal = normalizeJournal({
     name: snapshot.space.name,
     firstDay: snapshot.space.firstDay,
@@ -240,7 +252,10 @@ export function snapshotToJournal(
     anniversaryReminder: Boolean(prefs.anniversaryReminder),
     names,
     bubbles,
-    active: snapshot.space.mySlot === 0 ? 0 : 1,
+    sharedBubble,
+    bubbleAuthor,
+    maleSlot,
+    active: mySlot,
     partnerConnected: snapshot.members.length >= 2,
     outfitSets,
     records,
