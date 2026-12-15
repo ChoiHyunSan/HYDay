@@ -17,7 +17,7 @@ export type SavedCoupleOutfit = {
 };
 
 export type SavedOutfitsRemoteClient = {
-  getSession: () => Promise<unknown | null>;
+  getSession: () => Promise<{ user: { id: string } } | null>;
   listSavedOutfits: () => Promise<{ items: ApiSavedOutfit[] }>;
   createSavedOutfit: (outfitSet: ApiOutfitSet) => Promise<ApiSavedOutfit>;
   deleteSavedOutfit: (id: string) => Promise<void>;
@@ -78,9 +78,9 @@ function fromApiSavedOutfit(item: ApiSavedOutfit): SavedCoupleOutfit {
   };
 }
 
-async function readLocalSavedOutfits(): Promise<SavedCoupleOutfit[]> {
+async function readLocalSavedOutfits(key: string): Promise<SavedCoupleOutfit[]> {
   try {
-    const raw = await AsyncStorage.getItem(SAVED_OUTFITS_STORAGE_KEY);
+    const raw = await AsyncStorage.getItem(key);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -93,34 +93,45 @@ async function readLocalSavedOutfits(): Promise<SavedCoupleOutfit[]> {
   }
 }
 
-export async function persistSavedOutfits(list: readonly SavedCoupleOutfit[]): Promise<void> {
-  await AsyncStorage.setItem(SAVED_OUTFITS_STORAGE_KEY, JSON.stringify(list.slice(0, MAX_SAVED_OUTFITS)));
+export async function persistSavedOutfits(
+  list: readonly SavedCoupleOutfit[],
+  key = SAVED_OUTFITS_STORAGE_KEY,
+): Promise<void> {
+  await AsyncStorage.setItem(key, JSON.stringify(list.slice(0, MAX_SAVED_OUTFITS)));
 }
 
-async function canUseRemote(client?: SavedOutfitsRemoteClient): Promise<SavedOutfitsRemoteClient | null> {
+async function resolveSavedOutfitsStorage(client?: SavedOutfitsRemoteClient) {
   const target = client ?? (isRemoteEnabled ? daytwoApi : null);
-  if (!target) return null;
-  try {
-    const session = await target.getSession();
-    return session ? target : null;
-  } catch {
-    return null;
-  }
+  if (!target) return { key: SAVED_OUTFITS_STORAGE_KEY };
+  const session = await target.getSession().catch(() => null);
+  if (!session?.user?.id) return {};
+  return { key: `${SAVED_OUTFITS_STORAGE_KEY}:${session.user.id}`, remote: target };
 }
 
-export async function loadSavedOutfits(client?: SavedOutfitsRemoteClient): Promise<SavedCoupleOutfit[]> {
-  const remote = await canUseRemote(client);
-  if (remote) {
-    try {
-      const { items } = await remote.listSavedOutfits();
-      const mapped = items.map(fromApiSavedOutfit).slice(0, MAX_SAVED_OUTFITS);
-      await persistSavedOutfits(mapped).catch(() => {});
-      return mapped;
-    } catch {
-      // Fall back to local cache if offline or server migration is pending
-    }
-  }
-  return readLocalSavedOutfits();
+export async function loadSavedOutfits(
+  client?: SavedOutfitsRemoteClient,
+  onCached?: (outfits: SavedCoupleOutfit[]) => void,
+): Promise<SavedCoupleOutfit[]> {
+  const { key, remote } = await resolveSavedOutfitsStorage(client);
+  if (!key) return [];
+
+  const request = remote?.listSavedOutfits().catch(() => null);
+  const cached = await readLocalSavedOutfits(key);
+  if (!request) return cached;
+  if (cached.length) onCached?.(cached);
+
+  const result = await request;
+  if (!result) return cached;
+
+  const cachedById = new Map(cached.map((entry) => [entry.id, entry]));
+  const next = result.items.slice(0, MAX_SAVED_OUTFITS).map((item) => {
+    const entry = fromApiSavedOutfit(item);
+    const previous = cachedById.get(entry.id);
+    return previous && JSON.stringify(previous) === JSON.stringify(entry) ? previous : entry;
+  });
+  if (next.length === cached.length && next.every((item, index) => item === cached[index])) return cached;
+  await persistSavedOutfits(next, key).catch(() => {});
+  return next;
 }
 
 export async function saveSavedOutfitEntry(
@@ -128,7 +139,8 @@ export async function saveSavedOutfitEntry(
   currentList: readonly SavedCoupleOutfit[],
   client?: SavedOutfitsRemoteClient,
 ): Promise<SavedCoupleOutfit[]> {
-  const remote = await canUseRemote(client);
+  const { key, remote } = await resolveSavedOutfitsStorage(client);
+  if (!key) throw new Error('저장한 코디에 접근하려면 로그인해 주세요.');
   let entry: SavedCoupleOutfit | undefined;
   if (remote) {
     try {
@@ -139,7 +151,7 @@ export async function saveSavedOutfitEntry(
     }
   }
   const next = prependSavedOutfit(currentList, entry ?? createSavedCoupleOutfit(draft));
-  await persistSavedOutfits(next);
+  await persistSavedOutfits(next, key);
   return next;
 }
 
@@ -148,9 +160,10 @@ export async function deleteSavedOutfitEntry(
   currentList: readonly SavedCoupleOutfit[],
   client?: SavedOutfitsRemoteClient,
 ): Promise<SavedCoupleOutfit[]> {
+  const { key, remote } = await resolveSavedOutfitsStorage(client);
+  if (!key) throw new Error('저장한 코디에 접근하려면 로그인해 주세요.');
   const next = removeSavedOutfit(currentList, id);
-  await persistSavedOutfits(next);
-  const remote = await canUseRemote(client);
+  await persistSavedOutfits(next, key);
   if (remote) {
     try {
       await remote.deleteSavedOutfit(id);

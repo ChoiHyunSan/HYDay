@@ -11,8 +11,9 @@ import {
   Undo2,
   X,
 } from 'lucide-react-native';
-import { createElement, useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { createElement, memo, useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
+  FlatList,
   Image,
   Modal,
   Platform,
@@ -137,17 +138,24 @@ function sameStage(left: StageSnapshot, right: StageSnapshot): boolean {
   );
 }
 
-function StageMiniPreview({
+const savedPreviewWidth = 118;
+const savedPreviewGap = 8;
+const savedPreviewPitch = savedPreviewWidth + savedPreviewGap;
+
+function SavedPreviewSeparator() {
+  return <View style={styles.savedSeparator} />;
+}
+
+const StageMiniPreview = memo(function StageMiniPreview({
   male,
   female,
   background,
-  width,
 }: {
   male: StudioAvatarLook;
   female: StudioAvatarLook;
   background: string;
-  width: number;
 }) {
+  const width = savedPreviewWidth;
   const height = Math.round(width / STAGE_ASPECT_RATIO);
   const charW = width * STAGE_CHAR_WIDTH_RATIO;
   const charH = charW * (studioHeight / studioWidth);
@@ -187,7 +195,7 @@ function StageMiniPreview({
       ))}
     </View>
   );
-}
+});
 
 export function AvatarDressing({
   initialSide = 'female',
@@ -215,6 +223,8 @@ export function AvatarDressing({
     accessory: 'accessory',
   });
   const [savedOutfits, setSavedOutfits] = useState<SavedCoupleOutfit[]>([]);
+  const [loadingSavedOutfits, setLoadingSavedOutfits] = useState(true);
+  const [writingSavedOutfit, setWritingSavedOutfit] = useState(false);
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [preparingNativeExport, setPreparingNativeExport] = useState(false);
@@ -224,18 +234,28 @@ export function AvatarDressing({
   const exportSvgRef = useRef<Svg>(null);
   const optionList = useRef<ScrollView>(null);
   const openingOption = useRef<OpeningOption>(undefined);
+  const savedOutfitWrite = useRef(false);
 
   useEffect(() => {
     let active = true;
-    void loadSavedOutfits().then((items) => {
+    const showOutfits = (items: SavedCoupleOutfit[]) => {
       if (active) setSavedOutfits(items);
-    });
+    };
+    void loadSavedOutfits(undefined, showOutfits)
+      .then(showOutfits)
+      .catch(() => {
+        if (active) setMessage({ text: '저장한 코디를 불러올 수 없어요.', error: true });
+      })
+      .finally(() => {
+        if (active) setLoadingSavedOutfits(false);
+      });
     return () => {
       active = false;
     };
   }, []);
 
   const actionsDisabled = busy || exporting;
+  const savedOutfitActionsDisabled = loadingSavedOutfits || writingSavedOutfit;
   const activeLook = draft[side];
   const hiddenSections = getHiddenSections(activeLook);
   const subSections = subSectionsFor(mainTab, side);
@@ -443,6 +463,9 @@ export function AvatarDressing({
   }
 
   async function saveToWardrobeList() {
+    if (loadingSavedOutfits || savedOutfitWrite.current) return;
+    savedOutfitWrite.current = true;
+    setWritingSavedOutfit(true);
     try {
       const next = await saveSavedOutfitEntry(
         { male: draft.male, female: draft.female, background: draft.background },
@@ -452,15 +475,24 @@ export function AvatarDressing({
       setMessage({ text: '현재 커플 코디를 저장한 코디 목록에 추가했어요.', error: false });
     } catch {
       setMessage({ text: '저장한 코디를 보관할 수 없어요.', error: true });
+    } finally {
+      savedOutfitWrite.current = false;
+      setWritingSavedOutfit(false);
     }
   }
 
   async function deleteSavedOutfit(id: string) {
+    if (loadingSavedOutfits || savedOutfitWrite.current) return;
+    savedOutfitWrite.current = true;
+    setWritingSavedOutfit(true);
     try {
       const next = await deleteSavedOutfitEntry(id, savedOutfits);
       setSavedOutfits(next);
     } catch {
       setMessage({ text: '저장한 코디를 삭제할 수 없어요.', error: true });
+    } finally {
+      savedOutfitWrite.current = false;
+      setWritingSavedOutfit(false);
     }
   }
 
@@ -627,7 +659,7 @@ export function AvatarDressing({
           { label: '다시하기', short: '다시하기', icon: Redo2, disabled: actionsDisabled || draft.future.length === 0, onPress: redo },
           { label: '랜덤', short: '랜덤', icon: Shuffle, disabled: actionsDisabled, onPress: randomizeActive },
           { label: '초기화', short: '초기화', icon: RotateCcw, disabled: actionsDisabled, onPress: resetActive },
-          { label: '코디 저장', short: '코디저장', icon: BookmarkPlus, disabled: actionsDisabled, onPress: () => void saveToWardrobeList() },
+          { label: '코디 저장', short: '코디저장', icon: BookmarkPlus, disabled: actionsDisabled || savedOutfitActionsDisabled, onPress: () => void saveToWardrobeList() },
           { label: '사진으로 보기', short: '사진', icon: Camera, disabled: actionsDisabled, onPress: () => void openPhotoPreview() },
         ] as const).map(({ label, short, icon: Icon, disabled, onPress }) => (
           <Pressable
@@ -917,19 +949,25 @@ export function AvatarDressing({
               </View>
               {savedOutfits.length === 0 ? (
                 <Text style={styles.savedEmpty}>
-                  저장한 코디가 없어요. 위의 코디 저장 버튼을 눌러 보관해 보세요.
+                  {loadingSavedOutfits ? '저장한 코디를 불러오는 중이에요.' : '저장한 코디가 없어요. 위의 코디 저장 버튼을 눌러 보관해 보세요.'}
                 </Text>
               ) : (
-                <ScrollView
+                <FlatList
                   horizontal
+                  data={savedOutfits}
+                  keyExtractor={(entry) => entry.id}
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.savedRow}
-                >
-                  {savedOutfits.map((entry, idx) => (
-                    <View key={entry.id} style={styles.savedCard} testID={`saved-outfit-${idx}`}>
+                  ItemSeparatorComponent={SavedPreviewSeparator}
+                  initialNumToRender={4}
+                  maxToRenderPerBatch={3}
+                  windowSize={3}
+                  getItemLayout={(_, index) => ({ length: savedPreviewWidth, offset: savedPreviewPitch * index, index })}
+                  renderItem={({ item: entry, index }) => (
+                    <View style={styles.savedCard} testID={`saved-outfit-${index}`}>
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel={`저장한 코디 ${idx + 1} 불러오기`}
+                        accessibilityLabel={`저장한 코디 ${index + 1} 불러오기`}
                         onPress={() => loadSavedOutfit(entry)}
                         style={({ pressed }) => [styles.savedPreviewBtn, pressed && ui.pressed]}
                       >
@@ -937,12 +975,13 @@ export function AvatarDressing({
                           male={entry.male}
                           female={entry.female}
                           background={entry.background}
-                          width={118}
                         />
                       </Pressable>
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel={`저장한 코디 ${idx + 1} 삭제`}
+                        accessibilityLabel={`저장한 코디 ${index + 1} 삭제`}
+                        disabled={savedOutfitActionsDisabled}
+                        accessibilityState={{ disabled: savedOutfitActionsDisabled }}
                         onPress={() => void deleteSavedOutfit(entry.id)}
                         style={({ pressed }) => [styles.savedDeleteBtn, pressed && ui.pressed]}
                       >
@@ -950,8 +989,8 @@ export function AvatarDressing({
                         <Text style={styles.savedDeleteText}>삭제</Text>
                       </Pressable>
                     </View>
-                  ))}
-                </ScrollView>
+                  )}
+                />
               )}
             </View>
           </ScrollView>
@@ -1388,11 +1427,11 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   savedRow: {
-    gap: 8,
     paddingBottom: 4,
   },
+  savedSeparator: { width: savedPreviewGap },
   savedCard: {
-    width: 118,
+    width: savedPreviewWidth,
     gap: 4,
     alignItems: 'center',
   },

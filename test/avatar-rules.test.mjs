@@ -293,7 +293,7 @@ test('male bald + headset prohibition and randomizer constraints', () => {
   }
 });
 
-test('saved outfits store persists, prepends newest, caps at 20, and removes cleanly', async (t) => {
+test('saved outfits store persists, prepends newest, caps at 20, and removes cleanly', { timeout: 5000 }, async (t) => {
   const mem = new Map();
   t.mock.module('@react-native-async-storage/async-storage', {
     exports: {
@@ -344,7 +344,7 @@ test('saved outfits store persists, prepends newest, caps at 20, and removes cle
   // Remote sync round-trip (uses remote client when signed in, caches locally)
   const remoteDb = [];
   const fakeRemote = {
-    getSession: async () => ({ accessToken: 'tok' }),
+    getSession: async () => ({ accessToken: 'tok', user: { id: 'u-1' } }),
     listSavedOutfits: async () => ({ items: [...remoteDb] }),
     createSavedOutfit: async (outfitSet) => {
       const item = { id: `srv-${remoteDb.length + 1}`, outfitSet, createdAt: '2026-12-14T12:00:00.000Z' };
@@ -369,6 +369,24 @@ test('saved outfits store persists, prepends newest, caps at 20, and removes cle
   const fetchedRemote = await loadSavedOutfits(fakeRemote);
   assert.equal(fetchedRemote.length, 1);
   assert.equal(fetchedRemote[0].id, 'srv-1');
+
+  const remoteResponse = Promise.withResolvers();
+  const firstRender = Promise.withResolvers();
+  const revalidated = loadSavedOutfits(
+    { ...fakeRemote, listSavedOutfits: () => remoteResponse.promise },
+    firstRender.resolve,
+  );
+  const cached = await firstRender.promise;
+  assert.equal(cached[0].id, 'srv-1');
+  remoteResponse.resolve({ items: [...remoteDb] });
+  assert.equal(await revalidated, cached, 'an unchanged response should reuse the visible previews');
+
+  const differentAccount = {
+    ...fakeRemote,
+    getSession: async () => ({ user: { id: 'separate-account' } }),
+    listSavedOutfits: async () => { throw new Error('offline'); },
+  };
+  assert.deepEqual(await loadSavedOutfits(differentAccount), []);
 
   const afterDelRemote = await deleteSavedOutfitEntry('srv-1', fetchedRemote, fakeRemote);
   assert.equal(afterDelRemote.length, 0);
