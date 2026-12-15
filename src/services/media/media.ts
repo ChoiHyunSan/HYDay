@@ -25,10 +25,11 @@ async function access<T>(mode: IDBTransactionMode, action: (store: IDBObjectStor
   }
 }
 
-export async function storeAsset(asset: ImagePickerAsset, id: string, mime: string) {
+export async function storeAsset(asset: ImagePickerAsset, id: string, mime: string): Promise<string> {
   const input = asset.file ?? await (await fetch(asset.uri)).blob();
   if (input.size > mediaMax) throw new Error('파일은 25MB까지 첨부할 수 있어요.');
   await access('readwrite', (store) => store.put(input.slice(0, input.size, mime), id));
+  return mime;
 }
 
 async function blob(id: string) {
@@ -56,7 +57,13 @@ export async function localSource(id: string, mime: string) {
   return URL.createObjectURL(await blob(id));
 }
 
-export async function remoteSource(source: { uri: string; headers: Record<string, string> }) {
+export async function remoteSource(
+  source: { uri: string; headers: Record<string, string> },
+  id?: string,
+  mime?: string,
+) {
+  void id;
+  void mime;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15_000);
   try {

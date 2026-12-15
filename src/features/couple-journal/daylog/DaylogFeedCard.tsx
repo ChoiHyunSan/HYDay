@@ -173,7 +173,7 @@ export function DaylogFeedCard({
         } catch {
           const resolved = await resolveRemoteMedia(id);
           if (!resolved) throw new Error('missing');
-          const fetched = await remoteSource(resolved);
+          const fetched = await remoteSource(resolved, id, type);
           uri = fetched.uri;
           if (Platform.OS !== 'web') {
             const response = await fetch(resolved.uri, { headers: resolved.headers });

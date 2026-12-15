@@ -33,7 +33,11 @@ test('native media keeps local files, rejects oversized picks, and forwards auth
     async arrayBuffer() { return Uint8Array.from(readFileSync(this.path)).buffer; }
   }
 
+  const cacheDir = mkdtempSync(join(tmpdir(), 'daytwo-media-cache-'));
+  t.after(() => rmSync(cacheDir, { recursive: true, force: true }));
+
   const fileSystemModule = import.meta.resolve('expo-file-system');
+  const manipulatorModule = import.meta.resolve('expo-image-manipulator');
   const hook = registerHooks({
     resolve(specifier, context, next) {
       if (specifier === './media-types' && context.parentURL?.endsWith('/src/services/media/media.native.ts')) {
@@ -42,35 +46,111 @@ test('native media keeps local files, rejects oversized picks, and forwards auth
       return next(specifier, context);
     },
     load(url, context, next) {
-      if (url === fileSystemModule || url.startsWith(fileSystemModule + '?')) {
+      if (
+        url === fileSystemModule ||
+        url.startsWith(fileSystemModule + '?') ||
+        url === manipulatorModule ||
+        url.startsWith(manipulatorModule + '?')
+      ) {
         return { format: 'module', source: '', shortCircuit: true };
       }
       return next(url, context);
     },
   });
   t.after(() => hook.deregister());
-  t.mock.module('expo-file-system', { exports: { Directory, File, Paths: { document: { path: documents } } } });
+  t.mock.module('expo-file-system', {
+    exports: { Directory, File, Paths: { document: { path: documents }, cache: { path: cacheDir } } },
+  });
+
+  let failManipulate = false;
+  const manipulateCalls = [];
+  t.mock.module('expo-image-manipulator', {
+    exports: {
+      SaveFormat: { JPEG: 'jpeg' },
+      manipulateAsync: async (uri, actions, opts) => {
+        manipulateCalls.push({ uri, actions, opts });
+        if (failManipulate) throw new Error('decode failed');
+        const out = join(cacheDir, `manip-${manipulateCalls.length}.jpg`);
+        writeFileSync(out, Uint8Array.of(9, 8, 7));
+        return { uri: pathToFileURL(out).href };
+      },
+    },
+  });
 
   const media = await import('../src/services/media/media.native.ts');
   const picked = join(documents, 'picked.png');
   const original = Uint8Array.of(1, 3, 5);
   writeFileSync(picked, original);
-  const asset = { uri: pathToFileURL(picked).href };
-  await media.storeAsset(asset, 'photo', 'image/png');
+
+  // Landscape oversized image -> resized by width and converted to JPEG
+  const compressedMime = await media.storeAsset({ uri: pathToFileURL(picked).href, width: 4000, height: 3000 }, 'photo-l', 'image/png');
+  assert.equal(compressedMime, 'image/jpeg');
+  assert.deepEqual(manipulateCalls[0].actions, [{ resize: { width: 1600 } }]);
+  assert.deepEqual(new Uint8Array(await media.readAsset('photo-l', 'image/jpeg')), Uint8Array.of(9, 8, 7));
+
+  // Portrait oversized image -> resized by height
+  await media.storeAsset({ uri: pathToFileURL(picked).href, width: 2000, height: 3200 }, 'photo-p', 'image/png');
+  assert.deepEqual(manipulateCalls[1].actions, [{ resize: { height: 1600 } }]);
+
+  // Small image -> compressed without resize; fallback to original on manipulation error
+  failManipulate = true;
+  const fallbackMime = await media.storeAsset({ uri: pathToFileURL(picked).href, width: 800, height: 600 }, 'photo', 'image/png');
+  assert.equal(fallbackMime, 'image/png');
   assert.equal(await media.localSource('photo', 'image/png'), pathToFileURL(join(documents, 'daytwo-media', 'photo.png')).href);
   assert.deepEqual(new Uint8Array(await media.readAsset('photo', 'image/png')), original);
+
+  // Video bypasses image manipulator
+  const videoMime = await media.storeAsset({ uri: pathToFileURL(picked).href }, 'clip', 'video/mp4');
+  assert.equal(videoMime, 'video/mp4');
+
   await media.writeAsset(Uint8Array.of(2, 4).buffer, 'photo', 'image/png');
   assert.deepEqual(new Uint8Array(await media.readAsset('photo', 'image/png')), Uint8Array.of(2, 4));
   assert.deepEqual(readFileSync(picked), Buffer.from(original));
 
   truncateSync(picked, mediaMax + 1);
-  await assert.rejects(media.storeAsset(asset, 'big', 'image/png'), /25MB/);
+  await assert.rejects(media.storeAsset({ uri: pathToFileURL(picked).href }, 'big', 'image/png'), /25MB/);
   await assert.rejects(media.localSource('big', 'image/png'), /파일을 찾을 수 없어요/);
   await media.removeAsset('photo', 'image/png');
   await media.removeAsset('photo', 'image/png');
   await assert.rejects(media.localSource('photo', 'image/png'), /파일을 찾을 수 없어요/);
+
+  // Remote image downloads once (deduped) into persistent disk cache, then localSource hits cache directly
   const source = { uri: 'https://example.test/photo', headers: { Authorization: 'Bearer test-token' } };
   assert.deepEqual(await media.remoteSource(source), source);
+  let fetchCount = 0;
+  let fetchMode = 'ok';
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    fetchCount++;
+    if (fetchMode === 'fail') return new Response(null, { status: 500 });
+    if (fetchMode === 'empty') return new Response(new Uint8Array(), { status: 200 });
+    if (fetchMode === 'throw') throw new Error('network');
+    return new Response(Uint8Array.of(7, 7, 7), { status: 200 });
+  };
+  t.after(() => { globalThis.fetch = origFetch; });
+
+  const [r1, r2] = await Promise.all([
+    media.remoteSource(source, 'remote-1', 'image/jpeg'),
+    media.remoteSource(source, 'remote-1', 'image/jpeg'),
+  ]);
+  assert.equal(fetchCount, 1);
+  assert.equal(r1.uri, pathToFileURL(join(cacheDir, 'daytwo-media-cache', 'remote-1.jpg')).href);
+  assert.deepEqual(r1, r2);
+  assert.equal(await media.localSource('remote-1', 'image/jpeg'), r1.uri);
+  // Subsequent remoteSource call hits disk cache immediately without fetch
+  const r3 = await media.remoteSource(source, 'remote-1', 'image/jpeg');
+  assert.equal(fetchCount, 1);
+  assert.equal(r3.uri, r1.uri);
+  await media.removeAsset('remote-1', 'image/jpeg');
+
+  // Error/empty/throw fall back cleanly to returning original remote source
+  fetchMode = 'fail';
+  assert.deepEqual(await media.remoteSource(source, 'remote-fail', 'image/jpeg'), source);
+  fetchMode = 'empty';
+  assert.deepEqual(await media.remoteSource(source, 'remote-empty', 'image/jpeg'), source);
+  fetchMode = 'throw';
+  assert.deepEqual(await media.remoteSource(source, 'remote-throw', 'image/jpeg'), source);
+
   media.releaseSource(source.uri);
 });
 

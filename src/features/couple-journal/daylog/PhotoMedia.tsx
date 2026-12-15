@@ -16,6 +16,8 @@ function Movie({ uri }: { uri: string }) {
 export const PhotoMedia = memo(function PhotoMedia({
   id,
   mime,
+  localUri,
+  localOnly = false,
   view = false,
   portrait = false,
   frame3x4 = false,
@@ -23,6 +25,8 @@ export const PhotoMedia = memo(function PhotoMedia({
 }: {
   id?: string;
   mime?: string;
+  localUri?: string;
+  localOnly?: boolean;
   view?: boolean;
   portrait?: boolean;
   frame3x4?: boolean;
@@ -34,7 +38,7 @@ export const PhotoMedia = memo(function PhotoMedia({
   const sample = isDemo && id ? coupleDemoMedia[id] : undefined;
   useEffect(() => {
     setFailed(false);
-    if (!id || !mime || sample || (video && !view)) return;
+    if (localUri || !id || !mime || sample || (video && !view)) return;
     let alive = true;
     let opened: string | undefined;
     const loadAsset = async () => {
@@ -42,9 +46,10 @@ export const PhotoMedia = memo(function PhotoMedia({
         const uri = await localSource(id, mime);
         return { uri, headers: undefined };
       } catch {
+        if (localOnly) throw new Error('local-missing');
         const resolved = await resolveRemoteMedia(id);
         if (!resolved) throw new Error('missing');
-        const ready = await remoteSource(resolved);
+        const ready = await remoteSource(resolved, id, mime);
         return { uri: ready.uri, headers: Object.keys(ready.headers).length ? ready.headers : undefined };
       }
     };
@@ -63,9 +68,14 @@ export const PhotoMedia = memo(function PhotoMedia({
       alive = false;
       if (opened) releaseSource(opened);
     };
-  }, [id, mime, sample, video, view]);
-  const activeSource = source?.id === id ? source : undefined;
+  }, [id, mime, localUri, localOnly, sample, video, view]);
+  const activeSource = localUri
+    ? { id: id ?? localUri, uri: localUri, headers: undefined }
+    : source?.id === id
+      ? source
+      : undefined;
   const uri = activeSource?.uri;
+  const showEmptyIcon = !id || failed;
   return (
     <View style={[styles.media, portrait && styles.mediaPortrait, frame3x4 && styles.mediaFrame3x4]}>
       {(uri || sample) && !failed && (uri && video && view ? (
@@ -75,12 +85,13 @@ export const PhotoMedia = memo(function PhotoMedia({
           source={sample ?? { uri, ...(activeSource?.headers ? { headers: activeSource.headers } : {}) }}
           accessibilityLabel="기록 사진"
           resizeMode={(view && !fill) || frame3x4 ? 'contain' : 'cover'}
+          resizeMethod="resize"
           fadeDuration={0}
           style={styles.image}
           onError={() => setFailed(true)}
         />
       ))}
-      {((!uri && !sample) || failed) && <ImagePlus size={24} color={colors.muted} />}
+      {showEmptyIcon && <ImagePlus size={24} color={colors.muted} />}
     </View>
   );
 });

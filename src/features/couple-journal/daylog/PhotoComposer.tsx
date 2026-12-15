@@ -7,7 +7,7 @@ import { assetMime } from '../../../services/media/media-types';
 import { removeAsset, storeAsset } from '../../../services/media/media';
 import { weekdayOf } from '../../../shared/domain/holidays';
 import { dateLabel, makeDaylogDraft, type DaylogEntry } from '../../../shared/domain/model';
-import { Button, colors, fonts, IconButton, Notice, Sheet, touchTarget, ui } from '../../../shared/ui/ui';
+import { Button, colors, fonts, IconButton, Notice, Sheet, touchTarget, ui, useLayout } from '../../../shared/ui/ui';
 import { PhotoMedia } from './PhotoMedia';
 
 const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
@@ -27,11 +27,14 @@ export function PhotoComposer({
   erase: () => Promise<void>;
   close: () => void;
 }) {
+  const { width } = useLayout();
+  const previewWidth = Math.min(240, Math.max(160, Math.floor((width - 40) * 0.72)));
   const initialNote = entry?.note ?? '';
   const [note, setNote] = useState(initialNote);
   const [location, setLocation] = useState(entry?.location ?? '');
   const [ids, setIds] = useState(entry?.media ?? []);
   const [files, setFiles] = useState<Record<string, string>>({});
+  const [previewUris, setPreviewUris] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState('');
@@ -62,17 +65,52 @@ export function PhotoComposer({
             quality: 0.85,
           });
       if (result.canceled) return;
-      for (const asset of result.assets.slice(0, 12 - ids.length)) {
-        const type = assetMime(asset);
-        const id = randomUUID();
-        await storeAsset(asset, id, type);
-        stored[id] = type;
+      const picked = result.assets.slice(0, 12 - ids.length).map((asset) => ({
+        asset,
+        id: randomUUID(),
+        initialMime: assetMime(asset),
+      }));
+      // Show picked photos immediately using picker URI while compressing in background
+      setPreviewUris((current) => ({
+        ...current,
+        ...Object.fromEntries(picked.map(({ id, asset }) => [id, asset.uri])),
+      }));
+      setFiles((current) => ({
+        ...current,
+        ...Object.fromEntries(picked.map(({ id, initialMime }) => [id, initialMime])),
+      }));
+      setIds((current) => [...current, ...picked.map(({ id }) => id)]);
+
+      const failedIds: string[] = [];
+      let firstError = '';
+      const concurrency = 3;
+      for (let i = 0; i < picked.length; i += concurrency) {
+        const chunk = picked.slice(i, i + concurrency);
+        await Promise.all(
+          chunk.map(async ({ asset, id, initialMime }) => {
+            try {
+              const effectiveMime = await storeAsset(asset, id, initialMime);
+              stored[id] = effectiveMime;
+            } catch (err) {
+              failedIds.push(id);
+              if (!firstError) firstError = err instanceof Error ? err.message : '파일을 추가할 수 없어요.';
+            }
+          }),
+        );
+      }
+      if (Object.keys(stored).length) {
+        setFiles((current) => ({ ...current, ...stored }));
+      }
+      if (failedIds.length) {
+        const failedSet = new Set(failedIds);
+        setIds((current) => current.filter((value) => !failedSet.has(value)));
+        setFiles((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !failedSet.has(key))));
+        setPreviewUris((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !failedSet.has(key))));
+        setError(firstError);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : '파일을 추가할 수 없어요.');
     } finally {
-      setFiles((current) => ({ ...current, ...stored }));
-      setIds((current) => [...current, ...Object.keys(stored)]);
       writing.current = false;
       setBusy(false);
     }
@@ -147,8 +185,15 @@ export function PhotoComposer({
       {!!ids.length && (
         <ScrollView horizontal contentContainerStyle={styles.previewRow}>
           {ids.map((id, index) => (
-            <View key={id} style={styles.preview}>
-              <PhotoMedia id={id} mime={files[id] ?? media[id]} view frame3x4 />
+            <View key={id} style={[styles.preview, { width: previewWidth }]}>
+              <PhotoMedia
+                id={id}
+                mime={files[id] ?? media[id]}
+                localUri={previewUris[id]}
+                localOnly={id in files}
+                view
+                frame3x4
+              />
               <View style={styles.removePreview}>
                 <IconButton
                   label={`${index + 1}번 사진 제거`}
@@ -226,7 +271,7 @@ const styles = StyleSheet.create({
   reply: { gap: 8 },
   replyActions: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8 },
   previewRow: { gap: 8 },
-  preview: { width: 240, maxWidth: '76%', alignItems: 'center' },
+  preview: { alignItems: 'center' },
   removePreview: { position: 'absolute', top: 2, right: 2, borderRadius: 24, backgroundColor: '#FFFFFFD9' },
   editor: {
     ...ui.input,

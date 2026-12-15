@@ -247,18 +247,27 @@ export class RemoteJournalRepository implements JournalRepository {
         }
       }
 
-      // 4. Upload any newly added local media before saving memos / daylogs
+      // 4. Upload any newly added local media in parallel (concurrency 3) before saving memos / daylogs
       const mediaIdMap = new Map<string, string>();
       const newMediaIds = Object.keys(next.media).filter((id) => !(id in prev.media));
-      for (const localId of newMediaIds) {
-        const mime = next.media[localId];
-        const serverId = await this.uploadLocalMedia(spaceId, localId, mime);
-        mediaIdMap.set(localId, serverId);
-        if (serverId !== localId) {
-          delete next.media[localId];
-          next.media[serverId] = mime;
+      const uploadConcurrency = 3;
+      for (let i = 0; i < newMediaIds.length; i += uploadConcurrency) {
+        const chunk = newMediaIds.slice(i, i + uploadConcurrency);
+        const uploaded = await Promise.all(
+          chunk.map(async (localId) => {
+            const mime = next.media[localId];
+            const serverId = await this.uploadLocalMedia(spaceId, localId, mime);
+            return { localId, serverId, mime };
+          }),
+        );
+        for (const { localId, serverId, mime } of uploaded) {
+          mediaIdMap.set(localId, serverId);
+          if (serverId !== localId) {
+            delete next.media[localId];
+            next.media[serverId] = mime;
+          }
+          remoteMutated = true;
         }
-        remoteMutated = true;
       }
       if (mediaIdMap.size > 0) {
         const remap = (id: string) => mediaIdMap.get(id) ?? id;
@@ -458,10 +467,27 @@ export class RemoteJournalRepository implements JournalRepository {
     }
 
     try {
-      // OpenAPI allows up to 50 mediaIds per batch call
+      // OpenAPI allows up to 50 mediaIds per batch call; isolate single-ID failures if a multi-ID batch rejects
       for (let offset = 0; offset < ids.length; offset += 50) {
         const slice = ids.slice(offset, offset + 50);
-        const { urls } = await this.api.getMediaUrls(spaceId, slice);
+        let urls: Record<string, { url: string; expiresIn: number }> = {};
+        try {
+          const res = await this.api.getMediaUrls(spaceId, slice);
+          urls = res.urls;
+        } catch (batchErr) {
+          if (slice.length === 1) throw batchErr;
+          const settled = await Promise.allSettled(
+            slice.map(async (singleId) => {
+              const single = await this.api.getMediaUrls(spaceId, [singleId]);
+              return single.urls[singleId] ? ([singleId, single.urls[singleId]] as const) : null;
+            }),
+          );
+          for (const item of settled) {
+            if (item.status === 'fulfilled' && item.value) {
+              urls[item.value[0]] = item.value[1];
+            }
+          }
+        }
         for (const id of slice) {
           const entry = urls[id];
           const listeners = batch.get(id) ?? [];
