@@ -10,8 +10,8 @@ export {
 } from './avatarRules';
 
 export const illustratedBackgrounds: Record<string, ImageSourcePropType> = {
-  apple: require('../../../assets/design/backgrounds/apple-hill.jpg'),
-  space: require('../../../assets/design/backgrounds/space-planet.jpg'),
+  apple: require('../../../assets/design/backgrounds/apple-hill.png'),
+  space: require('../../../assets/design/backgrounds/space-planet.png'),
 };
 
 export const avatarBackgrounds = [
