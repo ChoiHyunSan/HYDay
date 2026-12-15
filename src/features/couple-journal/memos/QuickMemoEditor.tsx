@@ -14,6 +14,7 @@ import { PhotoMedia } from '../daylog/PhotoMedia';
 export function QuickMemoEditor({
   memo,
   defaultCategory,
+  defaultPinned = false,
   categories,
   media,
   onAddCategory,
@@ -23,6 +24,7 @@ export function QuickMemoEditor({
 }: {
   memo?: MemoNote;
   defaultCategory?: string;
+  defaultPinned?: boolean;
   categories: string[];
   media: Record<string, string>;
   onAddCategory: (name: string) => void;
@@ -35,7 +37,8 @@ export function QuickMemoEditor({
   const [category, setCategory] = useState<string | undefined>(memo?.category ?? defaultCategory);
   const [addingCat, setAddingCat] = useState(false);
   const [newCatName, setNewCatName] = useState('');
-  const [pinned, setPinned] = useState(memo?.pinned ?? false);
+  const initialPinned = memo?.pinned ?? defaultPinned;
+  const [pinned, setPinned] = useState(initialPinned);
   const [background, setBackground] = useState<MemoBackground>(memo?.background ?? '#FFFFFF');
   const [textColor, setTextColor] = useState<MemoTextColor>(memo?.textColor ?? '#000000');
   const [openMenu, setOpenMenu] = useState<'background' | 'text' | null>(null);
@@ -80,7 +83,7 @@ export function QuickMemoEditor({
     title !== (memo?.title ?? '') ||
     body !== (memo?.body ?? '') ||
     (category ?? '') !== (memo?.category ?? defaultCategory ?? '') ||
-    pinned !== (memo?.pinned ?? false) ||
+    pinned !== initialPinned ||
     background !== (memo?.background ?? '#FFFFFF') ||
     textColor !== (memo?.textColor ?? '#000000') ||
     checklist !== (memo?.checklist ?? false) ||

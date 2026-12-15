@@ -31,8 +31,8 @@ import { Button, colors, IconButton, Notice, touchTarget, ui, useLayout } from '
 const tabs = [
   ['home', '홈', Home],
   ['calendar', '캘린더', Calendar],
-  ['photos', '사진', ImageIcon],
   ['memo', '메모', List],
+  ['photos', '데이로그', ImageIcon],
 ] as const;
 type Tab = typeof tabs[number][0];
 const indexName = (index: PersonIndex) => (index === 0 ? '파트너' : '나');
@@ -93,8 +93,7 @@ function AppContent() {
   const [photoTab, setPhotoTab] = useState<'single' | 'together'>('single');
   const [partnerReturnTab, setPartnerReturnTab] = useState<Tab>('home');
   const [memoCategory, setMemoCategory] = useState<string>('전체');
-  const [memoDraft, setMemoDraft] = useState<MemoNote>();
-  const [memoCreateCategory, setMemoCreateCategory] = useState<string | undefined>();
+  const [memoEditor, setMemoEditor] = useState<{ memo?: MemoNote; category?: string; pinned?: boolean }>({});
 
   const actions = useJournalActions({
     data,
@@ -200,9 +199,8 @@ function AppContent() {
     [data.active],
   );
 
-  const openMemoEditor = useCallback((memo?: MemoNote, _fromBoard = false, category?: string) => {
-    setMemoDraft(memo);
-    setMemoCreateCategory(category);
+  const openMemoEditor = useCallback((memo?: MemoNote, defaults?: { category?: string; pinned?: boolean }) => {
+    setMemoEditor({ memo, ...defaults });
     setPanel('memo');
   }, []);
 
@@ -480,6 +478,7 @@ function AppContent() {
               onOpenWardrobe={() => setPanel('wardrobe')}
               onOpenMemoBoard={() => setTab('memo')}
               onOpenMemoEditor={openMemoEditor}
+              onCreateMemo={() => openMemoEditor(undefined, { pinned: true })}
               onToggleMemoItem={actions.toggleMemoItem}
               onSetMemoSize={actions.setMemoSize}
               onToggleMemoPin={actions.toggleMemoPin}
@@ -539,8 +538,8 @@ function AppContent() {
               onRefresh={handleRefresh}
               onAddCategory={actions.addMemoCategory}
               onDeleteCategory={actions.deleteMemoCategory}
-              onOpenMemo={(memo) => openMemoEditor(memo, true, memo.category)}
-              onCreateMemo={(category) => openMemoEditor(undefined, true, category)}
+              onOpenMemo={openMemoEditor}
+              onCreateMemo={(category) => openMemoEditor(undefined, { category })}
               onToggleItem={actions.toggleMemoItem}
               onToggleCollapse={actions.toggleMemoCollapse}
               onDropReorder={(draggedId, targetId, category) =>
@@ -551,53 +550,58 @@ function AppContent() {
                   'order',
                 )
               }
-              onResize={actions.setMemoSize}
+              onResize={(memoId, size) => actions.setMemoSize(memoId, size, true)}
               onTogglePin={actions.toggleMemoPin}
               onDeleteMemo={(memoId) => void actions.deleteMemo(memoId).catch(() => setProblem('메모를 삭제할 수 없어요.'))}
             />
           )}
         </View>
 
-        <View style={styles.tabs}>
-          {tabs.map(([value, title, Icon]) => {
-            const active = value === tab;
-            return (
-              <Pressable
-                key={value}
-                accessibilityRole="tab"
-                accessibilityLabel={title}
-                accessibilityState={{ selected: active }}
-                aria-selected={active}
-                onPress={() => {
-                  if (value === tab) {
-                    if (value === 'calendar') {
-                      setCalendarFocus((previous) => ({ date: today, revision: (previous?.revision ?? 0) + 1 }));
-                    } else {
-                      setScrollTopTick((n) => n + 1);
+        <View style={styles.tabDock}>
+          <View testID="bottom-navigation" accessibilityRole="tablist" style={styles.tabs}>
+            {tabs.map(([value, title, Icon]) => {
+              const active = value === tab;
+              return (
+                <Pressable
+                  key={value}
+                  accessibilityRole="tab"
+                  accessibilityLabel={title}
+                  accessibilityState={{ selected: active }}
+                  aria-selected={active}
+                  onPress={() => {
+                    if (value === tab) {
+                      if (value === 'calendar') {
+                        setCalendarFocus((previous) => ({ date: today, revision: (previous?.revision ?? 0) + 1 }));
+                      } else {
+                        setScrollTopTick((n) => n + 1);
+                      }
+                      return;
                     }
-                    return;
-                  }
-                  if (value === 'photos') {
-                    setPhotoOwner('mine');
-                    setPhotoTab('single');
-                  }
-                  setTab(value);
-                  setSortMenu(false);
-                  setHomeMenu(false);
-                  setProfileMenu(false);
-                  setCalendarMenu(false);
-                  setMemoMenu(false);
-                }}
-                style={({ pressed }) => [
-                  styles.tab,
-                  active ? styles.tabActive : styles.tabInactive,
-                  pressed && ui.pressed,
-                ]}
-              >
-                <Icon size={22} color={active ? colors.active : colors.inactive} strokeWidth={1.8} />
-              </Pressable>
-            );
-          })}
+                    if (value === 'photos') {
+                      setPhotoOwner('mine');
+                      setPhotoTab('single');
+                    }
+                    setTab(value);
+                    setSortMenu(false);
+                    setHomeMenu(false);
+                    setProfileMenu(false);
+                    setCalendarMenu(false);
+                    setMemoMenu(false);
+                  }}
+                  style={styles.tab}
+                >
+                  {({ pressed }) => (
+                    <View
+                      testID={active ? 'active-tab-icon' : undefined}
+                      style={[styles.tabIcon, active && styles.tabActive, pressed && styles.tabIconPressed]}
+                    >
+                      <Icon size={23} color={active ? colors.active : colors.ink} strokeWidth={active ? 2.2 : 1.8} />
+                    </View>
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
       </View>
 
@@ -614,8 +618,9 @@ function AppContent() {
         setComposing={setComposing}
         searchScope={searchScope}
         setSearchScope={setSearchScope}
-        memoDraft={memoDraft}
-        memoCreateCategory={memoCreateCategory}
+        memoDraft={memoEditor.memo}
+        memoCreateCategory={memoEditor.category}
+        memoCreatePinned={memoEditor.pinned}
         partner={partner}
         currentName={currentName}
         symbolColors={symbolColors}
@@ -673,8 +678,21 @@ const styles = StyleSheet.create({
   body: { flex: 1, minHeight: 0 },
   loading: { flex: 1, backgroundColor: colors.header, justifyContent: 'center' },
   page: { paddingHorizontal: 20, paddingBottom: 20 },
-  tabs: { flexDirection: 'row', backgroundColor: colors.tabs },
-  tab: { flex: 1, height: 54, alignItems: 'center', justifyContent: 'center' },
-  tabActive: { backgroundColor: colors.white },
-  tabInactive: { backgroundColor: colors.tabInactiveBg },
+  tabDock: { alignItems: 'center', paddingHorizontal: 12, paddingTop: 4, paddingBottom: 8 },
+  tabs: {
+    flexDirection: 'row',
+    width: '100%',
+    maxWidth: 432,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    borderRadius: 17,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    backgroundColor: colors.white,
+    boxShadow: '0px 2px 9px rgba(80, 54, 64, 0.12)',
+  },
+  tab: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  tabIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  tabActive: { backgroundColor: colors.tabs },
+  tabIconPressed: { backgroundColor: colors.pressed },
 });

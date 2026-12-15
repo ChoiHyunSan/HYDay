@@ -36,9 +36,14 @@ async function verify(browser, viewport, capture) {
     await button('함께한 날 편집').waitFor();
     assert.deepEqual(
       await page.getByRole('tab').evaluateAll((items) => items.map((item) => item.getAttribute('aria-label'))),
-      ['홈', '캘린더', '사진', '메모'],
+      ['홈', '캘린더', '메모', '데이로그'],
     );
     assert.equal(await tab('홈').getAttribute('aria-selected'), 'true');
+    const navigationBox = await page.getByTestId('bottom-navigation').boundingBox();
+    const homeTabBox = await tab('홈').boundingBox();
+    const selectedIcon = await page.getByTestId('active-tab-icon').boundingBox();
+    assert.ok(navigationBox && navigationBox.x >= 12 && navigationBox.width <= 432);
+    assert.ok(homeTabBox && selectedIcon && selectedIcon.width === 34 && selectedIcon.height === 34 && selectedIcon.width < homeTabBox.width);
     // Elastic pull-to-refresh physically pulls content down and springs back up
     const ddayBeforePull = await button('함께한 날 편집').boundingBox();
     assert.ok(ddayBeforePull);
@@ -122,8 +127,8 @@ async function verify(browser, viewport, capture) {
     assert.ok(hrAfter && Math.abs(hrAfter.y - hrBefore.y) > 30, 'Home widget bottom border drag should resize height');
     await page.getByTestId('edit-mode-confirm').click();
 
-    // Long-press on a widget automatically enters reorder mode
-    const sauceTitle = button('떡꼬치 소스 😋 메모 열기');
+    // Long-press unlocks both rearranging and resizing without switching modes.
+    const sauceTitle = page.getByTestId('memo-title-memo-sauce');
     await sauceTitle.scrollIntoViewIfNeeded();
     const sauceBox = await sauceTitle.boundingBox();
     assert.ok(sauceBox);
@@ -132,6 +137,12 @@ async function verify(browser, viewport, capture) {
     await page.waitForTimeout(540);
     await page.mouse.up();
     await page.getByTestId('edit-mode-confirm').waitFor();
+    await firstDrag.waitFor();
+    await homeResizeHandle.scrollIntoViewIfNeeded();
+    const combinedHomeBefore = await secondDrag.boundingBox();
+    await homeResizeHandle.click();
+    const combinedHomeAfter = await secondDrag.boundingBox();
+    assert.ok(combinedHomeBefore && combinedHomeAfter && combinedHomeBefore.height !== combinedHomeAfter.height);
     await page.getByTestId('edit-mode-confirm').click();
 
     // Feed sort popover (Figma 홈 3) & unified DaylogFeedCard parity on Home feed (no moods, no '코멘트 남기기', no PhotoDetail nav)
@@ -192,6 +203,12 @@ async function verify(browser, viewport, capture) {
 
     // Unified Memo Editor (v6 bottom 3-button pill bar keeps focus/keyboard open, overlay palette, title-only color)
     await button('빠른 메모').click();
+    const pinSwitch = dialog.getByRole('switch', { name: '홈탭 즐겨찾기', exact: true });
+    await pinSwitch.waitFor();
+    assert.equal(await pinSwitch.isChecked(), true);
+    await close();
+    await dialog.waitFor({ state: 'hidden' });
+    await button('빠른 메모').click();
     const titleField = field('제목');
     const bodyField = field('내용');
     await titleField.fill('주말 메모');
@@ -218,8 +235,9 @@ async function verify(browser, viewport, capture) {
     assert.equal(bodyTextColor, 'rgb(0, 0, 0)', 'Memo body text must stay fixed black');
     assert.equal(titleTextColor, 'rgb(170, 65, 65)', 'Memo title text must apply selected color');
     await dialog.getByRole('button', { name: '메모 저장', exact: true }).click();
+    await button('주말 메모 메모 열기').waitFor();
 
-    // 4th tab: Memo Board (stars hidden by default; shown only via gear -> 홈탭 설정)
+    // Memo Board hides stars until 홈탭 설정 is active.
     await tab('메모').click();
     await page.getByRole('heading', { name: '메모', exact: true }).waitFor();
     await shot('05-memo-board');
@@ -237,13 +255,13 @@ async function verify(browser, viewport, capture) {
     await shot('06-memo-board-menu');
     await page.getByText('홈탭 설정', { exact: true }).click();
     await page.getByTestId('edit-mode-confirm').waitFor();
+    await button('주말 메모 홈 표시 해제').click();
     await button('주말 메모 홈에 표시').click();
     await button('주말 메모 홈 표시 해제').waitFor();
-    await button('주말 메모 홈 표시 해제').click();
 
     // Collapsed 46px card in 홈탭 설정 mode: star must not overlap title
     const bucketStar = button('💪 버킷리스트 홈에 표시');
-    const bucketTitle = button('💪 버킷리스트 메모 열기');
+    const bucketTitle = page.getByTestId('memo-title-memo-bucket');
     await bucketStar.scrollIntoViewIfNeeded();
     const [bStarBox, bTitleBox] = await Promise.all([bucketStar.boundingBox(), bucketTitle.boundingBox()]);
     assert.ok(bStarBox && bTitleBox, 'collapsed memo star/title must have bounding boxes');
@@ -254,7 +272,7 @@ async function verify(browser, viewport, capture) {
 
     // Long body card in 홈탭 설정 mode: star footer sits below body text
     const routineStar = button('헬스 루틴 🏋️ 홈에 표시');
-    const routineBody = button('헬스 루틴 🏋️ 내용 편집');
+    const routineBody = page.getByTestId('memo-body-memo-routine');
     await routineStar.scrollIntoViewIfNeeded();
     const [rStarBox, rBodyBox] = await Promise.all([routineStar.boundingBox(), routineBody.boundingBox()]);
     assert.ok(rStarBox && rBodyBox, 'long-body memo star & body must have bounding boxes');
@@ -295,6 +313,44 @@ async function verify(browser, viewport, capture) {
     const hBoxAfter = await borderHandle.boundingBox();
     assert.ok(hBoxAfter && Math.abs(hBoxAfter.y - hBox.y) > 30, 'Memo board widget bottom border drag should resize height');
     await page.getByTestId('edit-mode-confirm').click();
+
+    const weekendTitle = button('주말 메모 메모 열기');
+    await weekendTitle.scrollIntoViewIfNeeded();
+    const weekendBox = await weekendTitle.boundingBox();
+    assert.ok(weekendBox);
+    await page.mouse.move(weekendBox.x + weekendBox.width / 2, weekendBox.y + weekendBox.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(540);
+    await page.mouse.up();
+    await boardDragA.waitFor();
+    await borderHandle.waitFor();
+    await page.getByTestId('edit-mode-confirm').click();
+
+    // A checklist-only card is editable from its label, and the circle toggles independently.
+    await button('메모 추가').click();
+    await pinSwitch.waitFor();
+    assert.equal(await pinSwitch.isChecked(), false);
+    await pinSwitch.click();
+    await dialog.getByRole('button', { name: '체크리스트 형식', exact: true }).click();
+    await field('체크 항목 1').fill('제목 없는 장보기');
+    await dialog.getByRole('button', { name: '메모 저장', exact: true }).click();
+    for (const location of ['메모', '홈']) {
+      await tab(location).click();
+      const checklistItem = text('제목 없는 장보기');
+      await checklistItem.scrollIntoViewIfNeeded();
+      const labelBox = await checklistItem.boundingBox();
+      assert.ok(labelBox);
+      await page.mouse.click(labelBox.x + labelBox.width / 2, labelBox.y + labelBox.height / 2);
+      await dialog.getByRole('heading', { name: '메모 편집', exact: true }).waitFor();
+      assert.equal(await field('제목').inputValue(), '');
+      await close();
+      await dialog.waitFor({ state: 'hidden' });
+      const checkbox = page.getByRole('checkbox', { name: '제목 없는 장보기', exact: true });
+      const checked = await checkbox.getAttribute('aria-checked');
+      await checkbox.click();
+      assert.notEqual(await checkbox.getAttribute('aria-checked'), checked);
+      assert.equal(await dialog.count(), 0);
+    }
 
     // Calendar & Schedule Editor & Settings & Search (verify Dec 13 multi-day tape aligns flush with single-day tape)
     await tab('캘린더').click();
@@ -346,7 +402,7 @@ async function verify(browser, viewport, capture) {
     await close();
 
     // Daylog Gallery (나 / 함께 / 파트너 via profile click) & Continuous Feed Detail (Figma 데이로그 1~10)
-    await tab('사진').click();
+    await tab('데이로그').click();
     await page.getByRole('heading', { name: '나', exact: true }).waitFor();
     await button('즐거웠던 롯데월드 데이트! 💏 🎠').waitFor();
     await shot('10-daylog-gallery');
@@ -448,8 +504,11 @@ async function verify(browser, viewport, capture) {
     await dialog.getByRole('radio', { name: '앞머리 3', exact: true }).click();
     // Background picker (없음 + 사과나무 언덕 + 우주)
     await dialog.getByRole('tab', { name: '배경', exact: true }).click();
-    await dialog.getByRole('radio', { name: '사과나무 언덕 배경', exact: true }).waitFor();
-    await dialog.getByRole('radio', { name: '우주 배경', exact: true }).click();
+    for (const [label, asset] of [['사과나무 언덕', 'apple-hill'], ['우주', 'space-planet']]) {
+      await dialog.getByRole('radio', { name: `${label} 배경`, exact: true }).click();
+      const image = dialog.getByTestId('couple-stage').locator(`img[src*="${asset}"][src$=".png"]`);
+      assert.equal(await image.evaluate(async (node) => { await node.decode(); return node.naturalWidth; }), 1937);
+    }
     await shot('14b-avatar-backgrounds');
     await button('코디 저장하기').click();
     await page.waitForTimeout(150);

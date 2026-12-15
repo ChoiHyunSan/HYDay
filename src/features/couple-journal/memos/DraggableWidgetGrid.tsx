@@ -242,20 +242,22 @@ function DraggableItem({
   return (
     <Animated.View
       testID={`draggable-memo-${memo.id}`}
-      accessible
-      accessibilityRole="button"
-      accessibilityLabel={`${memo.title || '제목 없는 메모'} 드래그하여 순서 변경`}
       onLayout={({ nativeEvent }) => onMeasure(nativeEvent.layout)}
       style={[
         styles.itemWrap,
-        webDragStyle,
         isDropTarget && styles.dropTarget,
         isDragging && styles.dragging,
         { transform: [...translate.getTranslateTransform(), { scale }] },
       ]}
-      {...pan.panHandlers}
     >
-      <View pointerEvents="none">{children}</View>
+      <View
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={`${memo.title || '제목 없는 메모'} 드래그하여 순서 변경`}
+        style={[StyleSheet.absoluteFill, webDragStyle]}
+        {...pan.panHandlers}
+      />
+      {children}
       <View pointerEvents="none" style={[styles.gripBadge, isDragging && styles.gripBadgeActive]}>
         <GripHorizontal size={13} color={isDragging ? colors.white : colors.primary} strokeWidth={2} />
       </View>

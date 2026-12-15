@@ -39,6 +39,7 @@ export function JournalModalHost({
   setSearchScope,
   memoDraft,
   memoCreateCategory,
+  memoCreatePinned,
   partner,
   currentName,
   symbolColors,
@@ -75,6 +76,7 @@ export function JournalModalHost({
   setSearchScope: (scope?: SearchScope) => void;
   memoDraft?: MemoNote;
   memoCreateCategory?: string;
+  memoCreatePinned?: boolean;
   partner: PersonIndex;
   currentName: string;
   symbolColors: SymbolColors;
@@ -163,6 +165,7 @@ export function JournalModalHost({
         <QuickMemoEditor
           memo={memoDraft}
           defaultCategory={memoCreateCategory}
+          defaultPinned={memoCreatePinned}
           categories={data.memoCategories ?? []}
           media={data.media}
           onAddCategory={onAddMemoCategory}

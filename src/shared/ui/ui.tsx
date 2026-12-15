@@ -14,7 +14,6 @@ export const colors = {
   hero: '#FFE8F1',
   header: '#FFF3F7',
   tabs: '#FFF0F6',
-  tabInactiveBg: '#FFE5F0',
   paper: '#FFFBFD',
   white: '#FFFFFF',
   ink: '#2B2B2B',

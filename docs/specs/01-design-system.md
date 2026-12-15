@@ -5,7 +5,7 @@
 | **문서 ID** | `DS` |
 | **관련 코드** | `src/shared/ui/ui.tsx`, `src/features/couple-journal/shared/MenuOption.tsx`, `src/features/couple-journal/coupleJournal.ts`, `src/features/avatar/avatarBackgrounds.ts`, `App.tsx` |
 | **디자인 기준** | Figma `박기연의 팀 team library` v5 (`library-5.fig`), 라이트 테마 고정 |
-| **최종 갱신** | `2026-12-11` |
+| **최종 갱신** | `2026-12-15` |
 
 > **Single Source of Truth**: 색상·팔레트·폰트·반응형 브레이크포인트·팝오버·`Sheet` 규약은 이 문서에만 정의하며, 개별 기능 스펙은 이 문서를 참조한다.
 
@@ -19,7 +19,7 @@
 | --- | --- | --- |
 | `hero` | `#FFE8F1` | 홈 상단 그라데이션 시작색, 홈 `SafeAreaView` 배경 |
 | `header` | `#FFF3F7` | 비-홈 탭 상단 그라데이션 시작색, 기본 앱 배경 |
-| `tabs` / `tabInactiveBg` | `#FFF0F6` / `#FFE5F0` | 하단 탭 바 배경 / 비활성 탭 배경 |
+| `tabs` | `#FFF0F6` | 하단 바의 활성 탭 배경, 홈 피드 정렬 아이콘 배경 |
 | `primary` / `primaryPressed` | `#B32859` / `#8B1F46` | 주요 CTA, 디데이 숫자, FAB, 활성 강조 |
 | `active` / `inactive` | `#98234D` / `#8A777E` | 활성/비활성 탭 아이콘 및 강조 텍스트 |
 | `ink` / `subInk` / `muted` | `#2B2B2B` / `#5C3042` / `#6E666A` | 본문 / 보조 강조 / 부가 설명 텍스트 |
@@ -92,3 +92,4 @@
 | 날짜 | 규칙 ID | 변경 요약 |
 | --- | --- | --- |
 | `2026-12-11` | `DS-04` | 공식 아바타 일러스트 배경 4종(`우주`·`고양이`·`사과`·`바다`) + 단색 5종(총 9종) 반영 |
+| `2026-12-15` | `DS-01` | 하단 바의 활성 탭 색상 정의 갱신 |

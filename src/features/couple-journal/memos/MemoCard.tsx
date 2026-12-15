@@ -44,20 +44,23 @@ export const MemoCard = memo(function MemoCard({
   const isHome = context === 'home';
   const hasTitle = Boolean(memo.title.trim());
   const canCollapse = !isHome && hasTitle && Boolean(onToggleCollapse);
-  const collapsed = canCollapse && Boolean(memo.collapsed);
+  const isCollapsed = canCollapse && Boolean(memo.collapsed);
+  const canResize = (editMode === 'resize' || editMode === 'reorder') && Boolean(onResize);
 
   const [liveHeight, setLiveHeight] = useState<number | null>(null);
   const dragStartHeight = useRef(widgetHeights[memo.size]);
   const lastSnapped = useRef<WidgetSize>(memo.size);
   const dragged = useRef(false);
-  const baseHeight = collapsed ? widgetHeights.sm : widgetHeights[memo.size];
+  const collapsed = isCollapsed && liveHeight === null;
+  const baseSize = isCollapsed ? 'sm' : memo.size;
+  const baseHeight = widgetHeights[baseSize];
   const currentHeight = liveHeight ?? baseHeight;
   const previewSize = snapWidgetSize(currentHeight);
   const isCompact = currentHeight <= widgetHeights.sm + 12;
   const isSingleRow = collapsed || isCompact;
 
-  const callbacks = useRef({ onResize, onResizeStateChange, baseHeight, size: memo.size });
-  callbacks.current = { onResize, onResizeStateChange, baseHeight, size: memo.size };
+  const callbacks = useRef({ onResize, onResizeStateChange, baseHeight, size: baseSize });
+  callbacks.current = { onResize, onResizeStateChange, baseHeight, size: baseSize };
 
   const resizePan = useMemo(
     () =>
@@ -158,6 +161,12 @@ export const MemoCard = memo(function MemoCard({
   }
 
   const cardTapAction = canShowStar ? handlePinToggle : showDeleteChip ? onDelete : onOpen;
+  const memoLabel = hasTitle ? memo.title : '제목 없는 메모';
+  const cardActionLabel = canShowStar
+    ? `${memoLabel} 즐겨찾기 전환`
+    : showDeleteChip
+      ? `${memoLabel} 위젯 ${isHome ? '숨기기' : '삭제하기'}`
+      : hasTitle ? `${memoLabel} 메모 열기` : `${memoLabel} 열기`;
 
   const starButtonNode = canShowStar ? (
     <Pressable
@@ -197,9 +206,10 @@ export const MemoCard = memo(function MemoCard({
   const inlineControlNode = showInlineControl ? (starButtonNode ?? editChipNode) : null;
 
   return (
-    <View style={styles.cardOuter} collapsable={false}>
+    <View style={styles.cardOuter} collapsable={false} pointerEvents={canResize ? 'box-none' : undefined}>
       <View
         collapsable={false}
+        pointerEvents={canResize || editMode === 'reorder' ? 'none' : undefined}
         style={[
           styles.card,
           showFooterRow && styles.cardWithFooter,
@@ -209,30 +219,28 @@ export const MemoCard = memo(function MemoCard({
           liveHeight !== null && styles.cardResizing,
         ]}
       >
+        {!canResize && editMode !== 'reorder' && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={cardActionLabel}
+            onPress={cardTapAction}
+            onLongPress={longPressHandler}
+            delayLongPress={longPressDelay}
+            style={({ pressed }) => [StyleSheet.absoluteFill, pressed && styles.cardPressed]}
+          />
+        )}
         <View
           collapsable={false}
-          pointerEvents={editMode === 'resize' || editMode === 'reorder' ? 'none' : undefined}
+          pointerEvents="box-none"
           style={[styles.cardInner, isSingleRow && styles.cardInnerCompact]}
         >
-          {longPressHandler && (
-            <Pressable
-              accessible={false}
-              onLongPress={longPressHandler}
-              delayLongPress={longPressDelay}
-              style={StyleSheet.absoluteFill}
-            />
-          )}
-
           {showHeaderRow && (
-            <View style={styles.cardHeader}>
+            <View pointerEvents="box-none" style={styles.cardHeader}>
               {hasTitle ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${memo.title} 메모 열기`}
-                  onPress={cardTapAction}
-                  onLongPress={longPressHandler}
-                  delayLongPress={longPressDelay}
-                  style={({ pressed }) => [styles.cardTitleTarget, pressed && ui.pressed]}
+                <View
+                  testID={`memo-title-${memo.id}`}
+                  pointerEvents="none"
+                  style={styles.cardTitleTarget}
                 >
                   <Text
                     numberOfLines={1}
@@ -241,9 +249,9 @@ export const MemoCard = memo(function MemoCard({
                   >
                     {memo.title}
                   </Text>
-                </Pressable>
+                </View>
               ) : (
-                <View style={ui.grow} />
+                <View pointerEvents="none" style={ui.grow} />
               )}
 
               {inlineControlNode}
@@ -276,47 +284,54 @@ export const MemoCard = memo(function MemoCard({
           )}
 
           {!collapsed && !(isCompact && hasTitle) && (
-            <View style={isSingleRow ? styles.compactBodyRow : styles.cardBody}>
-              <View style={isSingleRow ? styles.compactBodyContent : styles.bodyFlow}>
-                {visibleItems.map((item) => (
-                  <Pressable
-                    key={item.id}
-                    accessibilityRole="checkbox"
-                    accessibilityLabel={item.text}
-                    accessibilityState={{ checked: item.done }}
-                    onPress={() => {
-                      if (editMode) {
-                        cardTapAction?.();
-                        return;
-                      }
-                      hapticLight();
-                      onToggleItem(item.id);
-                    }}
-                    onLongPress={longPressHandler}
-                    delayLongPress={longPressDelay}
-                    style={({ pressed }) => [styles.checkRow, pressed && ui.pressed]}
-                  >
+            <View pointerEvents="box-none" style={isSingleRow ? styles.compactBodyRow : styles.cardBody}>
+              <View pointerEvents="box-none" style={isSingleRow ? styles.compactBodyContent : styles.bodyFlow}>
+                {visibleItems.map((item) => {
+                  const circle = (
                     <View style={[styles.checkCircle, item.done && styles.checkCircleDone]}>
                       {item.done && <Check size={9.5} color={colors.completed} strokeWidth={2.5} />}
                     </View>
-                    <Text
-                      numberOfLines={1}
-                      ellipsizeMode="tail"
-                      style={[styles.checkText, item.done && styles.checkTextDone]}
-                    >
-                      {item.text}
-                    </Text>
-                  </Pressable>
-                ))}
+                  );
+                  return (
+                    <View key={item.id} pointerEvents="box-none" style={styles.checkRow}>
+                      {editMode ? (
+                        <View pointerEvents="none" style={styles.checkTarget}>{circle}</View>
+                      ) : (
+                        <Pressable
+                          accessibilityRole="checkbox"
+                          accessibilityLabel={item.text}
+                          accessibilityState={{ checked: item.done }}
+                          aria-checked={item.done}
+                          hitSlop={{ left: 8, right: 4 }}
+                          onPress={() => {
+                            hapticLight();
+                            onToggleItem(item.id);
+                          }}
+                          onLongPress={longPressHandler}
+                          delayLongPress={longPressDelay}
+                          style={({ pressed }) => [styles.checkTarget, pressed && ui.pressed]}
+                        >
+                          {circle}
+                        </Pressable>
+                      )}
+                      <View pointerEvents="none" style={styles.checkLabel}>
+                        <Text
+                          numberOfLines={1}
+                          ellipsizeMode="tail"
+                          style={[styles.checkText, item.done && styles.checkTextDone]}
+                        >
+                          {item.text}
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                })}
 
                 {maxLines >= 1 && !!memo.body && (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`${memo.title || '메모'} 내용 편집`}
-                    onPress={cardTapAction}
-                    onLongPress={longPressHandler}
-                    delayLongPress={longPressDelay}
-                    style={({ pressed }) => [styles.bodyTouch, pressed && ui.dim]}
+                  <View
+                    testID={`memo-body-${memo.id}`}
+                    pointerEvents="none"
+                    style={styles.bodyContent}
                   >
                     <Text
                       numberOfLines={maxLines}
@@ -333,7 +348,7 @@ export const MemoCard = memo(function MemoCard({
                     >
                       {memo.body.replace(/\n\s*\n+/g, '\n')}
                     </Text>
-                  </Pressable>
+                  </View>
                 )}
               </View>
 
@@ -342,9 +357,9 @@ export const MemoCard = memo(function MemoCard({
           )}
 
           {showFooterRow && (
-            <View style={styles.cardFooter}>
+            <View pointerEvents="box-none" style={styles.cardFooter}>
               {memo.images.length > 0 ? (
-                <View style={styles.imageMeta}>
+                <View pointerEvents="none" style={styles.imageMeta}>
                   <ImageIcon size={11} color={colors.muted} strokeWidth={1.8} />
                   <Text style={styles.imageMetaText}>사진 {memo.images.length}장</Text>
                 </View>
@@ -356,7 +371,7 @@ export const MemoCard = memo(function MemoCard({
           )}
         </View>
 
-        {editMode === 'resize' && !collapsed && (
+        {canResize && (
           <View pointerEvents="none" style={[styles.sizeBadge, liveHeight !== null && styles.sizeBadgeActive]}>
             <Text style={[styles.sizeBadgeText, liveHeight !== null && styles.sizeBadgeTextActive]}>
               {sizeLabels[previewSize]}
@@ -365,14 +380,14 @@ export const MemoCard = memo(function MemoCard({
         )}
       </View>
 
-      {editMode === 'resize' && onResize && !collapsed && (
+      {canResize && (
         <View
           testID={`resize-border-${memo.id}`}
           accessible
           accessibilityRole="adjustable"
           accessibilityLabel={`${memo.title || '메모'} 하단 테두리 크기 조절`}
           {...resizePan.panHandlers}
-          style={[styles.borderHandleZone, webResizeStyle]}
+          style={[styles.borderHandleZone, editMode === 'reorder' && styles.reorderResizeHandle, webResizeStyle]}
         >
           <View style={[styles.borderHandlePill, liveHeight !== null && styles.borderHandlePillActive]} />
         </View>
@@ -419,6 +434,7 @@ const styles = StyleSheet.create({
   cardEditing: {
     borderColor: colors.primary,
   },
+  cardPressed: { backgroundColor: 'rgba(179, 40, 89, 0.08)' },
   cardResizing: {
     borderColor: colors.primary,
   },
@@ -478,11 +494,13 @@ const styles = StyleSheet.create({
   checkRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 4,
     minHeight: 17,
     paddingVertical: 0.5,
     borderRadius: 4,
   },
+  checkTarget: { width: 16, height: 17, justifyContent: 'center', borderRadius: 4 },
+  checkLabel: { flex: 1, minWidth: 0 },
   checkCircle: {
     width: 13,
     height: 13,
@@ -498,8 +516,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFF5F6',
   },
   checkText: {
-    flex: 1,
-    minWidth: 0,
     fontFamily: fonts.body,
     fontSize: 11.5,
     lineHeight: 15,
@@ -510,7 +526,7 @@ const styles = StyleSheet.create({
     color: '#A59DA1',
     textDecorationLine: 'line-through',
   },
-  bodyTouch: {
+  bodyContent: {
     paddingVertical: 0.5,
   },
   bodyText: {
@@ -612,6 +628,7 @@ const styles = StyleSheet.create({
     paddingBottom: 5,
     zIndex: 20,
   },
+  reorderResizeHandle: { height: 20 },
   borderHandlePill: {
     width: 40,
     height: 4,

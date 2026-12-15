@@ -32,11 +32,13 @@ export function useJournalActions({
     })).catch(() => onError('메모 상태를 저장할 수 없어요.'));
   }
 
-  function setMemoSize(memoId: string, nextSize: WidgetSize) {
+  function setMemoSize(memoId: string, nextSize: WidgetSize, expand = false) {
     void update((old) => ({
       ...old,
       memos: old.memos.map((memo) =>
-        memo.id === memoId ? { ...memo, size: nextSize, height: widgetHeights[nextSize] } : memo,
+        memo.id === memoId
+          ? { ...memo, size: nextSize, height: widgetHeights[nextSize], collapsed: expand ? false : memo.collapsed }
+          : memo,
       ),
     })).catch(() => onError('위젯 크기를 저장할 수 없어요.'));
   }

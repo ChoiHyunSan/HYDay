@@ -196,6 +196,7 @@ export function HomeScreen({
   onOpenWardrobe,
   onOpenMemoBoard,
   onOpenMemoEditor,
+  onCreateMemo,
   onToggleMemoItem,
   onSetMemoSize,
   onToggleMemoPin,
@@ -233,7 +234,8 @@ export function HomeScreen({
   onOpenBubble: () => void;
   onOpenWardrobe: () => void;
   onOpenMemoBoard: () => void;
-  onOpenMemoEditor: (memo?: MemoNote, fromBoard?: boolean, category?: string) => void;
+  onOpenMemoEditor: (memo: MemoNote) => void;
+  onCreateMemo: () => void;
   onToggleMemoItem: (memoId: string, itemId: string) => void;
   onSetMemoSize: (memoId: string, size: WidgetSize) => void;
   onToggleMemoPin: (memoId: string) => void;
@@ -275,7 +277,7 @@ export function HomeScreen({
       memo={memo}
       context="home"
       editMode={homeEditMode}
-      onOpen={() => onOpenMemoEditor(memo, false, memo.category)}
+      onOpen={() => onOpenMemoEditor(memo)}
       onOpenBoard={onOpenMemoBoard}
       onToggleItem={(itemId) => onToggleMemoItem(memo.id, itemId)}
       onResize={(nextSize) => onSetMemoSize(memo.id, nextSize)}
@@ -288,7 +290,7 @@ export function HomeScreen({
   const quickMemoButton = (
     <Pressable
       accessibilityRole="button"
-      onPress={() => onOpenMemoEditor(undefined, false, undefined)}
+      onPress={onCreateMemo}
       style={({ pressed }) => [styles.memoButton, pressed && ui.pressed]}
     >
       <SquarePen size={14} color={colors.ink} strokeWidth={1.8} />
@@ -347,7 +349,7 @@ export function HomeScreen({
 
       <View style={[styles.page, columns && styles.homeColumns]}>
         <View style={columns ? ui.grow : undefined}>
-          <View style={styles.homeQuoteWrap}>
+          <View pointerEvents="box-none" style={styles.homeQuoteWrap}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="말풍선 한마디 편집"
@@ -471,6 +473,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 6,
     marginBottom: 4,
+    transform: [{ translateY: 12 }],
+    zIndex: 1,
   },
   homeQuote: {
     alignSelf: 'center',
