@@ -182,6 +182,7 @@ export function HomeScreen({
   columns,
   lowLandscape,
   width,
+  bottomOverlayInset,
   homeEditMode,
   homeDragging,
   randomOrder,
@@ -221,6 +222,7 @@ export function HomeScreen({
   columns: boolean;
   lowLandscape: boolean;
   width: number;
+  bottomOverlayInset: number;
   homeEditMode: WidgetEditMode;
   homeDragging: boolean;
   randomOrder?: string[];
@@ -313,7 +315,7 @@ export function HomeScreen({
       scrollEnabled={!homeDragging}
       {...scrollProps}
       onScroll={onScroll}
-      contentContainerStyle={[styles.home, !!homeEditMode && styles.homeEditingPad]}
+      contentContainerStyle={[styles.home, { paddingBottom: bottomOverlayInset + (homeEditMode ? 86 : 24) }]}
     >
       {!!homeEditMode && (
         <Pressable
@@ -447,7 +449,7 @@ export function HomeScreen({
           accessibilityRole="button"
           accessibilityLabel="완료"
           onPress={() => onSetHomeEditMode(null)}
-          style={({ pressed }) => [styles.editConfirmFab, pressed && ui.primaryPressed]}
+          style={({ pressed }) => [styles.editConfirmFab, { bottom: bottomOverlayInset + 18 }, pressed && ui.primaryPressed]}
         >
           <Check size={24} color={colors.white} strokeWidth={2.4} />
         </Pressable>
@@ -458,8 +460,7 @@ export function HomeScreen({
 
 const styles = StyleSheet.create({
   root: { flex: 1, position: 'relative' },
-  home: { flexGrow: 1, paddingBottom: 24, position: 'relative' },
-  homeEditingPad: { paddingBottom: 86 },
+  home: { flexGrow: 1, position: 'relative' },
   page: { paddingHorizontal: 20, paddingBottom: 20 },
   dday: { paddingHorizontal: 28, paddingTop: 4, paddingBottom: 20, gap: 2 },
   ddayLandscape: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, paddingVertical: 8 },
@@ -501,7 +502,6 @@ const styles = StyleSheet.create({
   quoteTailRight: { right: 22 },
   editConfirmFab: {
     position: 'absolute',
-    bottom: 18,
     alignSelf: 'center',
     width: 52,
     height: 52,

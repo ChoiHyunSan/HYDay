@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const { PNG } = require('pngjs');
 
 const url = process.env.APP_TEST_URL || 'http://127.0.0.1:4784/';
 const captures = process.env.COUPLE_CANVAS_DIR;
@@ -39,11 +40,56 @@ async function verify(browser, viewport, capture) {
       ['홈', '캘린더', '메모', '데이로그'],
     );
     assert.equal(await tab('홈').getAttribute('aria-selected'), 'true');
-    const navigationBox = await page.getByTestId('bottom-navigation').boundingBox();
+    const navigation = page.getByTestId('bottom-navigation');
+    const navigationBox = await navigation.boundingBox();
     const homeTabBox = await tab('홈').boundingBox();
-    const selectedIcon = await page.getByTestId('active-tab-icon').boundingBox();
+    const activeIcon = page.getByTestId('active-tab-icon');
+    const selectedIcon = await activeIcon.boundingBox();
     assert.ok(navigationBox && navigationBox.x >= 12 && navigationBox.width <= 432);
     assert.ok(homeTabBox && selectedIcon && selectedIcon.width === 34 && selectedIcon.height === 34 && selectedIcon.width < homeTabBox.width);
+    const assertRoundHighlight = async (color) => {
+      const image = PNG.sync.read(await activeIcon.screenshot({ scale: 'css' }));
+      const pixel = (x, y) => [...image.data.subarray((y * image.width + x) * 4, (y * image.width + x) * 4 + 3)];
+      assert.deepEqual(pixel(17, 3), color);
+      for (const [x, y] of [[2, 2], [31, 2], [2, 31], [31, 31]]) {
+        assert.notDeepEqual(pixel(x, y), color, 'Highlight color must stay out of the corners');
+      }
+      // Verify the icon glyph itself renders ABOVE the SVG circle (not buried underneath)
+      let glyphPixels = 0;
+      for (let y = 7; y <= 27; y++) {
+        for (let x = 7; x <= 27; x++) {
+          const [r, g, b] = pixel(x, y);
+          if (Math.abs(r - color[0]) + Math.abs(g - color[1]) + Math.abs(b - color[2]) > 80) {
+            glyphPixels++;
+          }
+        }
+      }
+      assert.ok(glyphPixels >= 30, `Active tab icon glyph must be visible above highlight circle (got ${glyphPixels} px)`);
+    };
+    await assertRoundHighlight([255, 240, 246]);
+    await page.mouse.move(homeTabBox.x + homeTabBox.width / 2, homeTabBox.y + homeTabBox.height / 2);
+    await page.mouse.down();
+    try {
+      await assertRoundHighlight([248, 219, 231]);
+    } finally {
+      await page.mouse.up();
+    }
+
+    const simulatedInset = await page.addStyleTag({
+      content: 'body > [style*="safe-area-inset-bottom"] { padding-bottom: 24px !important; }',
+    });
+    await page.waitForFunction(() => {
+      const dock = document.querySelector('[data-testid="bottom-navigation"]').getBoundingClientRect();
+      return Math.abs(window.innerHeight - dock.bottom - 32) < 1;
+    });
+    const contentBox = await page.getByTestId('tab-content-area').boundingBox();
+    assert.ok(contentBox && Math.abs(contentBox.y + contentBox.height - viewport.height) < 1);
+    assert.equal(await navigation.evaluate((node) => getComputedStyle(node).backgroundColor), 'rgba(255, 255, 255, 0.78)');
+    await simulatedInset.evaluate((node) => node.remove());
+    await page.waitForFunction(() => {
+      const dock = document.querySelector('[data-testid="bottom-navigation"]').getBoundingClientRect();
+      return Math.abs(window.innerHeight - dock.bottom - 8) < 1;
+    });
     // Elastic pull-to-refresh physically pulls content down and springs back up
     const ddayBeforePull = await button('함께한 날 편집').boundingBox();
     assert.ok(ddayBeforePull);

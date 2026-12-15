@@ -14,6 +14,7 @@ export function PhotoGallery({
   owner,
   tab,
   setTab,
+  bottomOverlayInset,
   dress,
   open,
   add,
@@ -29,6 +30,7 @@ export function PhotoGallery({
   owner: 'mine' | 'partner';
   tab: 'single' | 'together';
   setTab: (tab: 'single' | 'together') => void;
+  bottomOverlayInset: number;
   dress?: () => void;
   scrollTopTick?: number;
   refreshing?: boolean;
@@ -169,7 +171,7 @@ export function PhotoGallery({
         keyExtractor={(item) => item?.id ?? 'add'}
         numColumns={columns}
         columnWrapperStyle={styles.galleryRow}
-        contentContainerStyle={styles.gallery}
+        contentContainerStyle={[styles.gallery, { paddingBottom: bottomOverlayInset + 24 }]}
         initialNumToRender={12}
         maxToRenderPerBatch={9}
         windowSize={5}
@@ -275,7 +277,7 @@ export function PhotoGallery({
 }
 
 const styles = StyleSheet.create({
-  gallery: { flexGrow: 1, paddingBottom: 24, gap: 2, overflow: 'hidden' },
+  gallery: { flexGrow: 1, gap: 2, overflow: 'hidden' },
   galleryRow: { gap: 2 },
   galleryModes: {
     flexDirection: 'row',

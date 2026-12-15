@@ -90,6 +90,7 @@ export function CoupleCalendar({
   initialDate,
   schedules,
   palette = defaultSymbolColors,
+  bottomOverlayInset,
   add,
   edit,
 }: {
@@ -97,6 +98,7 @@ export function CoupleCalendar({
   initialDate?: string;
   schedules: Schedule[];
   palette?: SymbolColors;
+  bottomOverlayInset: number;
   add: (date: string) => void;
   edit: (item: Schedule) => void;
 }) {
@@ -456,13 +458,13 @@ export function CoupleCalendar({
                 <View style={styles.agendaHandleBar} />
               </Pressable>
             </View>
-            <ScrollView contentContainerStyle={styles.agendaSheetContent}>
+            <ScrollView contentContainerStyle={[styles.agendaSheetContent, { paddingBottom: bottomOverlayInset + 80 }]}>
               {agendaItems}
             </ScrollView>
           </Animated.View>
         </View>
       ) : (
-        <ScrollView contentContainerStyle={[styles.page, columns && showAgenda && styles.columns]}>
+        <ScrollView contentContainerStyle={[styles.page, columns && showAgenda && styles.columns, { paddingBottom: bottomOverlayInset + 80 }]}>
           {grid}
           {showAgenda && columns && (
             <View style={[styles.agendaColumn, ui.grow]}>{agendaItems}</View>
@@ -473,7 +475,7 @@ export function CoupleCalendar({
         accessibilityRole="button"
         accessibilityLabel="일정 추가"
         onPress={() => add(selected)}
-        style={({ pressed }) => [styles.add, pressed && ui.primaryPressed]}
+        style={({ pressed }) => [styles.add, { bottom: bottomOverlayInset + 16 }, pressed && ui.primaryPressed]}
       >
         <Plus size={22} color={colors.white} strokeWidth={2} />
       </Pressable>
@@ -499,7 +501,7 @@ const webDragStyle = Platform.OS === 'web'
 
 const styles = StyleSheet.create({
   root: { flex: 1, position: 'relative' },
-  page: { paddingHorizontal: 14, paddingBottom: 80 },
+  page: { paddingHorizontal: 14 },
   columns: { flexDirection: 'row', gap: 20, alignItems: 'flex-start' },
   compressedLayout: { flex: 1 },
   compressedTop: { paddingHorizontal: 14, paddingBottom: 6 },
@@ -523,7 +525,7 @@ const styles = StyleSheet.create({
   day: { flex: 1, minHeight: touchTarget, minWidth: 0, paddingVertical: 2, alignItems: 'center' },
   dayText: { fontFamily: fonts.strong, fontSize: 13, lineHeight: 18, color: colors.ink },
   add: {
-    position: 'absolute', right: 18, bottom: 16, width: 48, height: 48, borderRadius: 24,
+    position: 'absolute', right: 18, width: 48, height: 48, borderRadius: 24,
     backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center',
     boxShadow: '0px 3px 10px rgba(179, 40, 89, 0.28)',
     elevation: 6,
@@ -572,7 +574,6 @@ const styles = StyleSheet.create({
   },
   agendaSheetContent: {
     paddingHorizontal: 22,
-    paddingBottom: 80,
   },
   agendaColumn: {
     borderTopWidth: StyleSheet.hairlineWidth,

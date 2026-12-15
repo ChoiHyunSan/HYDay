@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, AppState, BackHandler, Platform, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { isRemoteEnabled } from './src/config/appVariant';
 import { AuthScreen } from './src/features/auth/AuthScreen';
 import { CalendarSettingsPopover, CoupleCalendar } from './src/features/couple-journal/calendar/CoupleCalendar';
@@ -35,6 +35,11 @@ const tabs = [
   ['photos', '데이로그', ImageIcon],
 ] as const;
 type Tab = typeof tabs[number][0];
+const tabTouchHeight = 48;
+const tabBarPadding = 2;
+const tabBarBottomGap = 8;
+const tabHighlightRadius = 17;
+const tabHighlightSize = tabHighlightRadius * 2;
 const indexName = (index: PersonIndex) => (index === 0 ? '파트너' : '나');
 
 function AppContent() {
@@ -264,9 +269,21 @@ function AppContent() {
     );
   }
 
+  const headerColor = tab === 'home' ? colors.hero : colors.header;
+  const tabBarBottom = insets.bottom + tabBarBottomGap;
+  const bottomOverlayInset = tabBarBottom + tabTouchHeight + tabBarPadding * 2;
+  const popoverOpen =
+    (tab === 'home' && (homeMenu || profileMenu)) ||
+    (tab === 'calendar' && calendarMenu) ||
+    (tab === 'memo' && memoMenu);
+
   return (
-    <SafeAreaView style={[styles.safe, tab === 'home' && styles.homeSafe]}>
+    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       <StatusBar barStyle="dark-content" />
+      <View
+        pointerEvents="none"
+        style={[styles.statusBarBackdrop, { height: insets.top, backgroundColor: headerColor }]}
+      />
       <View style={styles.app}>
         <View
           pointerEvents="none"
@@ -275,7 +292,7 @@ function AppContent() {
           <Svg width="100%" height="100%">
             <Defs>
               <LinearGradient id="daylogHeader" x1="0%" y1="0%" x2="0%" y2="100%">
-                <Stop offset="0%" stopColor={tab === 'home' ? colors.hero : colors.header} />
+                <Stop offset="0%" stopColor={headerColor} />
                 <Stop offset="100%" stopColor={colors.white} />
               </LinearGradient>
             </Defs>
@@ -352,7 +369,7 @@ function AppContent() {
           </Pressable>
         )}
 
-        <View style={styles.body}>
+        <View testID="tab-content-area" style={[styles.body, popoverOpen && styles.bodyAboveDock]}>
           {homeMenu && tab === 'home' && (
             <HomeSettingsPopover
               homeEditMode={homeEditMode}
@@ -464,6 +481,7 @@ function AppContent() {
               columns={columns}
               lowLandscape={lowLandscape}
               width={width}
+              bottomOverlayInset={bottomOverlayInset}
               homeEditMode={homeEditMode}
               homeDragging={homeDragging}
               randomOrder={randomOrder}
@@ -505,6 +523,7 @@ function AppContent() {
               initialDate={calendarFocus?.date}
               schedules={data.schedules}
               palette={symbolColors}
+              bottomOverlayInset={bottomOverlayInset}
               edit={setSchedule}
               add={(date) => setSchedule(makeSchedule(date))}
             />
@@ -516,6 +535,7 @@ function AppContent() {
               owner={photoOwner}
               tab={photoTab}
               setTab={setPhotoTab}
+              bottomOverlayInset={bottomOverlayInset}
               dress={photoOwner === 'mine' || photoTab === 'together' ? () => setPanel('wardrobe') : undefined}
               open={(entry, index) => setViewing({ id: entry.id, index })}
               add={() => setComposing({})}
@@ -533,6 +553,7 @@ function AppContent() {
               setMenuOpen={setMemoMenu}
               editMode={memoEditMode}
               setEditMode={setMemoEditMode}
+              bottomOverlayInset={bottomOverlayInset}
               scrollTopTick={tab === 'memo' ? scrollTopTick : 0}
               refreshing={refreshing}
               onRefresh={handleRefresh}
@@ -557,7 +578,7 @@ function AppContent() {
           )}
         </View>
 
-        <View style={styles.tabDock}>
+        <View pointerEvents="box-none" style={[styles.tabDock, { bottom: tabBarBottom }]}>
           <View testID="bottom-navigation" accessibilityRole="tablist" style={styles.tabs}>
             {tabs.map(([value, title, Icon]) => {
               const active = value === tab;
@@ -593,9 +614,28 @@ function AppContent() {
                   {({ pressed }) => (
                     <View
                       testID={active ? 'active-tab-icon' : undefined}
-                      style={[styles.tabIcon, active && styles.tabActive, pressed && styles.tabIconPressed]}
+                      style={styles.tabIcon}
                     >
-                      <Icon size={23} color={active ? colors.active : colors.ink} strokeWidth={active ? 2.2 : 1.8} />
+                      {(active || pressed) && (
+                        <Svg
+                          accessible={false}
+                          pointerEvents="none"
+                          width={tabHighlightSize}
+                          height={tabHighlightSize}
+                          viewBox={`0 0 ${tabHighlightSize} ${tabHighlightSize}`}
+                          style={styles.tabHighlight}
+                        >
+                          <Circle
+                            cx={tabHighlightRadius}
+                            cy={tabHighlightRadius}
+                            r={tabHighlightRadius}
+                            fill={pressed ? colors.pressed : colors.tabs}
+                          />
+                        </Svg>
+                      )}
+                      <View pointerEvents="none" style={styles.tabIconGlyph}>
+                        <Icon size={23} color={active ? colors.active : colors.ink} strokeWidth={active ? 2.2 : 1.8} />
+                      </View>
                     </View>
                   )}
                 </Pressable>
@@ -667,32 +707,31 @@ export default function App() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  safe: { flex: 1, backgroundColor: colors.header },
-  homeSafe: { backgroundColor: colors.hero },
+  safe: { flex: 1, backgroundColor: colors.white },
+  statusBarBackdrop: { position: 'absolute', top: 0, left: 0, right: 0 },
   app: { flex: 1, width: '100%', maxWidth: 720, alignSelf: 'center', backgroundColor: colors.white },
   gradient: { position: 'absolute', top: 0, left: 0, right: 0 },
   top: { minHeight: touchTarget, paddingHorizontal: 14, alignItems: 'center', flexDirection: 'row' },
   homeTop: { justifyContent: 'flex-end', alignItems: 'center', paddingEnd: 8 },
   roomyTop: { paddingVertical: 12 },
   compactTop: { paddingVertical: 6 },
-  body: { flex: 1, minHeight: 0 },
+  body: { flex: 1, minHeight: 0, zIndex: 0 },
+  bodyAboveDock: { zIndex: 2 },
   loading: { flex: 1, backgroundColor: colors.header, justifyContent: 'center' },
   page: { paddingHorizontal: 20, paddingBottom: 20 },
-  tabDock: { alignItems: 'center', paddingHorizontal: 12, paddingTop: 4, paddingBottom: 8 },
+  tabDock: { position: 'absolute', left: 0, right: 0, zIndex: 1, alignItems: 'center', paddingHorizontal: 12 },
   tabs: {
     flexDirection: 'row',
     width: '100%',
     maxWidth: 432,
     paddingHorizontal: 4,
-    paddingVertical: 1,
+    paddingVertical: tabBarPadding,
     borderRadius: 17,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    backgroundColor: colors.white,
-    boxShadow: '0px 2px 9px rgba(80, 54, 64, 0.12)',
+    backgroundColor: 'rgba(255, 255, 255, 0.78)',
+    boxShadow: '0px 2px 9px rgba(0, 0, 0, 0.12)',
   },
-  tab: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-  tabIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-  tabActive: { backgroundColor: colors.tabs },
-  tabIconPressed: { backgroundColor: colors.pressed },
+  tab: { flex: 1, minHeight: tabTouchHeight, alignItems: 'center', justifyContent: 'center' },
+  tabIcon: { position: 'relative', width: tabHighlightSize, height: tabHighlightSize, alignItems: 'center', justifyContent: 'center' },
+  tabHighlight: { position: 'absolute', top: 0, left: 0, zIndex: 0 },
+  tabIconGlyph: { position: 'relative', zIndex: 1 },
 });

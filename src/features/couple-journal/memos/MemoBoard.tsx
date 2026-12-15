@@ -19,6 +19,7 @@ export function MemoBoard({
   setMenuOpen,
   editMode,
   setEditMode,
+  bottomOverlayInset,
   scrollTopTick = 0,
   refreshing = false,
   onRefresh,
@@ -41,6 +42,7 @@ export function MemoBoard({
   setMenuOpen: (open: boolean) => void;
   editMode: WidgetEditMode;
   setEditMode: (mode: WidgetEditMode | ((prev: WidgetEditMode) => WidgetEditMode)) => void;
+  bottomOverlayInset: number;
   scrollTopTick?: number;
   refreshing?: boolean;
   onRefresh?: () => void;
@@ -175,7 +177,7 @@ export function MemoBoard({
         scrollEnabled={!dragging}
         {...scrollProps}
         onScroll={onScroll}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomOverlayInset + 92 }]}
       >
         <View style={styles.boardTapArea}>
         {!!editMode && (
@@ -334,7 +336,7 @@ export function MemoBoard({
           accessibilityRole="button"
           accessibilityLabel="완료"
           onPress={() => setEditMode(null)}
-          style={({ pressed }) => [styles.editConfirmFab, pressed && ui.primaryPressed]}
+          style={({ pressed }) => [styles.editConfirmFab, { bottom: bottomOverlayInset + 20 }, pressed && ui.primaryPressed]}
         >
           <Check size={24} color={colors.white} strokeWidth={2.4} />
         </Pressable>
@@ -343,7 +345,7 @@ export function MemoBoard({
           accessibilityRole="button"
           accessibilityLabel="메모 추가"
           onPress={() => onCreateMemo(activeCategory === '전체' ? undefined : activeCategory)}
-          style={({ pressed }) => [styles.fab, pressed && ui.primaryPressed]}
+          style={({ pressed }) => [styles.fab, { bottom: bottomOverlayInset + 20 }, pressed && ui.primaryPressed]}
         >
           <SquarePen size={24} color={colors.white} strokeWidth={1.9} />
         </Pressable>
@@ -361,7 +363,6 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     paddingHorizontal: 20,
     paddingTop: 2,
-    paddingBottom: 92,
   },
   boardTapArea: {
     flexGrow: 1,
@@ -508,7 +509,6 @@ const styles = StyleSheet.create({
   },
   editConfirmFab: {
     position: 'absolute',
-    bottom: 20,
     alignSelf: 'center',
     width: 52,
     height: 52,
@@ -523,7 +523,6 @@ const styles = StyleSheet.create({
   fab: {
     position: 'absolute',
     right: 22,
-    bottom: 20,
     width: 57,
     height: 57,
     borderRadius: 29,
