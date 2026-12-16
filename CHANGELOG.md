@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.1](https://github.com/ChoiHyunSan/daytwo/compare/v1.1.0...v1.1.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **layout:** keep startup animation out of media playback ([df59b24](https://github.com/ChoiHyunSan/daytwo/commit/df59b240dfb10617d72f5fd6ff8fe95cfe05fe41))
+
 ## [1.1.0](https://github.com/ChoiHyunSan/daytwo/compare/v1.0.0...v1.1.0) (2026-12-16)
 
 
