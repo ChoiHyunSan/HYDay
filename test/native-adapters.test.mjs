@@ -137,10 +137,13 @@ test('native media keeps local files, rejects oversized picks, and forwards auth
   assert.equal(r1.uri, pathToFileURL(join(cacheDir, 'daytwo-media-cache', 'remote-1.jpg')).href);
   assert.deepEqual(r1, r2);
   assert.equal(await media.localSource('remote-1', 'image/jpeg'), r1.uri);
+  assert.deepEqual(new Uint8Array(await new File(r1.uri).arrayBuffer()), Uint8Array.of(7, 7, 7));
   // Subsequent remoteSource call hits disk cache immediately without fetch
   const r3 = await media.remoteSource(source, 'remote-1', 'image/jpeg');
   assert.equal(fetchCount, 1);
   assert.equal(r3.uri, r1.uri);
+  assert.deepEqual(await media.remoteSource(source, 'remote-video', 'video/mp4'), source);
+  assert.equal(fetchCount, 1);
   await media.removeAsset('remote-1', 'image/jpeg');
 
   // Error/empty/throw fall back cleanly to returning original remote source

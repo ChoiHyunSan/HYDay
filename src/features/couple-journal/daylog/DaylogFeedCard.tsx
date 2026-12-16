@@ -175,7 +175,8 @@ export function DaylogFeedCard({
           if (!resolved) throw new Error('missing');
           const fetched = await remoteSource(resolved, id, type);
           uri = fetched.uri;
-          if (Platform.OS !== 'web') {
+          // A successful native image cache read already provides a file for the export below.
+          if (Platform.OS !== 'web' && fetched.uri === resolved.uri) {
             const response = await fetch(resolved.uri, { headers: resolved.headers });
             if (!response.ok) throw new Error('download failed');
             const bytes = new Uint8Array(await response.arrayBuffer());
