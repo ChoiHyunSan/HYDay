@@ -162,7 +162,6 @@ export class RemoteJournalRepository implements JournalRepository {
     await this.api.completeMediaUpload(spaceId, mediaId);
     if (mediaId !== localId) {
       await this.mediaAdapter.writeAsset(bytes, mediaId, mime);
-      await this.mediaAdapter.removeAsset(localId, mime).catch(() => {});
     }
     return mediaId;
   }
@@ -185,6 +184,7 @@ export class RemoteJournalRepository implements JournalRepository {
     };
 
     let remoteMutated = false;
+    const mediaIdMap = new Map<string, string>();
 
     try {
       // 1. Space metadata (D-day, couple name, symbol colors, character role)
@@ -249,19 +249,20 @@ export class RemoteJournalRepository implements JournalRepository {
       }
 
       // 4. Upload any newly added local media in parallel (concurrency 3) before saving memos / daylogs
-      const mediaIdMap = new Map<string, string>();
       const newMediaIds = Object.keys(next.media).filter((id) => !(id in prev.media));
       const uploadConcurrency = 3;
       for (let i = 0; i < newMediaIds.length; i += uploadConcurrency) {
         const chunk = newMediaIds.slice(i, i + uploadConcurrency);
-        const uploaded = await Promise.all(
+        const uploaded = await Promise.allSettled(
           chunk.map(async (localId) => {
             const mime = next.media[localId];
             const serverId = await this.uploadLocalMedia(spaceId, localId, mime);
             return { localId, serverId, mime };
           }),
         );
-        for (const { localId, serverId, mime } of uploaded) {
+        for (const result of uploaded) {
+          if (result.status !== 'fulfilled') continue;
+          const { localId, serverId, mime } = result.value;
           mediaIdMap.set(localId, serverId);
           if (serverId !== localId) {
             delete next.media[localId];
@@ -269,6 +270,8 @@ export class RemoteJournalRepository implements JournalRepository {
           }
           remoteMutated = true;
         }
+        const failed = uploaded.find((result) => result.status === 'rejected');
+        if (failed) throw failed.reason;
       }
       if (mediaIdMap.size > 0) {
         const remap = (id: string) => mediaIdMap.get(id) ?? id;
@@ -412,6 +415,7 @@ export class RemoteJournalRepository implements JournalRepository {
         if (commentsChanged) next.comments[rec.id] = nextList;
       }
     } catch (err) {
+      if (remoteMutated) this.lastEtag = undefined;
       if (err instanceof ApiError && err.status === 409) {
         this.lastEtag = undefined;
         throw new ApiError(409, err.code, '파트너가 먼저 수정했어요. 화면을 당겨 최신 내용을 불러와 주세요.', err.details);
@@ -422,6 +426,12 @@ export class RemoteJournalRepository implements JournalRepository {
     await this.savePrefs(extractLocalPrefs(next));
     if (remoteMutated) this.lastEtag = undefined;
     this.lastJournal = next;
+    // Keep original draft files available until the record and its attachments are saved.
+    await Promise.allSettled(
+      [...mediaIdMap]
+        .filter(([localId, serverId]) => localId !== serverId)
+        .map(([localId]) => this.mediaAdapter.removeAsset(localId, nextInput.media[localId])),
+    );
     return next;
   }
 

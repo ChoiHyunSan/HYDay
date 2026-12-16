@@ -425,3 +425,70 @@ test('RemoteJournalRepository auto-creates space, syncs diffs + media upload, ba
   const joined = await repo.acceptInvite('ABCD1234');
   assert.equal(joined.name, '우리');
 });
+
+test('RemoteJournalRepository keeps draft files until all uploads and the record save succeed', async () => {
+  const { RemoteJournalRepository } = await import('../src/services/repository/remoteJournalRepository.ts');
+  const localAssets = new Map([
+    ['draft-one', Uint8Array.of(1).buffer],
+    ['draft-two', Uint8Array.of(2, 3).buffer],
+  ]);
+  const firstCached = Promise.withResolvers();
+  const posted = [];
+  let failUpload = true;
+  let failRecord = true;
+  const repo = new RemoteJournalRepository({
+    api: {
+      getSnapshot: async () => ({
+        data: {
+          space: { id: 'space', name: '우리', version: 1, mySlot: 0 },
+          members: [{ slot: 0, displayName: '나' }],
+          memoCategories: [], memos: [], schedules: [], daylogs: [], comments: {}, media: {},
+        },
+      }),
+      requestMediaUploadUrl: async (_spaceId, _mime, byteSize) => ({ mediaId: `media-${byteSize}`, uploadUrl: `upload-${byteSize}` }),
+      uploadMediaBinary: async (path) => {
+        if (path === 'upload-2' && failUpload) {
+          await firstCached.promise;
+          throw new Error('second upload interrupted');
+        }
+      },
+      completeMediaUpload: async () => {},
+      createDaylog: async (_spaceId, record) => {
+        if (failRecord) throw new Error('record save interrupted');
+        posted.push(record);
+        return { id: 'record', version: 1 };
+      },
+    },
+    mediaAdapter: {
+      readAsset: async (id) => {
+        assert.ok(localAssets.has(id), `Missing draft attachment ${id}`);
+        return localAssets.get(id);
+      },
+      writeAsset: async (bytes, id) => {
+        localAssets.set(id, bytes);
+        if (id === 'media-1') firstCached.resolve();
+      },
+      removeAsset: async (id) => { localAssets.delete(id); },
+    },
+    storage: { getItem: async () => null, setItem: async () => {} },
+  });
+
+  const initial = await repo.load();
+  const draft = {
+    ...initial,
+    records: [{ id: 'draft-record', version: 1, date: '2026-12-17', note: '', location: '', media: ['draft-one', 'draft-two'] }],
+    media: { 'draft-one': 'image/jpeg', 'draft-two': 'image/jpeg' },
+  };
+  await assert.rejects(repo.save(draft), /second upload interrupted/);
+  assert.ok(localAssets.has('draft-one') && localAssets.has('draft-two'));
+  failUpload = false;
+  await assert.rejects(repo.save(draft), /record save interrupted/);
+  assert.ok(localAssets.has('draft-one') && localAssets.has('draft-two'));
+  assert.equal(posted.length, 0);
+
+  failRecord = false;
+  const saved = await repo.save(draft);
+  assert.deepEqual(saved.records[0].media, ['media-1', 'media-2']);
+  assert.deepEqual(posted.map((record) => record.mediaIds), [['media-1', 'media-2']]);
+  assert.ok(!localAssets.has('draft-one') && !localAssets.has('draft-two'));
+});

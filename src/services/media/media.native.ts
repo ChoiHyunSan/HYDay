@@ -35,8 +35,11 @@ export async function storeAsset(asset: ImagePickerAsset, id: string, mime: stri
       });
       const compressed = new File(result.uri);
       const target = fileFor(id, 'image/jpeg');
-      compressed.copy(target);
-      try { compressed.delete(); } catch { /* ignore temp cleanup */ }
+      try {
+        await compressed.copy(target);
+      } finally {
+        try { compressed.delete(); } catch { /* Ignore temporary-file cleanup failure. */ }
+      }
       return 'image/jpeg';
     } catch {
       // Fall back to copying original file if manipulation fails
@@ -44,7 +47,7 @@ export async function storeAsset(asset: ImagePickerAsset, id: string, mime: stri
   }
 
   const file = fileFor(id, mime);
-  source.copy(file);
+  await source.copy(file, { overwrite: true });
   return mime;
 }
 

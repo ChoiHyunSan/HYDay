@@ -10,6 +10,7 @@ import { mediaMax } from '../src/services/media/media-types.ts';
 test('native media keeps local files, rejects oversized picks, and forwards authenticated sources', async (t) => {
   const documents = mkdtempSync(join(tmpdir(), 'daytwo-media-test-'));
   t.after(() => rmSync(documents, { recursive: true, force: true }));
+  let failCompressedCopy = false;
 
   class Directory {
     constructor(parent, name) { this.path = join(parent.path, name); }
@@ -27,7 +28,11 @@ test('native media keeps local files, rejects oversized picks, and forwards auth
     get exists() { return existsSync(this.path); }
     get size() { return statSync(this.path).size; }
     get uri() { return pathToFileURL(this.path).href; }
-    copy(target) { copyFileSync(this.path, target.path); }
+    async copy(target) {
+      await new Promise(setImmediate);
+      if (failCompressedCopy && this.path.includes('/manip-')) throw new Error('copy failed');
+      copyFileSync(this.path, target.path);
+    }
     delete() { rmSync(this.path); }
     write(bytes) { writeFileSync(this.path, bytes); }
     async arrayBuffer() { return Uint8Array.from(readFileSync(this.path)).buffer; }
@@ -92,7 +97,14 @@ test('native media keeps local files, rejects oversized picks, and forwards auth
   await media.storeAsset({ uri: pathToFileURL(picked).href, width: 2000, height: 3200 }, 'photo-p', 'image/png');
   assert.deepEqual(manipulateCalls[1].actions, [{ resize: { height: 1600 } }]);
 
-  // Small image -> compressed without resize; fallback to original on manipulation error
+  failCompressedCopy = true;
+  const copyFallbackMime = await media.storeAsset({ uri: pathToFileURL(picked).href }, 'photo-copy-fallback', 'image/png');
+  assert.equal(copyFallbackMime, 'image/png');
+  assert.deepEqual(new Uint8Array(await media.readAsset('photo-copy-fallback', 'image/png')), original);
+  assert.equal(existsSync(join(cacheDir, 'manip-3.jpg')), false);
+  failCompressedCopy = false;
+
+  // Small image -> fallback to original on manipulation error
   failManipulate = true;
   const fallbackMime = await media.storeAsset({ uri: pathToFileURL(picked).href, width: 800, height: 600 }, 'photo', 'image/png');
   assert.equal(fallbackMime, 'image/png');
