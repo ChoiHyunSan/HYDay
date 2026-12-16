@@ -8,6 +8,7 @@ const minRefreshDurationMs = 520;
 export function useCoupleJournal(repository: JournalRepository = defaultJournalRepository, enabled = true) {
   const [data, setData] = useState(emptyCoupleJournal);
   const [loading, setLoading] = useState(enabled);
+  const [initialLoadComplete, setInitialLoadComplete] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [failed, setFailed] = useState(false);
   const current = useRef(emptyCoupleJournal);
@@ -29,6 +30,7 @@ export function useCoupleJournal(repository: JournalRepository = defaultJournalR
       setFailed(true);
     } finally {
       setLoading(false);
+      setInitialLoadComplete(true);
     }
   }, [repository, enabled]);
 
@@ -60,6 +62,7 @@ export function useCoupleJournal(repository: JournalRepository = defaultJournalR
       current.current = emptyCoupleJournal;
       setData(emptyCoupleJournal);
       setLoading(false);
+      setInitialLoadComplete(false);
       setFailed(false);
       return;
     }
@@ -94,5 +97,5 @@ export function useCoupleJournal(repository: JournalRepository = defaultJournalR
     return write;
   }
 
-  return { data, loading, refreshing, failed, load, refresh, replace, update, mode: repository.mode };
+  return { data, loading, initialLoadComplete, refreshing, failed, load, refresh, replace, update, mode: repository.mode };
 }

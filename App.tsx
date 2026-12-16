@@ -19,6 +19,7 @@ import {
 } from './src/features/couple-journal/coupleJournal';
 import { useCoupleJournal } from './src/features/couple-journal/useCoupleJournal';
 import { useJournalActions } from './src/features/couple-journal/useJournalActions';
+import { StartupScreen } from './src/features/startup/StartupScreen';
 import { daytwoApi, type AuthSession } from './src/services/api/daytwoApi';
 import { signOutGoogle } from './src/services/auth/googleAuth';
 import { setRemoteMediaResolver } from './src/services/media/remoteMediaResolver';
@@ -42,12 +43,13 @@ const tabHighlightRadius = 17;
 const tabHighlightSize = tabHighlightRadius * 2;
 const indexName = (index: PersonIndex) => (index === 0 ? '파트너' : '나');
 
-function AppContent() {
+function AppContent({ fontsReady }: { fontsReady: boolean }) {
   const { columns, height, width } = useLayout();
   const insets = useSafeAreaInsets();
   const lowLandscape = columns && height < 500;
   const [authReady, setAuthReady] = useState(!isRemoteEnabled);
   const [session, setSession] = useState<AuthSession | null>(null);
+  const [startupFinished, setStartupFinished] = useState(false);
 
   useEffect(() => {
     if (!isRemoteEnabled) return;
@@ -59,6 +61,7 @@ function AppContent() {
     setRemoteMediaResolver((mediaId) => remoteJournalRepository.resolveMediaSource(mediaId));
     void daytwoApi
       .getSession()
+      .catch(() => null)
       .then((stored) => {
         if (alive) setSession(stored);
       })
@@ -74,7 +77,12 @@ function AppContent() {
 
   const repository = isRemoteEnabled ? remoteJournalRepository : defaultJournalRepository;
   const journalEnabled = !isRemoteEnabled || Boolean(session);
-  const { data, loading, refreshing, failed, load, refresh, replace, update } = useCoupleJournal(repository, journalEnabled);
+  const { data, loading, initialLoadComplete, refreshing, failed, load, refresh, replace, update } = useCoupleJournal(repository, journalEnabled);
+  const startupReady = fontsReady && authReady && (!journalEnabled || initialLoadComplete);
+  const startupPending = !startupFinished && !startupReady;
+  useEffect(() => {
+    if (startupReady) setStartupFinished(true);
+  }, [startupReady]);
   const [today, setToday] = useState(localDate);
   const [tab, setTab] = useState<Tab>('home');
   const [panel, setPanel] = useState<Panel>();
@@ -125,13 +133,13 @@ function AppContent() {
   }, []);
 
   useEffect(() => {
-    if (loading || failed) return;
+    if (startupPending || loading || failed) return;
     const events = data.anniversaryReminder ? upcoming(data.firstDay, today) : [];
     const plans = data.schedules
       .filter((item) => item.reminder && item.date >= today)
       .map((item) => ({ id: item.id, title: item.title, date: item.date, time: item.allDay ? '09:00' : item.start }));
     void scheduleReminders({ events, plans, dailyDiary: false }).catch(() => setProblem('알림을 설정할 수 없어요.'));
-  }, [data.schedules, data.firstDay, data.anniversaryReminder, today, loading, failed]);
+  }, [data.schedules, data.firstDay, data.anniversaryReminder, today, startupPending, loading, failed]);
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;
@@ -254,8 +262,8 @@ function AppContent() {
     [replace],
   );
 
-  if (!authReady) {
-    return <ActivityIndicator color={colors.primary} style={styles.loading} />;
+  if (startupPending) {
+    return <StartupScreen />;
   }
 
   if (isRemoteEnabled && !session) {
@@ -695,11 +703,10 @@ export default function App() {
     PretendardBold: require('./assets/fonts/Pretendard-Bold.otf'),
     PlexMono: require('./assets/fonts/IBMPlexMono-SemiBold.otf'),
   });
-  if (!ready && !error) return <ActivityIndicator color={colors.primary} style={styles.loading} />;
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
-        <AppContent />
+        <AppContent fontsReady={ready || Boolean(error)} />
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

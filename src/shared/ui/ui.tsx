@@ -49,9 +49,11 @@ export function useLayout() {
 export const fonts = { body: 'Pretendard', strong: 'PretendardBold', number: 'PlexMono' };
 export const touchTarget = Platform.OS === 'android' ? 48 : 44;
 
-export function useReducedMotion() {
+export function useReducedMotion(nativeInitialValue = false) {
   const [reduced, setReduced] = useState(() =>
-    Platform.OS === 'web' && globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true,
+    Platform.OS === 'web'
+      ? globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+      : nativeInitialValue,
   );
   useEffect(() => {
     void AccessibilityInfo.isReduceMotionEnabled().then(setReduced);

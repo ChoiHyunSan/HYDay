@@ -33,7 +33,29 @@ async function verify(browser, viewport, capture) {
   };
 
   try {
-    await page.goto(url);
+    if (viewport === standard) {
+      let releaseFonts;
+      const fontsHeld = new Promise((resolve) => { releaseFonts = resolve; });
+      const fonts = /\.otf(?:\?|$)/;
+      await page.route(fonts, async (route) => {
+        await fontsHeld;
+        await route.continue();
+      });
+      const startup = page.getByRole('progressbar', { name: '하이데이 불러오는 중' });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      try {
+        await page.goto(url, { waitUntil: 'domcontentloaded' });
+        await startup.waitFor();
+        assert.equal(await startup.locator('video').count(), 0);
+      } finally {
+        releaseFonts();
+      }
+      await startup.waitFor({ state: 'hidden' });
+      await page.unroute(fonts);
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+    } else {
+      await page.goto(url);
+    }
     await button('함께한 날 편집').waitFor();
     assert.deepEqual(
       await page.getByRole('tab').evaluateAll((items) => items.map((item) => item.getAttribute('aria-label'))),
