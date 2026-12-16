@@ -20,24 +20,12 @@ on:
         description: GitHub Release tag to attach built APKs to (empty publishes to rolling latest release)
         type: string
         default: ""
-      variants:
-        description: JSON array of Android variants to build (production, demo)
-        type: string
-        default: '["production","demo"]'
       abis:
         description: Comma-separated Android ABIs to package
         type: string
         default: "arm64-v8a"
   workflow_dispatch:
     inputs:
-      variant:
-        description: APK variant to build
-        type: choice
-        default: both
-        options:
-          - both
-          - production
-          - demo
       abis:
         description: Comma-separated Android ABIs to package
         type: string
@@ -50,59 +38,25 @@ on:
 permissions:
   contents: write
 
+env:
+  DAYTWO_ANDROID_ABIS: ${{ inputs.abis || 'arm64-v8a' }}
+
 concurrency:
   group: build-android-apk-${{ inputs.release_tag || github.ref }}
   cancel-in-progress: ${{ inputs.release_tag == '' && github.event_name == 'push' }}
 
 jobs:
-  prepare:
-    name: Resolve build matrix
-    runs-on: ubuntu-latest
-    # Release PR 머지 커밋은 release-please.yml이 태그 릴리즈용으로 직접 호출하므로 push 중복 빌드를 건너뜁니다.
-    if: "${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(main): release') }}"
-    outputs:
-      variants: ${{ steps.resolve.outputs.variants }}
-      abis: ${{ steps.resolve.outputs.abis }}
-    steps:
-      - name: Resolve variants and ABIs
-        id: resolve
-        shell: bash
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          CALL_VARIANTS: ${{ inputs.variants }}
-          DISPATCH_VARIANT: ${{ inputs.variant }}
-          INPUT_ABIS: ${{ inputs.abis }}
-        run: |
-          if [[ "$EVENT_NAME" == "workflow_call" ]]; then
-            variants="${CALL_VARIANTS:-[\"production\",\"demo\"]}"
-          elif [[ "$EVENT_NAME" == "push" ]]; then
-            variants='["production","demo"]'
-          else
-            case "${DISPATCH_VARIANT:-both}" in
-              both) variants='["production","demo"]' ;;
-              production) variants='["production"]' ;;
-              demo) variants='["demo"]' ;;
-              *) echo "Unsupported variant: $DISPATCH_VARIANT" >&2; exit 1 ;;
-            esac
-          fi
-          abis="${INPUT_ABIS:-arm64-v8a}"
-          echo "variants=$variants" >> "$GITHUB_OUTPUT"
-          echo "abis=$abis" >> "$GITHUB_OUTPUT"
-
   build:
-    name: Build APK (${{ matrix.variant }})
-    needs: prepare
+    name: Build APK (production)
+    # Tagged releases are built by the Release Please caller.
+    if: "${{ inputs.release_tag != '' || github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(main): release') }}"
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        variant: ${{ fromJson(needs.prepare.outputs.variants) }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref || github.ref }}
+          ref: ${{ inputs.ref || github.sha }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -138,19 +92,19 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cache/ccache
-          key: ccache-${{ runner.os }}-${{ needs.prepare.outputs.abis }}-${{ hashFiles('package-lock.json') }}
+          key: ccache-${{ runner.os }}-${{ env.DAYTWO_ANDROID_ABIS }}-${{ hashFiles('package-lock.json') }}
           restore-keys: |
-            ccache-${{ runner.os }}-${{ needs.prepare.outputs.abis }}-
+            ccache-${{ runner.os }}-${{ env.DAYTWO_ANDROID_ABIS }}-
             ccache-${{ runner.os }}-
 
       - name: Restore Metro transform cache
         uses: actions/cache@v6
         with:
           path: /tmp/metro-cache
-          key: metro-${{ runner.os }}-${{ matrix.variant }}-${{ hashFiles('package-lock.json', 'app.json') }}-${{ github.sha }}
+          key: metro-${{ runner.os }}-production-${{ hashFiles('package-lock.json', 'app.json') }}-${{ github.sha }}
           restore-keys: |
-            metro-${{ runner.os }}-${{ matrix.variant }}-${{ hashFiles('package-lock.json', 'app.json') }}-
-            metro-${{ runner.os }}-${{ matrix.variant }}-
+            metro-${{ runner.os }}-production-${{ hashFiles('package-lock.json', 'app.json') }}-
+            metro-${{ runner.os }}-production-
 
       - name: Install dependencies
         run: npm ci
@@ -181,24 +135,23 @@ jobs:
         shell: bash
         env:
           DAYTWO_BUILD_IN_PLACE: "1"
-          DAYTWO_ANDROID_ABIS: ${{ needs.prepare.outputs.abis }}
           DAYTWO_OUTPUT_DIR: artifacts/android
           DAYTWO_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           DAYTWO_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           DAYTWO_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          EXPO_PUBLIC_API_BASE_URL: ${{ matrix.variant == 'production' && secrets.EXPO_PUBLIC_API_BASE_URL || '' }}
-          EXPO_PUBLIC_DEV_API_KEY: ${{ matrix.variant == 'production' && secrets.EXPO_PUBLIC_DEV_API_KEY || '' }}
-          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ matrix.variant == 'production' && secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '' }}
+          EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
+          EXPO_PUBLIC_DEV_API_KEY: ${{ secrets.EXPO_PUBLIC_DEV_API_KEY }}
+          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
         run: |
-          bash scripts/build-android-apk.sh "${{ matrix.variant }}"
+          bash scripts/build-android-apk.sh production
           ccache -s || true
           ls -lh artifacts/android/
           {
-            echo "### Android APK (${{ matrix.variant }})"
+            echo "### Android APK (production)"
             echo ""
             echo "| 파일 | 크기 | SHA-256 |"
             echo "| --- | --- | --- |"
-            for apk in artifacts/android/*.apk; do
+            for apk in artifacts/android/daytwo-v*.apk; do
               name="$(basename "$apk")"
               size="$(du -h "$apk" | cut -f1)"
               sha="$(awk '{print $1}' "${apk}.sha256")"
@@ -209,10 +162,10 @@ jobs:
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v7
         with:
-          name: daytwo-android-${{ matrix.variant }}-apk
+          name: daytwo-android-production-apk
           path: |
-            artifacts/android/*.apk
-            artifacts/android/*.sha256
+            artifacts/android/daytwo-v*.apk
+            artifacts/android/daytwo-v*.apk.sha256
           retention-days: 30
           if-no-files-found: error
 
@@ -224,7 +177,7 @@ jobs:
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           for attempt in 1 2 3; do
-            if gh release upload "$RELEASE_TAG" artifacts/android/*.apk --clobber; then
+            if gh release upload "$RELEASE_TAG" artifacts/android/daytwo-v*.apk --clobber; then
               exit 0
             fi
             echo "Release upload attempt $attempt failed; retrying..."
@@ -239,20 +192,19 @@ jobs:
 
   publish-latest:
     name: Publish latest GitHub Release
-    needs: [prepare, build]
+    needs: build
     if: ${{ inputs.release_tag == '' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release != false)) }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref || github.ref }}
+          ref: ${{ inputs.ref || github.sha }}
 
       - name: Download built APK artifacts
         uses: actions/download-artifact@v8
         with:
-          pattern: daytwo-android-*-apk
-          merge-multiple: true
+          name: daytwo-android-production-apk
           path: release-assets
 
       - name: Update rolling "latest" GitHub Release
@@ -260,7 +212,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_SHA: ${{ github.sha }}
-          BUILD_ABIS: ${{ needs.prepare.outputs.abis }}
         run: |
           set -euo pipefail
           version="$(node -p "require('./app.json').expo.version")"
@@ -269,33 +220,10 @@ jobs:
           built_at="$(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M KST')"
 
           mkdir -p upload-assets
-          shopt -s nullglob
-
-          declare -a upload_files=()
-          checksum_rows=""
-
-          for f in release-assets/daytwo-v*.apk; do
-            target="upload-assets/daytwo-latest.apk"
-            cp "$f" "$target"
-            upload_files+=("$target")
-            size="$(du -h "$target" | cut -f1)"
-            sha="$(sha256sum "$target" | awk '{print $1}')"
-            checksum_rows+=$'\n'"| \`daytwo-latest.apk\` | 일반 앱 (\`데이투\`, 빈 상태 시작) | ${size} | \`${sha}\` |"
-          done
-
-          for f in release-assets/daytwo-demo-v*.apk; do
-            target="upload-assets/daytwo-demo-latest.apk"
-            cp "$f" "$target"
-            upload_files+=("$target")
-            size="$(du -h "$target" | cut -f1)"
-            sha="$(sha256sum "$target" | awk '{print $1}')"
-            checksum_rows+=$'\n'"| \`daytwo-demo-latest.apk\` | 데모 앱 (\`데이투 데모\`, 샘플 데이터 포함) | ${size} | \`${sha}\` |"
-          done
-
-          if [[ "${#upload_files[@]}" -eq 0 ]]; then
-            echo "No APK files found to upload." >&2
-            exit 1
-          fi
+          target="upload-assets/daytwo-latest.apk"
+          cp "release-assets/daytwo-v${version}.apk" "$target"
+          size="$(du -h "$target" | cut -f1)"
+          sha="$(sha256sum "$target" | awk '{print $1}')"
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -309,12 +237,13 @@ jobs:
             "- **앱 버전**: \`v${version}\` (\`${short_sha}\`)" \
             "- **최근 커밋**: ${commit_subject}" \
             "- **빌드 시각**: ${built_at}" \
-            "- **지원 ABI**: \`${BUILD_ABIS}\`" \
+            "- **지원 ABI**: \`${DAYTWO_ANDROID_ABIS}\`" \
             "" \
             "### 파일 및 무결성 (SHA-256)" \
             "" \
             "| 파일 | 설명 | 크기 | SHA-256 |" \
-            "| --- | --- | --- | --- |${checksum_rows}" \
+            "| --- | --- | --- | --- |" \
+            "| \`daytwo-latest.apk\` | 일반 앱 (하이데이) | ${size} | \`${sha}\` |" \
             > "$notes_file"
 
           release_title="Latest Build (v${version} · ${short_sha})"
@@ -325,7 +254,7 @@ jobs:
           fi
 
           for attempt in 1 2 3; do
-            if gh release upload latest "${upload_files[@]}" --clobber; then
+            if gh release upload latest "$target" --clobber; then
               break
             fi
             if [[ "$attempt" -eq 3 ]]; then
@@ -335,7 +264,7 @@ jobs:
             sleep $((attempt * 3))
           done
 
-          # Prune legacy/stale assets (.apk.zip, .sha256, old versioned APKs) while keeping canonical latest APKs
+          # Preserve the last published demo APK while pruning legacy build files.
           allowed_names="$(printf '%s\n' "daytwo-latest.apk" "daytwo-demo-latest.apk")"
           while IFS= read -r existing_asset; do
             [[ -z "$existing_asset" ]] && continue

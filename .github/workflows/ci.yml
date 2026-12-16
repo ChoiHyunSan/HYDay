@@ -40,10 +40,8 @@ jobs:
       - name: Native adapter tests and coverage
         run: npm run test:coverage:native
 
-      - name: Verify Expo configs (production & demo)
-        run: |
-          npx expo config --type introspect >/dev/null
-          EXPO_PUBLIC_APP_VARIANT=demo npx expo config --type introspect >/dev/null
+      - name: Verify production Expo config
+        run: npx expo config --type introspect >/dev/null
 
       - name: Verify wardrobe assets
         run: npm run assets:wardrobe:check

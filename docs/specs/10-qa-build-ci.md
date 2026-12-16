@@ -5,7 +5,7 @@
 | **문서 ID** | `OPS` |
 | **관련 코드** | `package.json`, `app.json`, `app.config.js`, `plugins/withAndroidReleaseSigning.js`, `scripts/`, `.github/workflows/` |
 | **참고 문서** | [docs/release-ci.md](../release-ci.md), [docs/demo-build.md](../demo-build.md) |
-| **최종 갱신** | `2026-12-12` |
+| **최종 갱신** | `2026-12-16` |
 
 ---
 
@@ -17,8 +17,9 @@
 | 도메인 테스트 + 커버리지 | `npm run test:coverage` | `model.ts`, `holidays.ts`, `media-types.ts`, `coupleJournal.ts` 대상 Lines ≥ 90%, Functions ≥ 90%, Branches ≥ 85% |
 | 네이티브 어댑터 커버리지 | `npm run test:coverage:native` | `src/services/**/*.native.ts` 대상 Lines/Functions/Branches ≥ 90% |
 | 아바타 자산 무결성 | `npm run assets:wardrobe:check` | 여성·남성 매니페스트, 카탈로그, PNG 경계 일치 |
-| 웹 데모 4해상도 스모크 | `npm run export:demo:web && npm run test:demo` | Playwright `393×852`, `320×568`, `568×320`, `820×1180` 전 화면 인터랙션 통과 |
 | 공백 검사 | `git diff --check` | 경고 0건 |
+
+웹 데모의 4해상도 스모크는 [로컬 데모 검증 절차](../demo-build.md#웹-스모크-테스트)를 따른다.
 
 ---
 
@@ -26,7 +27,7 @@
 
 | ID | 영역 | 규칙 |
 | --- | --- | --- |
-| `OPS-02` | 용량 · 빌드 속도 최적화 (`scripts/build-android-apk.sh`, `build-demo.sh`) | `android.enableMinifyInReleaseBuilds=true` (R8), `android.enableShrinkResourcesInReleaseBuilds=true`, `android.enablePngCrunchInReleaseBuilds=true`, `android.enableBundleCompression=true`, `expo.useLegacyPackaging=true`, `expo.gif.enabled=false`, 기본 ABI `arm64-v8a` → **약 19MB APK**. 또한 `org.gradle.caching=true`, `org.gradle.parallel=true`, `lintVitalRelease` 생략, GitHub Actions 변형 공유 `ccache` + `/tmp/metro-cache` 캐시 적용으로 CI 웜 빌드 속도를 단축하고, 프로덕션 빌드는 `coupleDemoMedia` 정적 제거로 데모 샘플 사진(~1.2MB)을 제외한다. |
+| `OPS-02` | 용량 · 빌드 속도 최적화 (`scripts/build-android-apk.sh`, `build-demo.sh`) | `android.enableMinifyInReleaseBuilds=true` (R8), `android.enableShrinkResourcesInReleaseBuilds=true`, `android.enablePngCrunchInReleaseBuilds=true`, `android.enableBundleCompression=true`, `expo.useLegacyPackaging=true`, `expo.gif.enabled=false`, 기본 ABI `arm64-v8a` → **약 19MB APK**. 또한 `org.gradle.caching=true`, `org.gradle.parallel=true`, `lintVitalRelease` 생략, GitHub Actions의 `ccache`와 `/tmp/metro-cache` 캐시로 CI 웜 빌드 속도를 단축하고, 프로덕션 빌드는 `coupleDemoMedia` 정적 제거로 데모 샘플 사진(~1.2MB)을 제외한다. |
 | `OPS-03` | 버전 코드 · 서명 · 무결성 | `app.config.js`에서 `versionCode = major * 1_000_000 + minor * 1_000 + patch` 자동 산출(`ANDROID_VERSION_CODE` 오버라이드 가능). `withAndroidReleaseSigning.js`로 키스토어 서명 주입. 산출물은 `unzip -tq` 무결성, `apksigner verify`(릴리즈 서명 강제 확인), `zipalign -c -P 16`(16KB 페이지 정렬) 검증 및 `.sha256` 체크섬 생성. |
 
 ### 로컬 빌드 명령
@@ -41,9 +42,9 @@
 
 | 워크플로 | 파일 | 트리거 | 동작 |
 | --- | --- | --- | --- |
-| CI | `.github/workflows/ci.yml` | `main` push / PR | `typecheck`, `test:coverage`, `test:coverage:native`, `expo config --type introspect`(일반·데모), `assets:wardrobe:check` |
+| CI | `.github/workflows/ci.yml` | `main` push / PR | `typecheck`, `test:coverage`, `test:coverage:native`, 일반 앱 `expo config --type introspect`, `assets:wardrobe:check` |
 | Release Please | `.github/workflows/release-please.yml` | `main` push | Conventional Commits 기반 Release PR 유지, 머지 시 태그·Release 생성 후 APK 빌드 호출 |
-| Build Android APK | `.github/workflows/build-android-apk.yml` | `main` 코드 push(`chore(main): release` 제외) / 수동(`workflow_dispatch`) / 릴리즈 호출 | `production` · `demo` 서명 APK 병렬 생성. GitHub Releases **`latest`** 사전 릴리즈에는 `daytwo-latest.apk`·`daytwo-demo-latest.apk` 2종만 유지(구 에셋 자동 정리, SHA-256은 릴리즈 노트 표기), 정식 태그 릴리즈에는 `daytwo-vX.Y.Z.apk`·`daytwo-demo-vX.Y.Z.apk` 2종만 첨부 |
+| Build Android APK | `.github/workflows/build-android-apk.yml` | `main` 코드 push(`chore(main): release` 제외) / 수동(`workflow_dispatch`) / 릴리즈 호출 | 일반 앱 APK를 빌드하고 `latest`에는 `daytwo-latest.apk`, 정식 태그 릴리즈에는 `daytwo-vX.Y.Z.apk`를 게시한다. 세부 운영은 [릴리즈 안내](../release-ci.md)를 따른다. |
 
 ---
 
@@ -54,3 +55,4 @@
 | `2026-12-11` | `OPS-01` ~ `OPS-04` | 19MB R8 최적화, 4해상도 Playwright, GitHub Actions 3종 워크플로 기준 초안 작성 |
 | `2026-12-11` | `OPS-04` | `main` 코드 푸시·수동 빌드 시 GitHub Releases `latest`에 직접 다운로드 가능한 `.apk` 자동 게시 추가 |
 | `2026-12-12` | `OPS-02` ~ `OPS-04` | GitHub Release 에셋을 일반·데모 `.apk` 2종으로 정리(`.apk.zip`/`.sha256`/중복 버전 에셋 제거, 구 에셋 자동 삭제), Actions Node 24 최신화, 공유 `ccache`·`/tmp/metro-cache` 경로 수정, 릴리즈 PR 중복 빌드 방지, `apksigner`·`zipalign -P 16` 검증 추가 |
+| `2026-12-16` | `OPS-01`, `OPS-04` | GitHub Actions는 일반 앱을 검증·빌드하고 데모 빌드와 스모크는 로컬에서 실행 |

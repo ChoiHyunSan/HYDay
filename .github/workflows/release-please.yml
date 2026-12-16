@@ -36,6 +36,4 @@ jobs:
     with:
       ref: ${{ needs.release-please.outputs.tag_name }}
       release_tag: ${{ needs.release-please.outputs.tag_name }}
-      # 나중에 데모 빌드를 떼어낼 때는 '["production"]' 으로 변경합니다.
-      variants: '["production","demo"]'
     secrets: inherit
