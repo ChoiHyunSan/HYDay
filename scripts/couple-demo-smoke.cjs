@@ -84,7 +84,11 @@ async function verify(browser, viewport, capture) {
     });
     const contentBox = await page.getByTestId('tab-content-area').boundingBox();
     assert.ok(contentBox && Math.abs(contentBox.y + contentBox.height - viewport.height) < 1);
-    assert.equal(await navigation.evaluate((node) => getComputedStyle(node).backgroundColor), 'rgba(255, 255, 255, 0.78)');
+    const dockStyle = await navigation.evaluate((node) => {
+      const { backgroundColor, borderRadius } = getComputedStyle(node);
+      return { backgroundColor, borderRadius };
+    });
+    assert.deepEqual(dockStyle, { backgroundColor: 'rgba(255, 255, 255, 0.86)', borderRadius: '24px' });
     await simulatedInset.evaluate((node) => node.remove());
     await page.waitForFunction(() => {
       const dock = document.querySelector('[data-testid="bottom-navigation"]').getBoundingClientRect();
