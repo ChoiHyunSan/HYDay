@@ -60,7 +60,7 @@ export function AuthScreen({ onSignedIn }: { onSignedIn: (session: AuthSession) 
             <Heart size={30} color={colors.primary} fill={colors.primary} />
           </View>
           <Text accessibilityRole="header" style={styles.title}>
-            데이투
+            하이데이
           </Text>
           <Text style={styles.subtitle}>둘만의 하루를 함께 기록해요</Text>
         </View>

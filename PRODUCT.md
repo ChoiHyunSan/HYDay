@@ -1,4 +1,4 @@
-# DayTwo(데이투)
+# 하이데이 (HY DAY)
 
 <!-- impeccable:product-schema 1 -->
 
