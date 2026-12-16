@@ -123,7 +123,7 @@ export class RemoteJournalRepository implements JournalRepository {
   }
 
   async load(): Promise<CoupleJournal> {
-    const prefs = await this.loadPrefs();
+    const prefs = this.loadPrefs();
     let result: Awaited<ReturnType<DayTwoApiClient['getSnapshot']>>;
     try {
       result = await this.api.getSnapshot(this.lastEtag);
@@ -138,6 +138,7 @@ export class RemoteJournalRepository implements JournalRepository {
       }
     }
 
+    const localPrefs = await prefs;
     if (result.notModified && this.lastJournal) {
       return this.lastJournal;
     }
@@ -147,7 +148,7 @@ export class RemoteJournalRepository implements JournalRepository {
       if (result.notModified) throw new Error('공간 데이터를 불러올 수 없어요.');
     }
 
-    const mapped = snapshotToJournal(result.data, prefs);
+    const mapped = snapshotToJournal(result.data, localPrefs);
     this.lastEtag = result.etag;
     this.lastJournal = mapped.journal;
     this.versions = mapped.versions;

@@ -221,9 +221,13 @@ test('RemoteJournalRepository auto-creates space, syncs diffs + media upload, ba
   const { DayTwoApiClient } = await import('../src/services/api/daytwoApi.ts');
   const { RemoteJournalRepository } = await import('../src/services/repository/remoteJournalRepository.ts');
 
-  const prefsStore = new Map();
+  const initialPrefs = Promise.withResolvers();
+  const prefsStore = new Map([['daytwo.remote.prefs.v1', JSON.stringify({ homeLayout: { showFeed: false } })]]);
   const storage = {
-    getItem: async (k) => prefsStore.get(k) ?? null,
+    getItem: async (k) => {
+      await initialPrefs.promise;
+      return prefsStore.get(k) ?? null;
+    },
     setItem: async (k, v) => { prefsStore.set(k, v); },
   };
   const localAssets = new Map([['temp-img', Uint8Array.of(1, 2, 3, 4).buffer]]);
@@ -347,11 +351,19 @@ test('RemoteJournalRepository auto-creates space, syncs diffs + media upload, ba
   const repo = new RemoteJournalRepository({ api, mediaAdapter, storage });
 
   // Auto-creates space on initial 404, then uses ETag 304 on second load
-  const initial = await repo.load();
+  const loading = repo.load();
+  try {
+    await new Promise(setImmediate);
+    assert.ok(routesHit.includes('GET /v1/space/snapshot'), 'Snapshot request starts while preferences are pending');
+  } finally {
+    initialPrefs.resolve();
+  }
+  const initial = await loading;
   assert.equal(initial.name, '우리');
   assert.equal(initial.partnerConnected, false);
+  assert.equal(initial.homeLayout.showFeed, false);
   const cached = await repo.load();
-  assert.equal(cached.name, '우리');
+  assert.equal(cached, initial);
   assert.ok(routesHit.includes('POST /v1/space'));
 
   // Save diffs across space, member, category, memo, schedule, media+daylog, comment
