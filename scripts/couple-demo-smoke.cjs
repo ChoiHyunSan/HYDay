@@ -42,11 +42,14 @@ async function verify(browser, viewport, capture) {
         await route.continue();
       });
       const startup = page.getByRole('progressbar', { name: '하이데이 불러오는 중' });
-      await page.emulateMedia({ reducedMotion: 'reduce' });
       try {
         await page.goto(url, { waitUntil: 'domcontentloaded' });
         await startup.waitFor();
-        assert.equal(await startup.locator('video').count(), 0);
+        const animation = startup.getByTestId('startup-animation');
+        await animation.waitFor();
+        assert.equal(await startup.locator('video, audio').count(), 0);
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await animation.waitFor({ state: 'detached' });
       } finally {
         releaseFonts();
       }
@@ -92,6 +95,7 @@ async function verify(browser, viewport, capture) {
     await page.mouse.move(homeTabBox.x + homeTabBox.width / 2, homeTabBox.y + homeTabBox.height / 2);
     await page.mouse.down();
     try {
+      await activeIcon.locator('circle[fill="#f8dbe7" i]').waitFor();
       await assertRoundHighlight([248, 219, 231]);
     } finally {
       await page.mouse.up();

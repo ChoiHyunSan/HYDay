@@ -1,28 +1,29 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Image, StatusBar, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useReducedMotion } from '../../shared/ui/ui';
-import { StartupVideo } from './StartupVideo';
+import { StartupAnimation } from './StartupAnimation';
 
 const opening = require('../../../assets/startup/launch-opening.jpg');
 const ending = require('../../../assets/startup/launch-ending.jpg');
 const aspectRatio = 9 / 16;
-const videoDelayMs = 180;
+const animationDelayMs = 180;
 
 export function StartupScreen() {
   const reducedMotion = useReducedMotion(true);
-  const [playVideo, setPlayVideo] = useState(false);
+  const [animate, setAnimate] = useState(false);
   const [finished, setFinished] = useState(false);
+  const finish = useCallback(() => setFinished(true), []);
   const { width, height } = useWindowDimensions();
   const artworkWidth = Math.min(width, height * aspectRatio);
   const artworkHeight = artworkWidth / aspectRatio;
   const top = (height - artworkHeight) / 2;
 
   useEffect(() => {
-    if (reducedMotion || playVideo) return;
-    const timer = setTimeout(() => setPlayVideo(true), videoDelayMs);
+    if (reducedMotion || animate) return;
+    const timer = setTimeout(() => setAnimate(true), animationDelayMs);
     return () => clearTimeout(timer);
-  }, [reducedMotion, playVideo]);
+  }, [reducedMotion, animate]);
 
   return (
     <View style={styles.screen} accessible accessibilityRole="progressbar" accessibilityLabel="하이데이 불러오는 중">
@@ -41,7 +42,7 @@ export function StartupScreen() {
       </Svg>
       <View style={{ width: artworkWidth, height: artworkHeight }}>
         <Image source={finished ? ending : opening} resizeMode="contain" fadeDuration={0} style={styles.artwork} />
-        {playVideo && !reducedMotion && !finished ? <StartupVideo onComplete={() => setFinished(true)} /> : null}
+        {animate && !reducedMotion && !finished && <StartupAnimation width={artworkWidth} onComplete={finish} />}
       </View>
     </View>
   );
