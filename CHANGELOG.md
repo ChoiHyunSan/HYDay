@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.3.0](https://github.com/ChoiHyunSan/daytwo/compare/v1.2.0...v1.3.0) (2026-12-19)
+
+
+### Features
+
+* **app:** set HyDay app icon and web favicon ([75773c7](https://github.com/ChoiHyunSan/daytwo/commit/75773c7d26288099eb988dbd3559247e81e77ef7))
+* **avatar:** remove character foot shadows and add check-badge selector ([b42c430](https://github.com/ChoiHyunSan/daytwo/commit/b42c43078502709a22aa68a9cbba0ea26bdddd55))
+* **avatar:** update wardrobe assets, backgrounds, and studio rules ([2e05a7e](https://github.com/ChoiHyunSan/daytwo/commit/2e05a7e3b6d53f6d5468b360ca45c1336383a01d))
+* **daylog:** align gallery stage full-bleed and center saved name title ([e116d00](https://github.com/ChoiHyunSan/daytwo/commit/e116d0050e824af774e12ee1afcb223ce29280c0))
+* **startup:** replace intro with lossless white-background sprite sheets ([a042254](https://github.com/ChoiHyunSan/daytwo/commit/a04225495738232f3355d71ba4efa9e3d0ad45dc))
+
 ## [1.2.0](https://github.com/ChoiHyunSan/daytwo/compare/v1.1.1...v1.2.0) (2026-12-19)
 
 
