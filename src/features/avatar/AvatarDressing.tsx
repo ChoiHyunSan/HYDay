@@ -651,17 +651,12 @@ export function AvatarDressing({
               <View
                 testID={`mannequin-check-${target}`}
                 style={[
-                  styles.nameplate,
-                  selected && styles.nameplateActive,
+                  styles.nameplateCheck,
+                  selected && styles.nameplateCheckActive,
                   { top: -Math.max(18, Math.round(charHeight * 0.16)) },
                 ]}
               >
-                <View style={[styles.nameplateCheck, selected && styles.nameplateCheckActive]}>
-                  {selected && <Check size={8} strokeWidth={3} color={colors.white} />}
-                </View>
-                <Text style={[styles.nameplateText, selected && styles.nameplateTextActive]}>
-                  {isFemale ? '여자' : '남자'}
-                </Text>
+                {selected && <Check size={11} strokeWidth={3} color={colors.white} />}
               </View>
               <View
                 style={[
@@ -1147,44 +1142,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'flex-end',
   },
-  nameplate: {
+  nameplateCheck: {
     position: 'absolute',
     zIndex: 5,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 7,
-    paddingVertical: 2.5,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
-    borderWidth: 1,
-    borderColor: PINK_BORDER_SOFT,
-  },
-  nameplateActive: {
-    backgroundColor: PINK_PILL,
-    borderColor: PINK,
-  },
-  nameplateCheck: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    borderWidth: 1.2,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 1.5,
     borderColor: '#D4B4C2',
-    backgroundColor: colors.white,
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   nameplateCheckActive: {
     backgroundColor: PINK,
     borderColor: PINK,
-  },
-  nameplateText: {
-    fontFamily: fonts.strong,
-    fontSize: 10.5,
-    color: colors.subInk,
-  },
-  nameplateTextActive: {
-    color: PINK,
   },
   canvasWrap: {
     position: 'absolute',
