@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.4.0](https://github.com/ChoiHyunSan/daytwo/compare/v1.3.0...v1.4.0) (2026-12-19)
+
+
+### Features
+
+* **avatar:** merge male hat/special hair into single-select accessory slot ([f84423e](https://github.com/ChoiHyunSan/daytwo/commit/f84423ea7bc1aa276b60350c93f9c9532bb548dc))
+* **avatar:** replace male-side-04 hair asset ([8b4c928](https://github.com/ChoiHyunSan/daytwo/commit/8b4c928b186143f052795b1e30f4b95c1bd57413))
+* **daylog:** navigate to author daylog from all comment and inline profiles ([91760e0](https://github.com/ChoiHyunSan/daytwo/commit/91760e044abf095db4cd6202426c0a3b0a91cdba))
+* **home:** remove widget board buttons and make +2 the default widget font size ([5d8c9c1](https://github.com/ChoiHyunSan/daytwo/commit/5d8c9c10f91a13706f5f5fa0df63d53d158f845d))
+
+
+### Bug Fixes
+
+* **avatar:** show check badge only above stage characters ([9a17838](https://github.com/ChoiHyunSan/daytwo/commit/9a17838c28c0cf663e10968e09fcdd725586cbd9))
+* **startup:** remove dark matting artifacts in narrow logo gaps ([a6974af](https://github.com/ChoiHyunSan/daytwo/commit/a6974af9098cac532a3ecfc5ba0bc290cc746434))
+
 ## [1.3.0](https://github.com/ChoiHyunSan/daytwo/compare/v1.2.0...v1.3.0) (2026-12-19)
 
 
