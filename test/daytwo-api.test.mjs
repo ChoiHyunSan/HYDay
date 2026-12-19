@@ -222,7 +222,7 @@ test('RemoteJournalRepository auto-creates space, syncs diffs + media upload, ba
   const { RemoteJournalRepository } = await import('../src/services/repository/remoteJournalRepository.ts');
 
   const initialPrefs = Promise.withResolvers();
-  const prefsStore = new Map([['daytwo.remote.prefs.v1', JSON.stringify({ homeLayout: { showFeed: false } })]]);
+  const prefsStore = new Map([['daytwo.remote.prefs.v1:u1', JSON.stringify({ homeLayout: { showFeed: false } })]]);
   const storage = {
     getItem: async (k) => {
       await initialPrefs.promise;
@@ -424,6 +424,78 @@ test('RemoteJournalRepository auto-creates space, syncs diffs + media upload, ba
   assert.equal(inv.code, 'ABCD1234');
   const joined = await repo.acceptInvite('ABCD1234');
   assert.equal(joined.name, '우리');
+
+  // Switching to a different signed-in account isolates device prefs (searchHistory, homeLayout)
+  prefsStore.set('daytwo.remote.prefs.v1:u1', JSON.stringify({
+    homeLayout: { showFeed: false, widgetFontOffset: 2 },
+    searchHistory: { calendar: ['오사카'] },
+  }));
+  const apiUser2 = new DayTwoApiClient({
+    baseUrl: 'https://api.example.test',
+    devKey: 'dk',
+    tokenStore: {
+      load: async () => ({ accessToken: 'tok2', refreshToken: 'ref2', user: { id: 'u2', displayName: '현산', email: null } }),
+      save: async () => {},
+      clear: async () => {},
+    },
+    fetchImpl,
+  });
+  const repoUser2 = new RemoteJournalRepository({ api: apiUser2, mediaAdapter, storage });
+  const loadedUser2 = await repoUser2.load();
+  assert.equal(loadedUser2.homeLayout.showFeed, true);
+  assert.equal(loadedUser2.homeLayout.widgetFontOffset, 0);
+  assert.deepEqual(loadedUser2.searchHistory, {});
+});
+
+test('RemoteJournalRepository settles media requests when the session changes and discards old batch results', async () => {
+  const { RemoteJournalRepository } = await import('../src/services/repository/remoteJournalRepository.ts');
+  const firstBatchStarted = Promise.withResolvers();
+  const firstBatchResponse = Promise.withResolvers();
+  let calls = 0;
+  const repo = new RemoteJournalRepository({
+    api: {
+      getSnapshot: async () => ({
+        data: {
+          space: { id: 'space', name: '우리', version: 1, mySlot: 0 },
+          members: [{ slot: 0, displayName: '나' }],
+          memoCategories: [], memos: [], schedules: [], daylogs: [], comments: {}, media: {},
+        },
+      }),
+      getMediaUrls: async () => {
+        calls += 1;
+        if (calls === 1) {
+          firstBatchStarted.resolve();
+          return firstBatchResponse.promise;
+        }
+        return { urls: { photo: { url: 'https://api.example.test/new', expiresIn: 900 } } };
+      },
+      authenticatedSource: async (uri) => ({ uri, headers: {} }),
+    },
+    storage: { getItem: async () => null, setItem: async () => {} },
+  });
+
+  await repo.load();
+  let queuedResult;
+  void repo.resolveMediaSource('queued').then((result) => { queuedResult = result; });
+  repo.reset();
+  await new Promise(setImmediate);
+  assert.equal(queuedResult, null, 'Reset must settle requests still waiting for the batch timer');
+
+  await repo.load();
+  const inFlight = repo.resolveMediaSource('photo');
+  await firstBatchStarted.promise;
+  let inFlightResult;
+  void inFlight.then((result) => { inFlightResult = result; });
+  repo.reset();
+  await new Promise(setImmediate);
+  assert.equal(inFlightResult, null, 'Reset must settle requests already sent to the API');
+
+  firstBatchResponse.resolve({ urls: { photo: { url: 'https://api.example.test/old', expiresIn: 900 } } });
+  await new Promise(setImmediate);
+  await repo.load();
+  const fresh = await repo.resolveMediaSource('photo');
+  assert.equal(fresh?.uri, 'https://api.example.test/new');
+  assert.equal(calls, 2);
 });
 
 test('RemoteJournalRepository keeps draft files until all uploads and the record save succeed', async () => {

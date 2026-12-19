@@ -33,6 +33,8 @@ type PrefsStorage = {
   setItem(key: string, value: string): Promise<void>;
 };
 
+type MediaUrlBatch = Map<string, Array<{ resolve: (value: RemoteMediaSource | null) => void; reject: (error: unknown) => void }>>;
+
 function memoToApiInput(memo: MemoNote): ApiMemoInput {
   return {
     title: memo.title,
@@ -90,7 +92,8 @@ export class RemoteJournalRepository implements JournalRepository {
   private lastJournal?: CoupleJournal;
   private versions?: SyncVersions;
   private urlCache = new Map<string, { url: string; expiresAt: number }>();
-  private pendingUrlBatch = new Map<string, Array<{ resolve: (v: RemoteMediaSource | null) => void; reject: (e: unknown) => void }>>();
+  private pendingUrlBatch: MediaUrlBatch = new Map();
+  private activeUrlBatches = new Set<MediaUrlBatch>();
   private batchTimer?: ReturnType<typeof setTimeout>;
 
   constructor(options: { api?: DayTwoApiClient; mediaAdapter?: MediaAdapter; storage?: PrefsStorage } = {}) {
@@ -103,15 +106,28 @@ export class RemoteJournalRepository implements JournalRepository {
     this.lastEtag = undefined;
     this.lastJournal = undefined;
     this.versions = undefined;
-    this.urlCache.clear();
+    this.clearMediaRequests();
+  }
+
+  private clearMediaRequests() {
+    this.urlCache = new Map();
     if (this.batchTimer) clearTimeout(this.batchTimer);
     this.batchTimer = undefined;
-    this.pendingUrlBatch.clear();
+    for (const batch of [this.pendingUrlBatch, ...this.activeUrlBatches]) {
+      for (const listeners of batch.values()) listeners.forEach((listener) => listener.resolve(null));
+    }
+    this.pendingUrlBatch = new Map();
+    this.activeUrlBatches.clear();
+  }
+
+  private async prefsKey(): Promise<string> {
+    const session = await this.api.getSession?.().catch(() => null);
+    return session?.user?.id ? `${PREFS_KEY}:${session.user.id}` : PREFS_KEY;
   }
 
   private async loadPrefs(): Promise<Partial<LocalDevicePrefs>> {
     try {
-      const raw = await this.storage.getItem(PREFS_KEY);
+      const raw = await this.storage.getItem(await this.prefsKey());
       return raw ? (JSON.parse(raw) as Partial<LocalDevicePrefs>) : {};
     } catch {
       return {};
@@ -119,7 +135,7 @@ export class RemoteJournalRepository implements JournalRepository {
   }
 
   private async savePrefs(prefs: LocalDevicePrefs): Promise<void> {
-    await this.storage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    await this.storage.setItem(await this.prefsKey(), JSON.stringify(prefs));
   }
 
   async load(): Promise<CoupleJournal> {
@@ -442,7 +458,7 @@ export class RemoteJournalRepository implements JournalRepository {
   async acceptInvite(code: string): Promise<CoupleJournal> {
     await this.api.acceptInvite(code);
     this.lastEtag = undefined;
-    this.urlCache.clear();
+    this.clearMediaRequests();
     return this.load();
   }
 
@@ -450,9 +466,10 @@ export class RemoteJournalRepository implements JournalRepository {
     const spaceId = this.versions?.spaceId;
     if (!spaceId) return Promise.resolve(null);
 
-    const cached = this.urlCache.get(mediaId);
+    const cache = this.urlCache;
+    const cached = cache.get(mediaId);
     if (cached && cached.expiresAt > Date.now()) {
-      return this.api.authenticatedSource(cached.url);
+      return this.api.authenticatedSource(cached.url).then((source) => this.urlCache === cache ? source : null);
     }
 
     return new Promise<RemoteMediaSource | null>((resolve, reject) => {
@@ -477,6 +494,7 @@ export class RemoteJournalRepository implements JournalRepository {
       return;
     }
 
+    this.activeUrlBatches.add(batch);
     try {
       // OpenAPI allows up to 50 mediaIds per batch call; isolate single-ID failures if a multi-ID batch rejects
       for (let offset = 0; offset < ids.length; offset += 50) {
@@ -486,6 +504,7 @@ export class RemoteJournalRepository implements JournalRepository {
           const res = await this.api.getMediaUrls(spaceId, slice);
           urls = res.urls;
         } catch (batchErr) {
+          if (!this.activeUrlBatches.has(batch)) return;
           if (slice.length === 1) throw batchErr;
           const settled = await Promise.allSettled(
             slice.map(async (singleId) => {
@@ -499,6 +518,7 @@ export class RemoteJournalRepository implements JournalRepository {
             }
           }
         }
+        if (!this.activeUrlBatches.has(batch)) return;
         for (const id of slice) {
           const entry = urls[id];
           const listeners = batch.get(id) ?? [];
@@ -509,11 +529,14 @@ export class RemoteJournalRepository implements JournalRepository {
           const ttlMs = Math.max(30_000, (entry.expiresIn - 60) * 1000);
           this.urlCache.set(id, { url: entry.url, expiresAt: Date.now() + ttlMs });
           const source = await this.api.authenticatedSource(entry.url);
+          if (!this.activeUrlBatches.has(batch)) return;
           listeners.forEach((l) => l.resolve(source));
         }
       }
     } catch (err) {
       for (const listeners of batch.values()) listeners.forEach((l) => l.reject(err));
+    } finally {
+      this.activeUrlBatches.delete(batch);
     }
   }
 }

@@ -402,4 +402,48 @@ test('saved outfits store persists, prepends newest, caps at 20, and removes cle
   const afterDelRemote = await deleteSavedOutfitEntry('srv-1', fetchedRemote, fakeRemote);
   assert.equal(afterDelRemote.length, 0);
   assert.equal(remoteDb.length, 0);
+
+  // Offline save -> reconnect flushes pending add to server (never lost)
+  const offlineClient = {
+    ...fakeRemote,
+    createSavedOutfit: async () => { throw new Error('network down'); },
+    deleteSavedOutfit: async () => { throw new Error('network down'); },
+    listSavedOutfits: async () => { throw new Error('network down'); },
+  };
+  const savedOffline = await saveSavedOutfitEntry(
+    { male: studioDefault(0, 'male'), female: studioDefault(1, 'female'), background: 'apple' },
+    afterDelRemote,
+    offlineClient,
+  );
+  assert.equal(savedOffline.length, 1);
+  assert.equal(remoteDb.length, 0);
+  assert.equal((await loadSavedOutfits(offlineClient)).length, 1);
+
+  // Reconnect: pending add uploads to server and appears in synced list
+  const syncedAfterAdd = await loadSavedOutfits(fakeRemote);
+  assert.equal(remoteDb.length, 1);
+  assert.equal(syncedAfterAdd.length, 1);
+  assert.equal(syncedAfterAdd[0].id, remoteDb[0].id);
+  assert.equal(syncedAfterAdd[0].background, 'apple');
+
+  // Offline delete of server outfit -> reconnect deletes on server (never reappears)
+  const deletedOffline = await deleteSavedOutfitEntry(syncedAfterAdd[0].id, syncedAfterAdd, offlineClient);
+  assert.equal(deletedOffline.length, 0);
+  assert.equal(remoteDb.length, 1);
+  const syncedAfterDel = await loadSavedOutfits(fakeRemote);
+  assert.equal(remoteDb.length, 0);
+  assert.equal(syncedAfterDel.length, 0);
+
+  // Offline add + offline delete of same unsynced outfit cancels cleanly without server upload
+  const addedTemp = await saveSavedOutfitEntry(
+    { male: studioDefault(0, 'male'), female: studioDefault(1, 'female'), background: 'space' },
+    syncedAfterDel,
+    offlineClient,
+  );
+  assert.equal(addedTemp.length, 1);
+  const canceledTemp = await deleteSavedOutfitEntry(addedTemp[0].id, addedTemp, offlineClient);
+  assert.equal(canceledTemp.length, 0);
+  const syncedAfterCancel = await loadSavedOutfits(fakeRemote);
+  assert.equal(remoteDb.length, 0);
+  assert.equal(syncedAfterCancel.length, 0);
 });
