@@ -46,7 +46,7 @@ async function renderCoupleStageWebDataUri({
   female: StudioAvatarLook;
   background: string;
 }): Promise<string> {
-  const { w, h, charW, scale, maleX, femaleX, baseBottomY, maleY, femaleY } = getStageExportMetrics();
+  const { w, h, scale, maleX, femaleX, maleY, femaleY } = getStageExportMetrics();
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -63,13 +63,6 @@ async function renderCoupleStageWebDataUri({
       const bgImg = await loadHtmlImage(bgUri);
       ctx.drawImage(bgImg, 0, 0, w, h);
     }
-  }
-
-  ctx.fillStyle = hasBg ? 'rgba(34, 72, 34, 0.22)' : 'rgba(126, 154, 120, 0.22)';
-  for (const cx of [maleX + charW / 2, femaleX + charW / 2]) {
-    ctx.beginPath();
-    ctx.ellipse(cx, baseBottomY - 4, charW * 0.28, charW * 0.06, 0, 0, Math.PI * 2);
-    ctx.fill();
   }
 
   const drawCharacter = async (look: StudioAvatarLook, offsetX: number, offsetY: number) => {

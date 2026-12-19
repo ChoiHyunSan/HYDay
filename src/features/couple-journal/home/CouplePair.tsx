@@ -60,7 +60,6 @@ export const CouplePair = memo(function CouplePair({
   const sideInset = stageWidth * STAGE_SIDE_INSET_RATIO;
   const bottomInset = stageHeight * STAGE_BOTTOM_INSET_RATIO;
   const femaleDrop = charHeight * FEMALE_FOOT_OFFSET_RATIO;
-  const shadowColor = illustratedBg ? 'rgba(34, 72, 34, 0.22)' : 'rgba(126, 154, 120, 0.22)';
 
   return (
     <View
@@ -92,16 +91,6 @@ export const CouplePair = memo(function CouplePair({
               { width: charWidth, height: charHeight, bottom: bottomInset },
             ]}
           >
-            <View
-              style={[
-                styles.shadow,
-                {
-                  width: charWidth * 0.56,
-                  height: Math.max(6, charWidth * 0.12),
-                  backgroundColor: shadowColor,
-                },
-              ]}
-            />
             <View
               style={[
                 styles.canvasWrap,
@@ -157,11 +146,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     alignItems: 'center',
     justifyContent: 'flex-end',
-  },
-  shadow: {
-    position: 'absolute',
-    bottom: 1,
-    borderRadius: 999,
   },
   canvasWrap: {
     position: 'absolute',

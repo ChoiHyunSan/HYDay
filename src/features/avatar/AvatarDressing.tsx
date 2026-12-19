@@ -634,13 +634,6 @@ export function AvatarDressing({
         {(['male', 'female'] as const).map((target) => {
           const isFemale = target === 'female';
           const selected = side === target;
-          const shadowColor = hasIllustratedBg
-            ? selected
-              ? 'rgba(34, 72, 34, 0.30)'
-              : 'rgba(34, 72, 34, 0.18)'
-            : selected
-              ? 'rgba(126, 154, 120, 0.30)'
-              : 'rgba(126, 154, 120, 0.16)';
           return (
             <Pressable
               key={target}
@@ -656,26 +649,20 @@ export function AvatarDressing({
               ]}
             >
               <View
+                testID={`mannequin-check-${target}`}
                 style={[
                   styles.nameplate,
                   selected && styles.nameplateActive,
-                  { top: -Math.max(16, Math.round(charHeight * 0.15)) },
+                  { top: -Math.max(18, Math.round(charHeight * 0.16)) },
                 ]}
               >
+                <View style={[styles.nameplateCheck, selected && styles.nameplateCheckActive]}>
+                  {selected && <Check size={8} strokeWidth={3} color={colors.white} />}
+                </View>
                 <Text style={[styles.nameplateText, selected && styles.nameplateTextActive]}>
                   {isFemale ? '여자' : '남자'}
                 </Text>
               </View>
-              <View
-                style={[
-                  styles.shadow,
-                  {
-                    width: charWidth * 0.56,
-                    height: Math.max(5, charWidth * 0.12),
-                    backgroundColor: shadowColor,
-                  },
-                ]}
-              />
               <View
                 style={[
                   styles.canvasWrap,
@@ -1163,14 +1150,31 @@ const styles = StyleSheet.create({
   nameplate: {
     position: 'absolute',
     zIndex: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
     borderRadius: 999,
-    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
     borderWidth: 1,
     borderColor: PINK_BORDER_SOFT,
   },
   nameplateActive: {
+    backgroundColor: PINK_PILL,
+    borderColor: PINK,
+  },
+  nameplateCheck: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    borderWidth: 1.2,
+    borderColor: '#D4B4C2',
+    backgroundColor: colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nameplateCheckActive: {
     backgroundColor: PINK,
     borderColor: PINK,
   },
@@ -1180,12 +1184,7 @@ const styles = StyleSheet.create({
     color: colors.subInk,
   },
   nameplateTextActive: {
-    color: colors.white,
-  },
-  shadow: {
-    position: 'absolute',
-    bottom: 1,
-    borderRadius: 999,
+    color: PINK,
   },
   canvasWrap: {
     position: 'absolute',
