@@ -208,8 +208,10 @@ async function verify(browser, viewport, capture) {
     await text('오늘도 데이투와 함께!').waitFor();
 
     // Home settings popover + Widget font size (test) live stepper + Drag & Drop reorder + Resize
+    assert.equal(await button('메모 전체 보기').count(), 0, 'Home memo widgets must not render top-right memo board buttons');
     const quickMemoBefore = await button('빠른 메모').boundingBox();
     const movieTitleBeforeSize = await page.getByTestId('memo-title-memo-movies').evaluate((el) => parseFloat(getComputedStyle(el.querySelector('div') || el).fontSize));
+    assert.equal(movieTitleBeforeSize, 14.5, 'Default home widget title font size should use the +2 baseline (14.5px)');
     await button('홈 설정').click();
     await text('메모 위젯의 순서를 변경해요.').waitFor();
     await shot('02-home-settings');
@@ -585,7 +587,14 @@ async function verify(browser, viewport, capture) {
     await commentDialog.getByText(/로컬 테스트 코멘트/).waitFor();
     await commentDialog.getByRole('button', { name: '로컬 테스트 코멘트 코멘트 삭제', exact: true }).click();
     assert.equal(await commentDialog.getByText(/로컬 테스트 코멘트/).count(), 0);
-    await commentDialog.getByRole('button', { name: '닫기', exact: true }).click();
+    // Tapping a partner's comment profile in CommentsSheet navigates straight to partner Daylog
+    await commentDialog.getByRole('button', { name: '현산 댓글 프로필 보기', exact: true }).first().click();
+    await page.getByRole('heading', { name: '현산', exact: true }).waitFor();
+    await button('깨굴 클라이밍 ㅎㅎ').waitFor();
+    await button('이전 화면으로 돌아가기').click();
+    await tab('데이로그').click();
+    await button('즐거웠던 롯데월드 데이트! 💏 🎠').click();
+    await dialog.getByRole('heading', { name: '기록', exact: true }).waitFor();
     // 3-dot menu on own post -> 게시물 삭제 / 게시물 편집 (unified edit layout without separate '기록 제목')
     await dialog.getByRole('button', { name: '기연 게시물 메뉴', exact: true }).first().click();
     await dialog.getByRole('button', { name: '게시물 편집', exact: true }).waitFor();

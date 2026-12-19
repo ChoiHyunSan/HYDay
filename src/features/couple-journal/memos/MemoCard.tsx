@@ -1,5 +1,5 @@
 import {
-  Check, ChevronDown, ChevronLeft, Image as ImageIcon, List, Star, Trash2,
+  Check, ChevronDown, ChevronLeft, Image as ImageIcon, Star, Trash2,
 } from 'lucide-react-native';
 import { memo, useMemo, useRef, useState } from 'react';
 import { PanResponder, Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
@@ -20,7 +20,6 @@ export const MemoCard = memo(function MemoCard({
   editMode = null,
   fontOffset = 0,
   onOpen,
-  onOpenBoard,
   onToggleItem,
   onToggleCollapse,
   onResize,
@@ -34,7 +33,6 @@ export const MemoCard = memo(function MemoCard({
   editMode?: WidgetEditMode;
   fontOffset?: WidgetFontSizeOffset;
   onOpen: () => void;
-  onOpenBoard?: () => void;
   onToggleItem: (itemId: string) => void;
   onToggleCollapse?: () => void;
   onResize?: (size: WidgetSize) => void;
@@ -120,14 +118,14 @@ export const MemoCard = memo(function MemoCard({
   const hasFooterControl = canShowStar || showDeleteChip;
   const showInlineControl = isSingleRow && hasFooterControl;
   const showFooterRow = !isSingleRow && (hasFooterControl || memo.images.length > 0);
-  const showHeaderRow = hasTitle || isHome;
+  const showHeaderRow = hasTitle;
 
-  const titleFontSize = Math.min(17, Math.max(9.5, (isHome ? 12.5 : 14) + fontOffset));
+  const titleFontSize = Math.min(19, Math.max(11.5, (isHome ? 14.5 : 16) + fontOffset));
   const titleLineHeight = Math.round(titleFontSize * 1.36);
-  const checkFontSize = Math.min(15, Math.max(9, 11.5 + fontOffset));
+  const checkFontSize = Math.min(17, Math.max(11, 13.5 + fontOffset));
   const checkLineHeight = Math.round(checkFontSize * 1.32);
   const checklistRowPitch = Math.max(15.5, checkLineHeight + 3.5);
-  const bodyFontSize = Math.min(16, Math.max(9, Math.min(13, Math.max(10.5, (memo.fontSize ?? 15) - 3.5)) + fontOffset));
+  const bodyFontSize = Math.min(18, Math.max(11, Math.min(15, Math.max(12.5, (memo.fontSize ?? 15) - 1.5)) + fontOffset));
   const bodyLineHeight = Math.round(bodyFontSize * 1.32);
   const titleColor = memo.textColor ?? '#000000';
 
@@ -265,17 +263,6 @@ export const MemoCard = memo(function MemoCard({
               )}
 
               {inlineControlNode}
-
-              {isHome && onOpenBoard && !editMode && (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="메모 전체 보기"
-                  onPress={onOpenBoard}
-                  style={({ pressed }) => [styles.cardHeaderAction, pressed && ui.pressed]}
-                >
-                  <List size={13} color={colors.muted} strokeWidth={1.8} />
-                </Pressable>
-              )}
 
               {canCollapse && !editMode && (
                 <Pressable

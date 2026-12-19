@@ -358,7 +358,6 @@ export function HomeScreen({
       editMode={homeEditMode}
       fontOffset={widgetFontOffset}
       onOpen={() => onOpenMemoEditor(memo)}
-      onOpenBoard={onOpenMemoBoard}
       onToggleItem={(itemId) => onToggleMemoItem(memo.id, itemId)}
       onResize={(nextSize) => onSetMemoSize(memo.id, nextSize)}
       onResizeStateChange={handleDragState}
@@ -377,7 +376,7 @@ export function HomeScreen({
       <Text
         numberOfLines={1}
         ellipsizeMode="tail"
-        style={[styles.memoButtonText, { fontSize: Math.min(15.5, Math.max(10, 12.5 + widgetFontOffset)) }]}
+        style={[styles.memoButtonText, { fontSize: Math.min(17.5, Math.max(12, 14.5 + widgetFontOffset)) }]}
       >
         빠른 메모
       </Text>
