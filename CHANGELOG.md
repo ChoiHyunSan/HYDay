@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.0](https://github.com/ChoiHyunSan/daytwo/compare/v1.4.0...v1.5.0) (2026-12-19)
+
+
+### Features
+
+* **home:** remove duplicate D-day save button and expand upcoming milestones ([151bf47](https://github.com/ChoiHyunSan/daytwo/commit/151bf472e7548aa6cb6f5fb0db20f2f2d686947c))
+
 ## [1.4.0](https://github.com/ChoiHyunSan/daytwo/compare/v1.3.0...v1.4.0) (2026-12-19)
 
 
