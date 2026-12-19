@@ -14,21 +14,24 @@ const characters: Sheet = {
   source: require('../../../assets/startup/launch-characters.webp'),
   columns: 6,
   rows: 6,
-  crop: { x: 320, y: 608, width: 456, height: 368 },
+  crop: { x: 332, y: 624, width: 432, height: 344 },
   frames: [
     0, 13, 14, 15, 16, 17, 18, 19, 24, 25, 26, 27, 28, 30,
-    33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 59, 60,
+    33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 60,
   ],
 };
 const caption: Sheet = {
   source: require('../../../assets/startup/launch-caption.webp'),
   columns: 5,
-  rows: 6,
-  crop: { x: 368, y: 1044, width: 368, height: 100 },
-  frames: [0, ...Array.from({ length: 28 }, (_, index) => index + 50)],
+  rows: 5,
+  crop: { x: 376, y: 1060, width: 348, height: 68 },
+  frames: [
+    0, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67,
+    71, 72, 73, 74,
+  ],
 };
 const frameDuration = 1000 / 30;
-const endFrame = 78;
+const endFrame = 76;
 const timeline = [...new Set([...characters.frames, ...caption.frames, endFrame])].sort((a, b) => a - b);
 
 function FrameSheet({ sheet, frame, scale, onLoad, onError }: {

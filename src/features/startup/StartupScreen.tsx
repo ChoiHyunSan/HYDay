@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Image, StatusBar, StyleSheet, View, useWindowDimensions } from 'react-native';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useReducedMotion } from '../../shared/ui/ui';
 import { StartupAnimation } from './StartupAnimation';
 
@@ -22,7 +21,6 @@ export function StartupScreen() {
   const { width, height } = useWindowDimensions();
   const artworkWidth = Math.min(width, height * aspectRatio);
   const artworkHeight = artworkWidth / aspectRatio;
-  const top = (height - artworkHeight) / 2;
 
   useEffect(() => {
     if (reducedMotion || phase !== 'waiting') return;
@@ -32,19 +30,7 @@ export function StartupScreen() {
 
   return (
     <View style={styles.screen} accessible accessibilityRole="progressbar" accessibilityLabel="하이데이 불러오는 중">
-      <StatusBar barStyle="dark-content" />
-      <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
-        <Defs>
-          <LinearGradient id="launch-sky" x1={0} y1={top} x2={0} y2={top + artworkHeight} gradientUnits="userSpaceOnUse">
-            <Stop offset={0} stopColor="#FFDCE8" />
-            <Stop offset={0.25} stopColor="#FFE5ED" />
-            <Stop offset={0.5} stopColor="#FFEEF4" />
-            <Stop offset={0.75} stopColor="#FEF6F8" />
-            <Stop offset={1} stopColor="#FFFFFF" />
-          </LinearGradient>
-        </Defs>
-        <Rect width="100%" height="100%" fill="url(#launch-sky)" />
-      </Svg>
+      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
       <View style={{ width: artworkWidth, height: artworkHeight }}>
         {!showEnding && <Image source={opening} resizeMode="contain" fadeDuration={0} style={styles.artwork} />}
         {showAnimation && (
@@ -66,6 +52,6 @@ export function StartupScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFDCE8' },
+  screen: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
   artwork: { position: 'absolute', width: '100%', height: '100%' },
 });

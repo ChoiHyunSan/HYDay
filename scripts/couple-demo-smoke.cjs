@@ -56,9 +56,10 @@ async function verify(browser, viewport, capture) {
           return [image.naturalWidth, image.naturalHeight];
         });
         assert.deepEqual(await imageSize('opening'), [1080, 1920]);
+        assert.equal(await startup.evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(255, 255, 255)');
         const animation = startup.getByTestId('startup-animation');
         await animation.waitFor();
-        assert.deepEqual(await Promise.all([imageSize('characters'), imageSize('caption')]), [[2736, 2208], [1840, 600]]);
+        assert.deepEqual(await Promise.all([imageSize('characters'), imageSize('caption')]), [[2592, 2064], [1740, 340]]);
         assert.equal(await startup.locator('video, audio').count(), 0);
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await animation.waitFor({ state: 'detached' });
