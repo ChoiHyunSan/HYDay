@@ -440,7 +440,7 @@ export function HomeScreen({
               onPress={homeEditMode ? handleBackgroundDismiss : onOpenWardrobe}
               style={({ pressed }) => pressed && ui.dim}
             >
-              <CouplePair data={data} owner={data.active} fullBleed />
+              <CouplePair data={data} owner={data.active} fullBleed inColumn={columns} />
             </Pressable>
 
             <View pointerEvents="box-none" style={[styles.homeQuoteWrap, lowLandscape && styles.homeQuoteWrapCompact]}>

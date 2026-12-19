@@ -24,11 +24,13 @@ export const CouplePair = memo(function CouplePair({
   owner,
   small = false,
   fullBleed = false,
+  inColumn = false,
 }: {
   data: CoupleJournal;
   owner: PersonIndex;
   small?: boolean;
   fullBleed?: boolean;
+  inColumn?: boolean;
 }) {
   const { columns, height, width } = useLayout();
   const lowLandscape = columns && height < 500;
@@ -39,7 +41,7 @@ export const CouplePair = memo(function CouplePair({
   const setBg = !illustratedBg && rawBg !== 'transparent' ? rawBg : undefined;
 
   const appWidth = Math.min(width, 720);
-  const fullBleedWidth = columns ? Math.max(200, Math.floor((appWidth - 60) / 2)) : appWidth;
+  const fullBleedWidth = columns && inColumn ? Math.max(200, Math.floor((appWidth - 60) / 2)) : appWidth;
   const maxStageWidth = fullBleed
     ? fullBleedWidth
     : columns

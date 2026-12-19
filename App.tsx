@@ -349,17 +349,17 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
                   }
                 }}
               />
-              <View style={ui.grow}>
-                {tab === 'photos' && (
-                  <Text accessibilityRole="header" numberOfLines={1} ellipsizeMode="tail" style={ui.label}>
-                    {photoTab === 'together' ? '함께' : photoOwner === 'partner' ? '파트너' : '나'}
-                  </Text>
-                )}
-              </View>
-              {tab === 'calendar' && (
+              <View style={ui.grow} />
+              {(tab === 'calendar' || tab === 'photos') && (
                 <View pointerEvents="none" style={styles.topCenterTitleWrap}>
-                  <Text accessibilityRole="header" numberOfLines={1} style={styles.topCenterTitle}>
-                    캘린더
+                  <Text accessibilityRole="header" numberOfLines={1} ellipsizeMode="tail" style={styles.topCenterTitle}>
+                    {tab === 'calendar'
+                      ? '캘린더'
+                      : photoTab === 'together'
+                        ? '함께'
+                        : photoOwner === 'partner'
+                          ? data.names[partner] || '파트너'
+                          : data.names[data.active] || '나'}
                   </Text>
                 </View>
               )}
@@ -560,7 +560,7 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
             <PhotoGallery
               records={photoRecords}
               media={data.media}
-              pair={<CouplePair data={data} owner={photoTab === 'together' ? data.active : photoOwnerIndex} small />}
+              pair={<CouplePair data={data} owner={photoTab === 'together' ? data.active : photoOwnerIndex} fullBleed />}
               owner={photoOwner}
               tab={photoTab}
               setTab={setPhotoTab}

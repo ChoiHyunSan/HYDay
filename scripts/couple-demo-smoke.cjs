@@ -538,9 +538,12 @@ async function verify(browser, viewport, capture) {
     await shot('09-calendar-search');
     await close();
 
-    // Daylog Gallery (나 / 함께 / 파트너 via profile click) & Continuous Feed Detail (Figma 데이로그 1~10)
+    // Daylog Gallery (saved names centered + full-bleed stage + 함께 / 파트너 via profile click)
     await tab('데이로그').click();
-    await page.getByRole('heading', { name: '나', exact: true }).waitFor();
+    await page.getByRole('heading', { name: '기연', exact: true }).waitFor();
+    const galleryStage = page.getByTestId('home-couple-stage');
+    const galleryStageRadius = await galleryStage.evaluate((node) => getComputedStyle(node).borderRadius);
+    assert.equal(galleryStageRadius, '0px', 'Daylog gallery background stage must have no rounded corners');
     await button('즐거웠던 롯데월드 데이트! 💏 🎠').waitFor();
     await shot('10-daylog-gallery');
     // Horizontal swipe switches between 내 데이로그(👤) and 함께 데이로그(👥) with sliding indicator
@@ -563,7 +566,7 @@ async function verify(browser, viewport, capture) {
     await page.mouse.down();
     await page.mouse.move(swipeRightX, swipeY, { steps: 10 });
     await page.mouse.up();
-    await page.getByRole('heading', { name: '나', exact: true }).waitFor();
+    await page.getByRole('heading', { name: '기연', exact: true }).waitFor();
     await page.waitForTimeout(320);
     const indLeftAgain = await indicator.boundingBox();
     assert.ok(indLeftAgain && indLeftAgain.x < viewport.width / 4, `expected indicator back on left, got x=${indLeftAgain?.x}`);
@@ -605,7 +608,7 @@ async function verify(browser, viewport, capture) {
     await button('깨굴 클라이밍 ㅎㅎ').click();
     await dialog.getByRole('heading', { name: '기록', exact: true }).waitFor();
     await dialog.getByRole('button', { name: '현산 데이로그 보기', exact: true }).first().click();
-    await page.getByRole('heading', { name: '파트너', exact: true }).waitFor();
+    await page.getByRole('heading', { name: '현산', exact: true }).waitFor();
     await button('깨굴 클라이밍 ㅎㅎ').waitFor();
     assert.equal(await button('기록 추가').count(), 0);
     const indPartner = await indicator.boundingBox();
@@ -619,16 +622,16 @@ async function verify(browser, viewport, capture) {
     await mannequin.waitFor({ state: 'visible' });
     await shot('14-avatar-dressing');
     await dialog.getByRole('radio', { name: '앞머리 5', exact: true }).click();
-    // Non-destructive full outfit check + orange dot & hidden badge + auto-unhide
+    // Non-destructive full outfit check + orange dot & hidden badge + auto-unhide (no hidden status banner)
     await dialog.getByRole('tab', { name: '의상', exact: true }).click();
     await dialog.getByRole('tab', { name: '전신', exact: true }).click();
     await dialog.getByRole('radio', { name: '공주 드레스', exact: true }).click();
-    await dialog.getByTestId('wardrobe-hidden-status').waitFor();
+    assert.equal(await dialog.getByTestId('wardrobe-hidden-status').count(), 0);
     await dialog.getByTestId('hidden-dot-top').waitFor();
     await dialog.getByRole('tab', { name: '상의', exact: true }).click();
     await dialog.getByTestId('avatar-choice-hidden').waitFor();
     await dialog.getByRole('radio', { name: '상의 2', exact: true }).click();
-    assert.equal(await dialog.getByTestId('wardrobe-hidden-status').count(), 0);
+    assert.equal(await dialog.getByTestId('hidden-dot-top').count(), 0);
     // Male kit edit + bald/headset rule
     await dialog.getByRole('button', { name: '남자', exact: true }).click();
     await dialog.getByRole('tab', { name: '머리', exact: true }).click();
@@ -640,12 +643,18 @@ async function verify(browser, viewport, capture) {
     await dialog.getByRole('tab', { name: '머리', exact: true }).click();
     await dialog.getByRole('tab', { name: '앞머리', exact: true }).click();
     await dialog.getByRole('radio', { name: '앞머리 3', exact: true }).click();
-    // Background picker (없음 + 사과나무 언덕 + 우주)
+    // Background picker (없음 + 사과나무 언덕 + 우주 + 교실 + 겨울 + 고양이)
     await dialog.getByRole('button', { name: '배경', exact: true }).click();
-    for (const [label, asset] of [['사과나무 언덕', 'apple-hill'], ['우주', 'space-planet']]) {
+    for (const [label, asset, expectedW] of [
+      ['사과나무 언덕', 'apple-hill', 1937],
+      ['교실', 'classroom', 1024],
+      ['겨울', 'winter', 1024],
+      ['고양이', 'cat', 1024],
+      ['우주', 'space-planet', 1937],
+    ]) {
       await dialog.getByRole('radio', { name: `${label} 배경`, exact: true }).click();
       const image = dialog.getByTestId('couple-stage').locator(`img[src*="${asset}"][src$=".png"]`);
-      assert.equal(await image.evaluate(async (node) => { await node.decode(); return node.naturalWidth; }), 1937);
+      assert.equal(await image.evaluate(async (node) => { await node.decode(); return node.naturalWidth; }), expectedW);
     }
     await shot('14b-avatar-backgrounds');
     await button('코디 저장하기').click();
