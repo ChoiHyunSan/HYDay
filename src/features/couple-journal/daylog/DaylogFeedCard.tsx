@@ -365,7 +365,13 @@ export function DaylogFeedCard({
 
       <View style={styles.recordCopy}>
         <Text numberOfLines={expanded ? undefined : 2} ellipsizeMode="tail" style={styles.body}>
-          <Text style={styles.inlineAuthor}>{authorName}  </Text>
+          <Text
+            accessibilityRole="button"
+            accessibilityLabel={`${authorName} 데이로그 보기`}
+            onPress={() => onOpenAuthor(authorIndex)}
+            style={styles.inlineAuthor}
+          >
+            {authorName}  </Text>
           {displayBody}
         </Text>
         {needsExpand && (
@@ -384,11 +390,21 @@ export function DaylogFeedCard({
         <View style={styles.commentThread}>
           {previewComments.map((item) => {
             const commentTone = symbolPalette[symbolColors[item.author]] ?? symbolPalette[0];
+            const commentAuthor = names[item.author] || (item.author === 0 ? '파트너' : '나');
             return (
               <View key={item.id} style={styles.commentRow}>
-                <View style={[styles.commentDot, { backgroundColor: commentTone.fill, borderColor: commentTone.ink }]} />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${commentAuthor} 댓글 프로필 보기`}
+                  hitSlop={6}
+                  onPress={() => onOpenAuthor(item.author)}
+                  style={styles.commentAuthorTrigger}
+                >
+                  <View style={[styles.commentDot, { backgroundColor: commentTone.fill, borderColor: commentTone.ink }]} />
+                  <Text style={styles.commentAuthorName}>{commentAuthor}</Text>
+                </Pressable>
                 <Text numberOfLines={1} ellipsizeMode="tail" style={styles.commentText}>
-                  {names[item.author] || (item.author === 0 ? '파트너' : '나')} ㅣ {item.note}
+                  ㅣ {item.note}
                 </Text>
               </View>
             );
@@ -484,7 +500,9 @@ const styles = StyleSheet.create({
   moreTarget: { minHeight: 24, justifyContent: 'center', alignSelf: 'flex-end' },
   moreLabel: { fontFamily: fonts.body, fontSize: 11, color: colors.muted },
   commentThread: { paddingLeft: 32, paddingRight: 18, marginTop: 8, gap: 5 },
-  commentRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  commentRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  commentAuthorTrigger: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
+  commentAuthorName: { fontFamily: fonts.body, fontSize: 12, lineHeight: 17, color: colors.ink, letterSpacing: -0.15 },
   commentDot: {
     width: 11,
     height: 11,

@@ -164,6 +164,7 @@ export function HomeFeed({
           active={data.active}
           saveComment={onSaveComment}
           deleteComment={onDeleteComment}
+          onOpenAuthor={onOpenAuthor}
           close={() => setCommentsEntryId(undefined)}
         />
       )}
