@@ -41,20 +41,44 @@ async function verify(browser, viewport, capture) {
         await fontsHeld;
         await route.continue();
       });
+      const endingImage = /\/startup\/launch-ending\.[^/]+\.webp$/;
+      const endingHeld = Promise.withResolvers();
+      await page.route(endingImage, async (route) => {
+        await endingHeld.promise;
+        await route.continue();
+      });
       const startup = page.getByRole('progressbar', { name: '하이데이 불러오는 중' });
       try {
         await page.goto(url, { waitUntil: 'domcontentloaded' });
         await startup.waitFor();
+        const imageSize = (name) => startup.locator(`img[src*="launch-${name}"]`).first().evaluate(async (image) => {
+          await image.decode();
+          return [image.naturalWidth, image.naturalHeight];
+        });
+        assert.deepEqual(await imageSize('opening'), [1080, 1920]);
         const animation = startup.getByTestId('startup-animation');
         await animation.waitFor();
+        assert.deepEqual(await Promise.all([imageSize('characters'), imageSize('caption')]), [[2736, 2208], [1840, 600]]);
         assert.equal(await startup.locator('video, audio').count(), 0);
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await animation.waitFor({ state: 'detached' });
+        const endingRequested = page.waitForRequest(endingImage);
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await animation.waitFor();
+        await endingRequested;
+        assert.equal(await animation.count(), 1);
+        assert.equal(await animation.evaluate((element) => getComputedStyle(element).opacity), '1');
+        assert.deepEqual(await imageSize('opening'), [1080, 1920]);
+        endingHeld.resolve();
+        assert.deepEqual(await imageSize('ending'), [1080, 1920]);
+        await animation.waitFor({ state: 'detached' });
       } finally {
+        endingHeld.resolve();
         releaseFonts();
       }
       await startup.waitFor({ state: 'hidden' });
       await page.unroute(fonts);
+      await page.unroute(endingImage);
       await page.emulateMedia({ reducedMotion: 'no-preference' });
     } else {
       await page.goto(url);

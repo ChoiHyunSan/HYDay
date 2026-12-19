@@ -1,70 +1,127 @@
 import { useEffect, useState } from 'react';
-import { Image, View } from 'react-native';
+import { Image, StyleSheet, View, type ImageSourcePropType } from 'react-native';
 
-const sheet = require('../../../assets/startup/launch-frames.webp');
-const columns = 6;
-const rows = 5;
-const crop = { x: 156, y: 306, width: 228, height: 266 };
-// The final timestamp switches to the full-size ending image.
-const frameTimes = [
-  0, 433, 500, 567, 633, 800, 867, 933, 1100, 1167, 1233, 1300, 1367, 1433,
-  1500, 1567, 1633, 1700, 1767, 1833, 1900, 1967, 2033, 2100, 2167, 2233, 2300, 2400, 2467, 2567,
-];
+type Sheet = {
+  source: ImageSourcePropType;
+  columns: number;
+  rows: number;
+  crop: { x: number; y: number; width: number; height: number };
+  frames: readonly number[];
+};
 
-export function StartupAnimation({ width, onComplete }: { width: number; onComplete: () => void }) {
-  const [ready, setReady] = useState(false);
-  const [frame, setFrame] = useState(0);
-  const scale = width / 540;
+// Coordinates and frame numbers refer to the original 1080 × 1920, 30fps clip.
+const characters: Sheet = {
+  source: require('../../../assets/startup/launch-characters.webp'),
+  columns: 6,
+  rows: 6,
+  crop: { x: 320, y: 608, width: 456, height: 368 },
+  frames: [
+    0, 13, 14, 15, 16, 17, 18, 19, 24, 25, 26, 27, 28, 30,
+    33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 59, 60,
+  ],
+};
+const caption: Sheet = {
+  source: require('../../../assets/startup/launch-caption.webp'),
+  columns: 5,
+  rows: 6,
+  crop: { x: 368, y: 1044, width: 368, height: 100 },
+  frames: [0, ...Array.from({ length: 28 }, (_, index) => index + 50)],
+};
+const frameDuration = 1000 / 30;
+const endFrame = 78;
+const timeline = [...new Set([...characters.frames, ...caption.frames, endFrame])].sort((a, b) => a - b);
+
+function FrameSheet({ sheet, frame, scale, onLoad, onError }: {
+  sheet: Sheet;
+  frame: number;
+  scale: number;
+  onLoad: () => void;
+  onError: () => void;
+}) {
+  const { crop, columns, rows, frames } = sheet;
+  const following = frames.findIndex((number) => number > frame);
+  const index = following === -1 ? frames.length - 1 : following - 1;
   const tileWidth = crop.width * scale;
   const tileHeight = crop.height * scale;
 
+  return (
+    <View style={{
+      position: 'absolute',
+      left: crop.x * scale,
+      top: crop.y * scale,
+      width: tileWidth,
+      height: tileHeight,
+      overflow: 'hidden',
+    }}>
+      <Image
+        source={sheet.source}
+        resizeMode="stretch"
+        fadeDuration={0}
+        onLoad={onLoad}
+        onError={onError}
+        style={{
+          position: 'absolute',
+          left: -(index % columns) * tileWidth,
+          top: -Math.floor(index / columns) * tileHeight,
+          width: columns * tileWidth,
+          height: rows * tileHeight,
+        }}
+      />
+    </View>
+  );
+}
+
+export function StartupAnimation({ width, completed, onComplete, onError }: {
+  width: number;
+  completed: boolean;
+  onComplete: () => void;
+  onError: () => void;
+}) {
+  const [charactersReady, setCharactersReady] = useState(false);
+  const [captionReady, setCaptionReady] = useState(false);
+  const ready = charactersReady && captionReady;
+  const [frame, setFrame] = useState(0);
+  const scale = width / 1080;
+
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || completed) return;
     const started = performance.now();
     let timer: ReturnType<typeof setTimeout>;
 
     function advance() {
       const elapsed = performance.now() - started;
-      const next = frameTimes.findIndex((time) => time > elapsed);
+      const next = timeline.findIndex((number) => number * frameDuration > elapsed);
       if (next === -1) {
         onComplete();
         return;
       }
-      setFrame(next - 1);
-      timer = setTimeout(advance, Math.max(1, frameTimes[next] - elapsed));
+      setFrame(timeline[next - 1]);
+      timer = setTimeout(advance, Math.max(1, timeline[next] * frameDuration - elapsed));
     }
 
     advance();
     return () => clearTimeout(timer);
-  }, [onComplete, ready]);
+  }, [completed, onComplete, ready]);
 
   return (
     <View
       testID="startup-animation"
       pointerEvents="none"
-      style={{
-        position: 'absolute',
-        left: crop.x * scale,
-        top: crop.y * scale,
-        width: tileWidth,
-        height: tileHeight,
-        overflow: 'hidden',
-        opacity: ready ? 1 : 0,
-      }}
+      style={[StyleSheet.absoluteFill, { opacity: ready ? 1 : 0 }]}
     >
-      <Image
-        source={sheet}
-        resizeMode="stretch"
-        fadeDuration={0}
-        onLoad={() => setReady(true)}
-        onError={onComplete}
-        style={{
-          position: 'absolute',
-          left: -(frame % columns) * tileWidth,
-          top: -Math.floor(frame / columns) * tileHeight,
-          width: columns * tileWidth,
-          height: rows * tileHeight,
-        }}
+      <FrameSheet
+        sheet={characters}
+        frame={completed ? endFrame : frame}
+        scale={scale}
+        onLoad={() => setCharactersReady(true)}
+        onError={onError}
+      />
+      <FrameSheet
+        sheet={caption}
+        frame={completed ? endFrame : frame}
+        scale={scale}
+        onLoad={() => setCaptionReady(true)}
+        onError={onError}
       />
     </View>
   );
