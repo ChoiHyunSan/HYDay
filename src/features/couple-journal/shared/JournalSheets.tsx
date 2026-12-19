@@ -27,8 +27,8 @@ export function RelationshipEditor({
   const [error, setError] = useState('');
 
   const milestones = useMemo(
-    () => (validDate(firstDay) ? upcoming(firstDay, today) : []),
-    [firstDay, today],
+    () => (validDate(firstDay) ? upcoming(firstDay, today, includeFirstDay) : []),
+    [firstDay, today, includeFirstDay],
   );
 
   async function submit() {
@@ -112,7 +112,6 @@ export function RelationshipEditor({
             <Heart size={18} color={colors.ink} strokeWidth={1.8} />
             <Text style={styles.milestoneBarText}>기념일 확인하기</Text>
           </Pressable>
-          <Button title="저장" disabled={busy} onPress={() => void submit()} />
         </View>
       }
     >

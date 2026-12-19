@@ -307,13 +307,16 @@ async function verify(browser, viewport, capture) {
     await button('데이로그 정렬').click();
     await page.getByText('최신순', { exact: true }).last().click();
 
-    // D-day edit + Milestones viewer (library-6.fig ♡ 기념일 확인하기)
+    // D-day edit + Milestones viewer (library-6.fig ♡ 기념일 확인하기; header Check saves, no bottom 저장 button)
     await button('함께한 날 편집').click();
+    assert.equal(await dialog.getByRole('button', { name: '저장', exact: true }).count(), 0);
     await field('우리 이름').fill('현산 ❤️ 기연');
     await dialog.getByRole('button', { name: '기념일 확인하기', exact: true }).click();
     await dialog.getByRole('heading', { name: '기념일 확인하기', exact: true }).waitFor();
+    await dialog.getByText('함께한 지 1000일').waitFor();
+    await dialog.getByText('5주년').waitFor();
     await dialog.getByRole('button', { name: '닫기', exact: true }).click();
-    await dialog.getByRole('button', { name: '저장', exact: true }).click();
+    await dialog.getByRole('button', { name: '디데이 저장', exact: true }).click();
 
     // Home Profile popover (library-6.fig: includes 파트너 초대 when unconnected + 프로필 설정 with character role)
     await button('내 프로필').click();

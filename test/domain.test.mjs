@@ -77,8 +77,18 @@ test('civil dates, short labels, time labels and month grids remain stable', () 
 test('upcoming milestones calculate 100-day intervals and annual anniversaries', () => {
   const today = '2026-12-06';
   const result = upcoming('2026-04-03', today);
+  assert.equal(result.length, 15);
   assert.equal(result.find(({ id }) => id === 'days-300')?.date, '2027-01-27');
+  assert.equal(result.find(({ id }) => id === 'days-1200')?.date, '2029-07-15');
   assert.equal(result.find(({ id }) => id === 'year-2027')?.date, '2027-04-03');
+  assert.equal(result.find(({ id }) => id === 'year-2031')?.date, '2031-04-03');
+  // Early couples (<50 days) also receive 50일 milestone (16 items) and honor includeFirstDay=false
+  const early = upcoming('2026-11-20', today, true);
+  assert.equal(early.length, 16);
+  assert.equal(early[0].id, 'days-50');
+  assert.equal(early[0].date, '2027-01-08');
+  const earlyZeroBased = upcoming('2026-11-20', today, false);
+  assert.equal(earlyZeroBased[0].date, '2027-01-09');
   assert.deepEqual(upcoming('', today), []);
   assert.deepEqual(upcoming('bad date', today), []);
   assert.equal(upcoming('2024-12-03', today).find(({ id }) => id.startsWith('year'))?.date, '2027-12-03');

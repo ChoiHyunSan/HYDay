@@ -87,24 +87,34 @@ export function anniversaryIn(date: string, year: number) {
 
 export type Occasion = { id: string; title: string; date: string };
 
-export function upcoming(start: string, today: string) {
+export function upcoming(start: string, today: string, includeFirstDay = true) {
   const year = Number(today.slice(0, 4));
   const entries: Occasion[] = [];
   if (start && validDate(start)) {
-    const elapsed = Math.max(1, daysBetween(start, today) + 1);
-    const milestone = Math.ceil(elapsed / 100) * 100;
-    for (const days of [milestone, milestone + 100]) {
-      entries.push({ id: `days-${days}`, title: `함께한 지 ${days}일`, date: plusDays(start, days - 1) });
+    const offset = includeFirstDay ? 1 : 0;
+    const elapsed = Math.max(1, daysBetween(start, today) + offset);
+    if (elapsed <= 50) {
+      entries.push({ id: 'days-50', title: '함께한 지 50일', date: plusDays(start, 50 - offset) });
+    }
+    const firstHundred = Math.ceil(elapsed / 100) * 100;
+    for (let i = 0; i < 10; i++) {
+      const days = firstHundred + i * 100;
+      entries.push({ id: `days-${days}`, title: `함께한 지 ${days}일`, date: plusDays(start, days - offset) });
     }
     let anniversaryYear = Math.max(year, Number(start.slice(0, 4)) + 1);
     if (anniversaryIn(start, anniversaryYear) < today) anniversaryYear++;
-    entries.push({
-      id: `year-${anniversaryYear}`,
-      title: `${anniversaryYear - Number(start.slice(0, 4))}주년`,
-      date: anniversaryIn(start, anniversaryYear),
-    });
+    for (let i = 0; i < 5; i++) {
+      const targetYear = anniversaryYear + i;
+      entries.push({
+        id: `year-${targetYear}`,
+        title: `${targetYear - Number(start.slice(0, 4))}주년`,
+        date: anniversaryIn(start, targetYear),
+      });
+    }
   }
-  return entries.filter(({ date }) => date >= today).sort((a, b) => a.date.localeCompare(b.date));
+  return entries
+    .filter(({ date }) => date >= today)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
 }
 
 export function makeDaylogDraft(today: string): Omit<DaylogEntry, 'id' | 'version'> {
