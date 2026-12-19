@@ -18,7 +18,7 @@ import {
 } from '../src/shared/domain/model.ts';
 const {
   bubbleMaxLength, clampWidgetHeight, defaultHomeLayout, defaultSymbolColors, emptyCoupleJournal,
-  makeMemoDraft, makeSchedule, moveMemoToTarget, nextWidgetSize, normalizeJournal, reorderMemo,
+  makeMemoDraft, makeSchedule, moveMemoToTarget, nextWidgetSize, normalizeJournal, normalizeWidgetFontOffset, reorderMemo,
   seedCoupleJournal, snapWidgetSize, widgetHeights, widgetMaxHeight, widgetMinHeight,
 } = await import('../src/features/couple-journal/coupleJournal.ts');
 import { assetMime, assetName, mediaMax } from '../src/services/media/media-types.ts';
@@ -174,7 +174,14 @@ test('DayTwo journal normalization, widget ordering, sizing, and seeding stay co
   const deduped = normalizeJournal({ names: [undefined, undefined], bubbles: [undefined, undefined], symbolColors: [0, 0, 0] });
   assert.equal(new Set(deduped.symbolColors).size, 3);
   assert.equal(deduped.symbolColors[0], 0);
+  assert.equal(normalizeWidgetFontOffset(undefined), 0);
+  assert.equal(normalizeWidgetFontOffset(Number.NaN), 0);
+  assert.equal(normalizeWidgetFontOffset(-5), -2);
+  assert.equal(normalizeWidgetFontOffset(5), 2);
+  assert.equal(normalizeWidgetFontOffset(1.4), 1);
+  assert.equal(normalizeWidgetFontOffset(-0.6), -1);
   assert.deepEqual(normalizeJournal({}).symbolColors, defaultSymbolColors);
+  assert.equal(normalizeJournal({ homeLayout: { showFeed: true, widgetFontOffset: 2 } }).homeLayout.widgetFontOffset, 2);
 });
 
 test('media type detection accepts library formats and rejects oversized or unknown files', () => {

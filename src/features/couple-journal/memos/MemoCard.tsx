@@ -6,18 +6,19 @@ import { PanResponder, Platform, Pressable, StyleSheet, Text, View, type ViewSty
 import { hapticLight, hapticMedium, hapticSelection } from '../../../shared/ui/haptics';
 import { colors, fonts, ui } from '../../../shared/ui/ui';
 import {
-  clampWidgetHeight, nextWidgetSize, snapWidgetSize, widgetHeights, type MemoNote, type WidgetSize,
+  clampWidgetHeight, nextWidgetSize, snapWidgetSize, widgetHeights,
+  type MemoNote, type WidgetFontSizeOffset, type WidgetSize,
 } from '../coupleJournal';
 
 export type WidgetEditMode = 'reorder' | 'resize' | 'delete' | 'pin' | null;
 
 const sizeLabels: Record<WidgetSize, string> = { sm: '소', md: '중', lg: '대' };
-const checklistRowPitch = 18.5;
 
 export const MemoCard = memo(function MemoCard({
   memo,
   context,
   editMode = null,
+  fontOffset = 0,
   onOpen,
   onOpenBoard,
   onToggleItem,
@@ -31,6 +32,7 @@ export const MemoCard = memo(function MemoCard({
   memo: MemoNote;
   context: 'home' | 'board';
   editMode?: WidgetEditMode;
+  fontOffset?: WidgetFontSizeOffset;
   onOpen: () => void;
   onOpenBoard?: () => void;
   onToggleItem: (itemId: string) => void;
@@ -120,13 +122,18 @@ export const MemoCard = memo(function MemoCard({
   const showFooterRow = !isSingleRow && (hasFooterControl || memo.images.length > 0);
   const showHeaderRow = hasTitle || isHome;
 
-  const bodyFontSize = Math.min(13, Math.max(10.5, (memo.fontSize ?? 15) - 3.5));
+  const titleFontSize = Math.min(17, Math.max(9.5, (isHome ? 12.5 : 14) + fontOffset));
+  const titleLineHeight = Math.round(titleFontSize * 1.36);
+  const checkFontSize = Math.min(15, Math.max(9, 11.5 + fontOffset));
+  const checkLineHeight = Math.round(checkFontSize * 1.32);
+  const checklistRowPitch = Math.max(15.5, checkLineHeight + 3.5);
+  const bodyFontSize = Math.min(16, Math.max(9, Math.min(13, Math.max(10.5, (memo.fontSize ?? 15) - 3.5)) + fontOffset));
   const bodyLineHeight = Math.round(bodyFontSize * 1.32);
   const titleColor = memo.textColor ?? '#000000';
 
   // Exact vertical budget so body/checklist NEVER overlaps the bottom star/footer controls
   const verticalPadding = isSingleRow ? 12 : showFooterRow ? 13 : 17;
-  const headerOverhead = showHeaderRow ? 23 : 0;
+  const headerOverhead = showHeaderRow ? Math.max(21, titleLineHeight + 6) : 0;
   const footerOverhead = showFooterRow ? 22 : 0;
   const availableBodyHeight = Math.max(15, currentHeight - 2 - verticalPadding - headerOverhead - footerOverhead);
 
@@ -245,7 +252,10 @@ export const MemoCard = memo(function MemoCard({
                   <Text
                     numberOfLines={1}
                     ellipsizeMode="tail"
-                    style={[isHome ? styles.cardTitleHome : styles.cardTitleBoard, { color: titleColor }]}
+                    style={[
+                      isHome ? styles.cardTitleHome : styles.cardTitleBoard,
+                      { color: titleColor, fontSize: titleFontSize, lineHeight: titleLineHeight },
+                    ]}
                   >
                     {memo.title}
                   </Text>
@@ -318,7 +328,11 @@ export const MemoCard = memo(function MemoCard({
                         <Text
                           numberOfLines={1}
                           ellipsizeMode="tail"
-                          style={[styles.checkText, item.done && styles.checkTextDone]}
+                          style={[
+                            styles.checkText,
+                            { fontSize: checkFontSize, lineHeight: checkLineHeight },
+                            item.done && styles.checkTextDone,
+                          ]}
                         >
                           {item.text}
                         </Text>
@@ -413,7 +427,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   card: {
-    borderRadius: 12,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: colors.cardBorder,
     paddingHorizontal: 12,

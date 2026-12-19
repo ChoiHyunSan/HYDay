@@ -1,5 +1,5 @@
 import {
-  ArrowLeftRight, Calendar, Check, ChevronRight, Crop, EyeOff, Heart, HelpCircle, LayoutGrid, List, LogOut, PenTool, Share2, SquarePen, Trash2, User,
+  ArrowLeftRight, Calendar, Check, ChevronRight, Crop, EyeOff, Heart, HelpCircle, LayoutGrid, List, LogOut, Minus, PenTool, Plus, Share2, SquarePen, Trash2, Type, User,
 } from 'lucide-react-native';
 import { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -8,8 +8,8 @@ import type { DaylogEntry } from '../../../shared/domain/model';
 import { PullToRefresh } from '../../../shared/ui/PullToRefresh';
 import { colors, fonts, touchTarget, ui } from '../../../shared/ui/ui';
 import {
-  widgetHeights, widgetVerticalGap,
-  type CoupleJournal, type MemoNote, type PersonIndex, type SymbolColors, type WidgetSize,
+  widgetFontSizeSteps, widgetHeights, widgetVerticalGap,
+  type CoupleJournal, type MemoNote, type PersonIndex, type SymbolColors, type WidgetFontSizeOffset, type WidgetSize,
 } from '../coupleJournal';
 import { CouplePair } from './CouplePair';
 import { DraggableWidgetGrid } from '../memos/DraggableWidgetGrid';
@@ -17,23 +17,39 @@ import { HomeFeed } from './HomeFeed';
 import { MemoCard, type WidgetEditMode } from '../memos/MemoCard';
 import { MenuOption, popoverStyles } from '../shared/MenuOption';
 
+const widgetFontLabels: Record<WidgetFontSizeOffset, string> = {
+  [-2]: '아주 작게 (-2)',
+  [-1]: '작게 (-1)',
+  0: '기본 (0)',
+  1: '크게 (+1)',
+  2: '아주 크게 (+2)',
+};
+
 export function HomeSettingsPopover({
   homeEditMode,
   showFeed,
+  widgetFontOffset,
   onClose,
   onToggleEditMode,
   onToggleFeed,
+  onChangeWidgetFontOffset,
   onOpenMemoBoard,
   onOpenRelationship,
 }: {
   homeEditMode: WidgetEditMode;
   showFeed: boolean;
+  widgetFontOffset: WidgetFontSizeOffset;
   onClose: () => void;
   onToggleEditMode: (mode: Exclude<WidgetEditMode, null | 'pin'>) => void;
   onToggleFeed: () => void;
+  onChangeWidgetFontOffset: (offset: WidgetFontSizeOffset) => void;
   onOpenMemoBoard: () => void;
   onOpenRelationship: () => void;
 }) {
+  const stepIndex = widgetFontSizeSteps.indexOf(widgetFontOffset);
+  const canDecrease = stepIndex > 0;
+  const canIncrease = stepIndex < widgetFontSizeSteps.length - 1;
+
   return (
     <>
       <Pressable accessible={false} onPress={onClose} style={popoverStyles.backdrop} />
@@ -81,6 +97,65 @@ export function HomeSettingsPopover({
             detail="우리 이름과 처음 만난 날을 변경해요."
             onPress={onOpenRelationship}
           />
+          <View style={popoverStyles.divider} />
+          <View style={styles.fontTestSection}>
+            <View style={styles.fontTestHeader}>
+              <Type size={12} color="#5B3A47" strokeWidth={1.9} />
+              <Text numberOfLines={1} style={styles.fontTestTitle}>
+                위젯 글자 크기 (테스트)
+              </Text>
+            </View>
+            <View style={styles.fontStepperRow}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="위젯 글자 작게"
+                disabled={!canDecrease}
+                onPress={() => {
+                  if (canDecrease) onChangeWidgetFontOffset(widgetFontSizeSteps[stepIndex - 1]);
+                }}
+                style={({ pressed }) => [
+                  styles.fontStepBtn,
+                  !canDecrease && styles.fontStepBtnDisabled,
+                  pressed && canDecrease && ui.pressed,
+                ]}
+              >
+                <Minus size={13} color={canDecrease ? colors.active : colors.muted} strokeWidth={2.2} />
+              </Pressable>
+              <Pressable
+                testID="widget-font-size-value"
+                accessibilityRole="button"
+                accessibilityLabel="위젯 글자 크기 기본값으로 초기화"
+                onPress={() => onChangeWidgetFontOffset(0)}
+                style={({ pressed }) => [
+                  styles.fontValuePill,
+                  widgetFontOffset !== 0 && styles.fontValuePillActive,
+                  pressed && ui.pressed,
+                ]}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={[styles.fontValueText, widgetFontOffset !== 0 && styles.fontValueTextActive]}
+                >
+                  {widgetFontLabels[widgetFontOffset]}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="위젯 글자 크게"
+                disabled={!canIncrease}
+                onPress={() => {
+                  if (canIncrease) onChangeWidgetFontOffset(widgetFontSizeSteps[stepIndex + 1]);
+                }}
+                style={({ pressed }) => [
+                  styles.fontStepBtn,
+                  !canIncrease && styles.fontStepBtnDisabled,
+                  pressed && canIncrease && ui.pressed,
+                ]}
+              >
+                <Plus size={13} color={canIncrease ? colors.active : colors.muted} strokeWidth={2.2} />
+              </Pressable>
+            </View>
+          </View>
         </View>
       </View>
     </>
@@ -179,6 +254,7 @@ export function HomeScreen({
   feed,
   symbolColors,
   showFeed,
+  widgetFontOffset = 0,
   columns,
   lowLandscape,
   width,
@@ -219,6 +295,7 @@ export function HomeScreen({
   feed: DaylogEntry[];
   symbolColors: SymbolColors;
   showFeed: boolean;
+  widgetFontOffset?: WidgetFontSizeOffset;
   columns: boolean;
   lowLandscape: boolean;
   width: number;
@@ -279,6 +356,7 @@ export function HomeScreen({
       memo={memo}
       context="home"
       editMode={homeEditMode}
+      fontOffset={widgetFontOffset}
       onOpen={() => onOpenMemoEditor(memo)}
       onOpenBoard={onOpenMemoBoard}
       onToggleItem={(itemId) => onToggleMemoItem(memo.id, itemId)}
@@ -296,7 +374,11 @@ export function HomeScreen({
       style={({ pressed }) => [styles.memoButton, pressed && ui.pressed]}
     >
       <SquarePen size={14} color={colors.ink} strokeWidth={1.8} />
-      <Text numberOfLines={1} ellipsizeMode="tail" style={styles.memoButtonText}>
+      <Text
+        numberOfLines={1}
+        ellipsizeMode="tail"
+        style={[styles.memoButtonText, { fontSize: Math.min(15.5, Math.max(10, 12.5 + widgetFontOffset)) }]}
+      >
         빠른 메모
       </Text>
     </Pressable>
@@ -351,37 +433,39 @@ export function HomeScreen({
 
       <View style={[styles.page, columns && styles.homeColumns]}>
         <View style={columns ? ui.grow : undefined}>
-          <View pointerEvents="box-none" style={styles.homeQuoteWrap}>
+          <View style={[styles.heroStageSection, !columns && styles.heroStageFullBleed]}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="말풍선 한마디 편집"
-              onPress={homeEditMode ? handleBackgroundDismiss : onOpenBubble}
-              style={({ pressed }) => [styles.homeQuote, pressed && ui.pressed]}
+              accessibilityLabel="아바타 꾸미기"
+              onPress={homeEditMode ? handleBackgroundDismiss : onOpenWardrobe}
+              style={({ pressed }) => pressed && ui.dim}
             >
-              <Text numberOfLines={1} ellipsizeMode="tail" style={styles.quoteText}>
-                {activeBubble}
-              </Text>
-              <View
-                pointerEvents="none"
-                testID={`quote-tail-${bubbleTailSide}`}
-                style={[styles.quoteTailWrap, bubbleTailSide === 'left' ? styles.quoteTailLeft : styles.quoteTailRight]}
-              >
-                <Svg width={14} height={8} viewBox="0 0 14 8" accessible={false}>
-                  <Path d="M 1 0 L 7 7 L 13 0 Z" fill={colors.white} />
-                  <Path d="M 1 0 L 7 7 L 13 0" stroke={colors.ink} strokeWidth={1.3} fill="none" strokeLinejoin="round" />
-                </Svg>
-              </View>
+              <CouplePair data={data} owner={data.active} fullBleed />
             </Pressable>
-          </View>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="아바타 꾸미기"
-            onPress={homeEditMode ? handleBackgroundDismiss : onOpenWardrobe}
-            style={({ pressed }) => pressed && ui.dim}
-          >
-            <CouplePair data={data} owner={data.active} />
-          </Pressable>
+            <View pointerEvents="box-none" style={[styles.homeQuoteWrap, lowLandscape && styles.homeQuoteWrapCompact]}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="말풍선 한마디 편집"
+                onPress={homeEditMode ? handleBackgroundDismiss : onOpenBubble}
+                style={({ pressed }) => [styles.homeQuote, lowLandscape && styles.homeQuoteCompact, pressed && ui.pressed]}
+              >
+                <Text numberOfLines={1} ellipsizeMode="tail" style={styles.quoteText}>
+                  {activeBubble}
+                </Text>
+                <View
+                  pointerEvents="none"
+                  testID={`quote-tail-${bubbleTailSide}`}
+                  style={[styles.quoteTailWrap, bubbleTailSide === 'left' ? styles.quoteTailLeft : styles.quoteTailRight]}
+                >
+                  <Svg width={14} height={8} viewBox="0 0 14 8" accessible={false}>
+                    <Path d="M 1 0 L 7 7 L 13 0 Z" fill={colors.white} />
+                    <Path d="M 1 0 L 7 7 L 13 0" stroke={colors.ink} strokeWidth={1.3} fill="none" strokeLinejoin="round" />
+                  </Svg>
+                </View>
+              </Pressable>
+            </View>
+          </View>
 
           {homeEditMode === 'reorder' && pinnedMemos.length > 0 ? (
             <View style={styles.widgetWrap}>
@@ -462,7 +546,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, position: 'relative' },
   home: { flexGrow: 1, position: 'relative' },
   page: { paddingHorizontal: 20, paddingBottom: 20 },
-  dday: { paddingHorizontal: 28, paddingTop: 4, paddingBottom: 20, gap: 2 },
+  dday: { paddingHorizontal: 28, paddingTop: 4, paddingBottom: 14, gap: 2 },
   ddayLandscape: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, paddingVertical: 8 },
   coupleName: { fontFamily: fonts.strong, fontSize: 15, lineHeight: 21, letterSpacing: -0.2, color: colors.ink },
   count: { color: colors.primary, fontFamily: fonts.strong, fontSize: 34, lineHeight: 42, letterSpacing: -0.4 },
@@ -470,12 +554,25 @@ const styles = StyleSheet.create({
   numeral: { fontFamily: fonts.number, letterSpacing: 0 },
   firstDay: { fontFamily: fonts.number, fontSize: 13, color: '#333333', letterSpacing: 0.8, marginTop: 2 },
   homeColumns: { flexDirection: 'row', gap: 20, alignItems: 'flex-start' },
+  heroStageSection: {
+    position: 'relative',
+    marginTop: 4,
+    marginBottom: 8,
+    overflow: 'visible',
+  },
+  heroStageFullBleed: {
+    marginHorizontal: -20,
+  },
   homeQuoteWrap: {
+    position: 'absolute',
+    top: -8,
+    left: 16,
+    right: 16,
     alignItems: 'center',
-    marginTop: 6,
-    marginBottom: 4,
-    transform: [{ translateY: 12 }],
-    zIndex: 1,
+    zIndex: 2,
+  },
+  homeQuoteWrapCompact: {
+    top: -10,
   },
   homeQuote: {
     alignSelf: 'center',
@@ -486,10 +583,15 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
     paddingHorizontal: 18,
     paddingVertical: 8,
-    borderRadius: 10,
-    borderWidth: 1.3,
+    borderRadius: 9,
+    borderWidth: 1.4,
     borderColor: colors.ink,
     position: 'relative',
+  },
+  homeQuoteCompact: {
+    minHeight: 34,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
   },
   quoteText: { fontFamily: fonts.strong, fontSize: 13, lineHeight: 18, letterSpacing: -0.2, color: colors.ink, textAlign: 'center' },
   quoteTailWrap: {
@@ -538,7 +640,7 @@ const styles = StyleSheet.create({
     gap: 7,
     height: widgetHeights.sm,
     paddingHorizontal: 12,
-    borderRadius: 12,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: colors.cardBorder,
     backgroundColor: colors.white,
@@ -563,5 +665,64 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 13,
     color: colors.muted,
+  },
+  fontTestSection: {
+    paddingHorizontal: 5,
+    paddingTop: 3,
+    paddingBottom: 2,
+    gap: 5,
+  },
+  fontTestHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  fontTestTitle: {
+    fontFamily: fonts.strong,
+    fontSize: 10.5,
+    color: '#5B3A47',
+    letterSpacing: -0.2,
+  },
+  fontStepperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  fontStepBtn: {
+    width: 28,
+    height: 26,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#E9C4D5',
+    backgroundColor: '#FFF5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fontStepBtnDisabled: {
+    backgroundColor: '#F7F4F6',
+    borderColor: '#E5DEE2',
+    opacity: 0.55,
+  },
+  fontValuePill: {
+    flex: 1,
+    minWidth: 0,
+    height: 26,
+    borderRadius: 6,
+    backgroundColor: '#F8F4F6',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  fontValuePillActive: {
+    backgroundColor: '#FFDBED',
+  },
+  fontValueText: {
+    fontFamily: fonts.strong,
+    fontSize: 10.5,
+    color: '#4E3942',
+    letterSpacing: -0.2,
+  },
+  fontValueTextActive: {
+    color: colors.active,
   },
 });

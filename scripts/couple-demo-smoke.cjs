@@ -94,33 +94,45 @@ async function verify(browser, viewport, capture) {
     const homeTabBox = await tab('홈').boundingBox();
     const activeIcon = page.getByTestId('active-tab-icon');
     const selectedIcon = await activeIcon.boundingBox();
-    assert.ok(navigationBox && navigationBox.x >= 12 && navigationBox.width <= 432);
-    assert.ok(homeTabBox && selectedIcon && selectedIcon.width === 34 && selectedIcon.height === 34 && selectedIcon.width < homeTabBox.width);
-    const assertRoundHighlight = async (color) => {
+    const expectedPillWidth = viewport.width < 350 ? 60 : 70;
+    const expectedPillHeight = viewport.width < 350 ? 46 : 48;
+    assert.ok(navigationBox && navigationBox.x >= 18 && navigationBox.width <= 355);
+    assert.ok(
+      homeTabBox &&
+        selectedIcon &&
+        Math.abs(selectedIcon.width - expectedPillWidth) <= 1 &&
+        Math.abs(selectedIcon.height - expectedPillHeight) <= 1 &&
+        selectedIcon.width > selectedIcon.height,
+    );
+    const assertPillHighlight = async (color) => {
       const image = PNG.sync.read(await activeIcon.screenshot({ scale: 'css' }));
       const pixel = (x, y) => [...image.data.subarray((y * image.width + x) * 4, (y * image.width + x) * 4 + 3)];
-      assert.deepEqual(pixel(17, 3), color);
-      for (const [x, y] of [[2, 2], [31, 2], [2, 31], [31, 31]]) {
-        assert.notDeepEqual(pixel(x, y), color, 'Highlight color must stay out of the corners');
+      const midX = Math.floor(image.width / 2);
+      const midY = Math.floor(image.height / 2);
+      assert.deepEqual(pixel(midX, 4), color);
+      assert.deepEqual(pixel(8, midY), color);
+      assert.deepEqual(pixel(image.width - 9, midY), color);
+      for (const [x, y] of [[1, 1], [image.width - 2, 1], [1, image.height - 2], [image.width - 2, image.height - 2]]) {
+        assert.notDeepEqual(pixel(x, y), color, 'Highlight color must stay out of the rounded corners');
       }
-      // Verify the icon glyph itself renders ABOVE the SVG circle (not buried underneath)
+      // Verify the icon glyph itself renders ABOVE the SVG pill (not buried underneath)
       let glyphPixels = 0;
-      for (let y = 7; y <= 27; y++) {
-        for (let x = 7; x <= 27; x++) {
+      for (let y = midY - 12; y <= midY + 12; y++) {
+        for (let x = midX - 12; x <= midX + 12; x++) {
           const [r, g, b] = pixel(x, y);
           if (Math.abs(r - color[0]) + Math.abs(g - color[1]) + Math.abs(b - color[2]) > 80) {
             glyphPixels++;
           }
         }
       }
-      assert.ok(glyphPixels >= 30, `Active tab icon glyph must be visible above highlight circle (got ${glyphPixels} px)`);
+      assert.ok(glyphPixels >= 30, `Active tab icon glyph must be visible above highlight pill (got ${glyphPixels} px)`);
     };
-    await assertRoundHighlight([255, 240, 246]);
+    await assertPillHighlight([255, 240, 246]);
     await page.mouse.move(homeTabBox.x + homeTabBox.width / 2, homeTabBox.y + homeTabBox.height / 2);
     await page.mouse.down();
     try {
-      await activeIcon.locator('circle[fill="#f8dbe7" i]').waitFor();
-      await assertRoundHighlight([248, 219, 231]);
+      await activeIcon.locator('rect[fill="#f8dbe7" i]').waitFor();
+      await assertPillHighlight([248, 219, 231]);
     } finally {
       await page.mouse.up();
     }
@@ -130,7 +142,7 @@ async function verify(browser, viewport, capture) {
     });
     await page.waitForFunction(() => {
       const dock = document.querySelector('[data-testid="bottom-navigation"]').getBoundingClientRect();
-      return Math.abs(window.innerHeight - dock.bottom - 32) < 1;
+      return Math.abs(window.innerHeight - dock.bottom - 36) < 1;
     });
     const contentBox = await page.getByTestId('tab-content-area').boundingBox();
     assert.ok(contentBox && Math.abs(contentBox.y + contentBox.height - viewport.height) < 1);
@@ -138,12 +150,29 @@ async function verify(browser, viewport, capture) {
       const { backgroundColor, borderRadius } = getComputedStyle(node);
       return { backgroundColor, borderRadius };
     });
-    assert.deepEqual(dockStyle, { backgroundColor: 'rgba(255, 255, 255, 0.86)', borderRadius: '24px' });
+    assert.deepEqual(dockStyle, { backgroundColor: 'rgb(255, 255, 255)', borderRadius: '31px' });
     await simulatedInset.evaluate((node) => node.remove());
     await page.waitForFunction(() => {
       const dock = document.querySelector('[data-testid="bottom-navigation"]').getBoundingClientRect();
-      return Math.abs(window.innerHeight - dock.bottom - 8) < 1;
+      return Math.abs(window.innerHeight - dock.bottom - 12) < 1;
     });
+
+    // Verify full-bleed straight-edged home stage + speech bubble overlapping top of background
+    const homeStage = page.getByTestId('home-couple-stage');
+    const stageBox = await homeStage.boundingBox();
+    const bubbleBox = await button('말풍선 한마디 편집').boundingBox();
+    const stageRadius = await homeStage.evaluate((node) => getComputedStyle(node).borderRadius);
+    assert.equal(stageRadius, '0px', 'Home background stage must have no rounded corners');
+    if (viewport.width < 560) {
+      assert.ok(
+        stageBox && stageBox.x <= 1 && Math.abs(stageBox.width - viewport.width) <= 2,
+        `Home background stage must span full width (got x=${stageBox?.x}, w=${stageBox?.width}, vp=${viewport.width})`,
+      );
+    }
+    assert.ok(
+      stageBox && bubbleBox && bubbleBox.y + bubbleBox.height > stageBox.y && bubbleBox.y + bubbleBox.height < stageBox.y + stageBox.height * 0.45,
+      'Speech bubble must overlap the upper area of the home background stage',
+    );
     // Elastic pull-to-refresh physically pulls content down and springs back up
     const ddayBeforePull = await button('함께한 날 편집').boundingBox();
     assert.ok(ddayBeforePull);
@@ -163,9 +192,10 @@ async function verify(browser, viewport, capture) {
     );
     await shot('01-home');
 
-    // Speech bubble edit (short text keeps intact bubble shape, then full 20-char cap check)
+    // Speech bubble edit (v7 help callout + short text keeps intact bubble shape, then full 20-char cap check)
     await button('말풍선 한마디 편집').click();
     await dialog.getByRole('heading', { name: '말풍선 한마디', exact: true }).waitFor();
+    await dialog.getByText('말풍선 한마디란?', { exact: true }).waitFor();
     await dialog.getByRole('textbox').fill('응');
     await dialog.getByRole('button', { name: '저장', exact: true }).click();
     await text('응').waitFor();
@@ -176,11 +206,18 @@ async function verify(browser, viewport, capture) {
     await dialog.getByRole('button', { name: '저장', exact: true }).click();
     await text('오늘도 데이투와 함께!').waitFor();
 
-    // Home settings popover + Drag & Drop reorder + Resize (bottom-center circular confirm button)
+    // Home settings popover + Widget font size (test) live stepper + Drag & Drop reorder + Resize
     const quickMemoBefore = await button('빠른 메모').boundingBox();
+    const movieTitleBeforeSize = await page.getByTestId('memo-title-memo-movies').evaluate((el) => parseFloat(getComputedStyle(el.querySelector('div') || el).fontSize));
     await button('홈 설정').click();
     await text('메모 위젯의 순서를 변경해요.').waitFor();
     await shot('02-home-settings');
+    await button('위젯 글자 크게').click();
+    await text('크게 (+1)').waitFor();
+    const movieTitleLargerSize = await page.getByTestId('memo-title-memo-movies').evaluate((el) => parseFloat(getComputedStyle(el.querySelector('div') || el).fontSize));
+    assert.ok(movieTitleLargerSize > movieTitleBeforeSize, `Widget font size should grow live (before=${movieTitleBeforeSize}, after=${movieTitleLargerSize})`);
+    await page.getByTestId('widget-font-size-value').click();
+    await text('기본 (0)').waitFor();
     await page.getByText('순서 변경', { exact: true }).click();
     await page.getByTestId('edit-mode-confirm').waitFor();
     await shot('02b-home-drag-mode');
@@ -213,10 +250,10 @@ async function verify(browser, viewport, capture) {
     await page.getByTestId('edit-mode-confirm').waitFor();
     await shot('02c-home-resize-mode');
     const homeResizeHandle = page.getByTestId('resize-border-memo-sauce');
-    await homeResizeHandle.scrollIntoViewIfNeeded();
+    await homeResizeHandle.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     const hrBefore = await homeResizeHandle.boundingBox();
     assert.ok(hrBefore);
-    const homeDragDy = hrBefore.y + 65 > viewport.height - 64 ? -65 : 65;
+    const homeDragDy = hrBefore.y + 65 > viewport.height - 96 ? -65 : 65;
     const hrDragX = hrBefore.x + Math.min(28, hrBefore.width * 0.25);
     await page.mouse.move(hrDragX, hrBefore.y + hrBefore.height / 2);
     await page.mouse.down();
@@ -238,7 +275,7 @@ async function verify(browser, viewport, capture) {
     await page.mouse.up();
     await page.getByTestId('edit-mode-confirm').waitFor();
     await firstDrag.waitFor();
-    await homeResizeHandle.scrollIntoViewIfNeeded();
+    await homeResizeHandle.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     const combinedHomeBefore = await secondDrag.boundingBox();
     await homeResizeHandle.click();
     const combinedHomeAfter = await secondDrag.boundingBox();
@@ -437,7 +474,7 @@ async function verify(browser, viewport, capture) {
     for (const location of ['메모', '홈']) {
       await tab(location).click();
       const checklistItem = text('제목 없는 장보기');
-      await checklistItem.scrollIntoViewIfNeeded();
+      await checklistItem.evaluate((el) => el.scrollIntoView({ block: 'center' }));
       const labelBox = await checklistItem.boundingBox();
       assert.ok(labelBox);
       await page.mouse.click(labelBox.x + labelBox.width / 2, labelBox.y + labelBox.height / 2);
@@ -575,7 +612,7 @@ async function verify(browser, viewport, capture) {
     assert.ok(indPartner && indPartner.x < viewport.width / 4, `expected partner indicator on left, got x=${indPartner?.x}`);
     await shot('10b-daylog-partner');
 
-    // Avatar Dressing from Home (5 main tabs, sub-tabs, hidden badges/dots, bald+headset rule, backgrounds)
+    // Avatar Dressing from Home (v7 pink theme: [남자][여자][배경] 3 pills + 머리/얼굴/의상 3 tabs, hidden badges/dots, bald+headset rule, backgrounds)
     await tab('홈').click();
     await button('아바타 꾸미기').click();
     const mannequin = page.getByTestId('mannequin');
@@ -583,7 +620,7 @@ async function verify(browser, viewport, capture) {
     await shot('14-avatar-dressing');
     await dialog.getByRole('radio', { name: '앞머리 5', exact: true }).click();
     // Non-destructive full outfit check + orange dot & hidden badge + auto-unhide
-    await dialog.getByRole('tab', { name: '옷', exact: true }).click();
+    await dialog.getByRole('tab', { name: '의상', exact: true }).click();
     await dialog.getByRole('tab', { name: '전신', exact: true }).click();
     await dialog.getByRole('radio', { name: '공주 드레스', exact: true }).click();
     await dialog.getByTestId('wardrobe-hidden-status').waitFor();
@@ -593,17 +630,18 @@ async function verify(browser, viewport, capture) {
     await dialog.getByRole('radio', { name: '상의 2', exact: true }).click();
     assert.equal(await dialog.getByTestId('wardrobe-hidden-status').count(), 0);
     // Male kit edit + bald/headset rule
-    await dialog.getByRole('button', { name: '남자 꾸미기', exact: true }).click();
+    await dialog.getByRole('button', { name: '남자', exact: true }).click();
     await dialog.getByRole('tab', { name: '머리', exact: true }).click();
-    await dialog.getByRole('tab', { name: '모자·특수헤어', exact: true }).click();
+    await dialog.getByRole('tab', { name: '모자·특수', exact: true }).click();
     await dialog.getByRole('radio', { name: '대머리', exact: true }).click();
+    await dialog.getByRole('tab', { name: '의상', exact: true }).click();
     await dialog.getByRole('tab', { name: '악세사리', exact: true }).click();
     await dialog.getByTestId('avatar-choice-disabled').waitFor();
     await dialog.getByRole('tab', { name: '머리', exact: true }).click();
     await dialog.getByRole('tab', { name: '앞머리', exact: true }).click();
     await dialog.getByRole('radio', { name: '앞머리 3', exact: true }).click();
     // Background picker (없음 + 사과나무 언덕 + 우주)
-    await dialog.getByRole('tab', { name: '배경', exact: true }).click();
+    await dialog.getByRole('button', { name: '배경', exact: true }).click();
     for (const [label, asset] of [['사과나무 언덕', 'apple-hill'], ['우주', 'space-planet']]) {
       await dialog.getByRole('radio', { name: `${label} 배경`, exact: true }).click();
       const image = dialog.getByTestId('couple-stage').locator(`img[src*="${asset}"][src$=".png"]`);

@@ -1,6 +1,6 @@
 import { randomUUID } from 'expo-crypto';
 import { launchCameraAsync, launchImageLibraryAsync, requestCameraPermissionsAsync } from 'expo-image-picker';
-import { Camera, MapPin, Plus, Trash2, X } from 'lucide-react-native';
+import { Camera, Image as ImageIcon, MapPin, Trash2, X } from 'lucide-react-native';
 import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { assetMime } from '../../../services/media/media-types';
@@ -37,6 +37,7 @@ export function PhotoComposer({
   const [previewUris, setPreviewUris] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [mediaMenuOpen, setMediaMenuOpen] = useState(false);
   const [error, setError] = useState('');
   const fieldDate = entry?.date ?? today;
   const dirty =
@@ -209,24 +210,48 @@ export function PhotoComposer({
       <View style={[styles.composerMedia, !!ids.length && styles.composerMediaInline]}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="사진 찍기"
-          disabled={busy || ids.length >= 12}
-          onPress={() => void attach(true)}
-          style={({ pressed }) => [styles.attachmentTarget, pressed && ui.pressed]}
-        >
-          <Camera size={25} color={colors.primary} />
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
           accessibilityLabel="사진·영상 추가"
+          accessibilityState={{ expanded: mediaMenuOpen }}
           disabled={busy || ids.length >= 12}
-          onPress={() => void attach()}
-          style={({ pressed }) => [styles.attachmentTarget, pressed && ui.pressed]}
+          onPress={() => setMediaMenuOpen((prev) => !prev)}
+          style={({ pressed }) => [
+            styles.v7CameraBox,
+            !!ids.length && styles.v7CameraBoxCompact,
+            pressed && ui.pressed,
+          ]}
         >
-          <View style={styles.attachmentAdd}>
-            <Plus size={20} color={colors.muted} />
-          </View>
+          <Camera size={ids.length ? 24 : 30} color={colors.primary} strokeWidth={1.7} />
         </Pressable>
+        {mediaMenuOpen && (
+          <View style={styles.mediaChoiceRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="앨범에서 선택"
+              disabled={busy || ids.length >= 12}
+              onPress={() => {
+                setMediaMenuOpen(false);
+                void attach(false);
+              }}
+              style={({ pressed }) => [styles.mediaChoiceBtn, pressed && ui.pressed]}
+            >
+              <ImageIcon size={15} color={colors.primary} strokeWidth={1.9} />
+              <Text style={styles.mediaChoiceText}>앨범에서 선택</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="사진 찍기"
+              disabled={busy || ids.length >= 12}
+              onPress={() => {
+                setMediaMenuOpen(false);
+                void attach(true);
+              }}
+              style={({ pressed }) => [styles.mediaChoiceBtn, pressed && ui.pressed]}
+            >
+              <Camera size={15} color={colors.primary} strokeWidth={1.9} />
+              <Text style={styles.mediaChoiceText}>사진 찍기</Text>
+            </Pressable>
+          </View>
+        )}
       </View>
       <View style={styles.placeInput}>
         <MapPin size={18} color={colors.primary} />
@@ -284,8 +309,8 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
   newEntryText: { marginTop: 8 },
-  composerMedia: { flexDirection: 'row', gap: 6, alignItems: 'center' },
-  composerMediaInline: { marginTop: -4 },
+  composerMedia: { flexDirection: 'row', gap: 10, alignItems: 'center', flexWrap: 'wrap' },
+  composerMediaInline: { marginTop: 2 },
   composerDate: { fontFamily: fonts.body, fontSize: 12, color: colors.muted, lineHeight: 18 },
   placeInput: {
     flexDirection: 'row',
@@ -296,8 +321,42 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
   },
   locationInput: { ...ui.input, flex: 1, backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 0 },
-  attachmentTarget: { width: touchTarget, height: touchTarget, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
-  attachmentAdd: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 9, backgroundColor: '#EAEAEA' },
+  v7CameraBox: {
+    width: 87,
+    height: 87,
+    borderRadius: 10,
+    backgroundColor: '#FFF0F6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  v7CameraBoxCompact: {
+    width: 56,
+    height: 56,
+    borderRadius: 10,
+  },
+  mediaChoiceRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    alignItems: 'center',
+  },
+  mediaChoiceBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 38,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E9C4D5',
+    backgroundColor: '#FFF8FB',
+  },
+  mediaChoiceText: {
+    fontFamily: fonts.strong,
+    fontSize: 13,
+    color: colors.subInk,
+    letterSpacing: -0.2,
+  },
   composerFooter: { gap: 6, marginBottom: 8 },
   centerActions: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 },
   upload: { minWidth: 112 },

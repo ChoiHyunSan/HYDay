@@ -9,58 +9,70 @@ const output = process.env.WARDROBE_CAPTURES;
 const kits = [
   {
     id: 'male',
-    label: '남자 꾸미기',
+    label: '남자',
     side: 'male-side-01',
     selectedBang: 'male-bang-02',
     firstOutfit: '전신 1',
     catalog: [
       ['머리', '앞머리', 10], // 없음 + 9
       ['머리', '옆머리', 8],  // 없음 + 7
-      ['머리', '모자·특수헤어', 4], // 없음 + 3
-      ['옷', '상의', 15],     // 없음 + 14
-      ['옷', '하의', 8],      // 없음 + 7
-      ['옷', '전신', 5],      // 없음 + 4
-      ['옷', '신발', 4],      // 없음 + 3
+      ['머리', '모자·특수', 4], // 없음 + 3
+      ['의상', '상의', 15],     // 없음 + 14
+      ['의상', '하의', 8],      // 없음 + 7
+      ['의상', '전신', 5],      // 없음 + 4
+      ['의상', '신발', 4],      // 없음 + 3
+      ['의상', '악세사리', 4],  // 없음 + 3
       ['얼굴', '눈', 7],      // 필수 7
       ['얼굴', '눈썹', 4],    // 없음 + 3
       ['얼굴', '입', 8],      // 필수 8
       ['얼굴', '볼터치', 5],  // 없음 + 4
-      ['악세사리', null, 4],  // 없음 + 3
     ],
   },
   {
     id: 'female',
-    label: '여자 꾸미기',
+    label: '여자',
     side: 'side-01',
     selectedBang: 'bang-02',
     firstOutfit: '공주 드레스',
     catalog: [
       ['머리', '앞머리', 10], // 없음 + 9
       ['머리', '옆머리', 18], // 필수 18
-      ['옷', '상의', 13],     // 없음 + 12
-      ['옷', '하의', 11],     // 없음 + 10
-      ['옷', '전신', 7],      // 없음 + 6
-      ['옷', '신발', 5],      // 없음 + 4
+      ['의상', '상의', 13],     // 없음 + 12
+      ['의상', '하의', 11],     // 없음 + 10
+      ['의상', '전신', 7],      // 없음 + 6
+      ['의상', '신발', 5],      // 없음 + 4
+      ['의상', '악세사리', 8],  // 없음 + 7
       ['얼굴', '눈', 7],      // 필수 7
       ['얼굴', '눈썹', 4],    // 없음 + 3
       ['얼굴', '입', 10],     // 필수 10
       ['얼굴', '볼터치', 5],  // 없음 + 4
-      ['악세사리', null, 8],  // 없음 + 7
     ],
   },
 ];
 
 async function layout(mannequin) {
   return mannequin.evaluate((element) => {
-    const svg = element.querySelector('svg');
+    const canvas = element.querySelector('[data-testid="studio-avatar-canvas"]');
+    if (!canvas) return { width: element.clientWidth, height: element.clientHeight, hasCanvas: false, registered: false };
+    const canvasRect = canvas.getBoundingClientRect();
+    const images = [...canvas.querySelectorAll('img')];
     return {
       width: element.clientWidth,
       height: element.clientHeight,
-      viewBox: svg.getAttribute('viewBox'),
-      registered: [...svg.querySelectorAll('image')].every((image) => {
-        const [x, y, w, h] = ['x', 'y', 'width', 'height'].map((key) => Number(image.getAttribute(key)));
-        return x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= 1080 && y + h <= 1337;
-      }),
+      hasCanvas: true,
+      registered:
+        images.length >= 4 &&
+        images.every((image) => {
+          const rect = image.getBoundingClientRect();
+          return (
+            rect.width > 0 &&
+            rect.height > 0 &&
+            rect.left >= canvasRect.left - 1.5 &&
+            rect.top >= canvasRect.top - 1.5 &&
+            rect.right <= canvasRect.right + 1.5 &&
+            rect.bottom <= canvasRect.bottom + 1.5
+          );
+        }),
     };
   });
 }
@@ -91,7 +103,7 @@ async function checkKit(browser, viewport, kit) {
     await button(kit.label).click();
 
     const initial = await layout(mannequin);
-    assert.equal(initial.viewBox?.trim(), '0 0 1080 1337');
+    assert.equal(initial.hasCanvas, true);
     assert.ok(initial.registered);
 
     const tools = await Promise.all(
@@ -123,13 +135,13 @@ async function checkKit(browser, viewport, kit) {
         checked++;
       }
       // Reset hiding sections after cycling so subsequent checks stay clean
-      if (subTab === '모자·특수헤어' || subTab === '전신' || mainTab === '악세사리') {
+      if (subTab === '모자·특수' || subTab === '전신' || subTab === '악세사리') {
         await options.first().click();
       }
     }
 
     // Non-destructive full outfit -> hidden dot & badge -> restore
-    await tab('옷').click();
+    await tab('의상').click();
     await tab('전신').click();
     await sheet.getByRole('radio', { name: kit.firstOutfit, exact: true }).click();
     await sheet.getByTestId('wardrobe-hidden-status').waitFor();
@@ -141,23 +153,26 @@ async function checkKit(browser, viewport, kit) {
     assert.equal(await sheet.getByTestId('wardrobe-hidden-status').count(), 0);
 
     // Non-destructive clown nose -> hides mouth -> restore
+    await tab('의상').click();
     await tab('악세사리').click();
     await sheet.getByRole('radio', { name: '삐에로 코', exact: true }).click();
     await sheet.getByTestId('hidden-dot-face').waitFor();
     await tab('얼굴').click();
     await sheet.getByTestId('hidden-dot-mouth').waitFor();
+    await tab('의상').click();
     await tab('악세사리').click();
     await sheet.getByRole('radio', { name: '없음', exact: true }).click();
 
     // Male bald + headset prohibition
     if (kit.id === 'male') {
       await tab('머리').click();
-      await tab('모자·특수헤어').click();
+      await tab('모자·특수').click();
       await sheet.getByRole('radio', { name: '대머리', exact: true }).click();
+      await tab('의상').click();
       await tab('악세사리').click();
       await sheet.getByTestId('avatar-choice-disabled').waitFor();
       await tab('머리').click();
-      await tab('모자·특수헤어').click();
+      await tab('모자·특수').click();
       await sheet.getByRole('radio', { name: '없음', exact: true }).click();
     }
 

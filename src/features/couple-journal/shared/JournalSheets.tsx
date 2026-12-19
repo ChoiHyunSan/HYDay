@@ -190,9 +190,16 @@ export function BubbleEditor({
           {text.length}/{bubbleMaxLength}자
         </Text>
       </View>
-      <View style={styles.bubbleHintRow}>
-        <HelpCircle size={14} color={colors.subInk} strokeWidth={1.8} />
-        <Text style={styles.bubbleHintText}>비워 두고 저장하면 기본 안내 문구가 표시돼요.</Text>
+      <View style={styles.bubbleGuide}>
+        <View style={styles.bubbleHintRow}>
+          <HelpCircle size={15} color={colors.subInk} strokeWidth={1.8} />
+          <Text style={styles.bubbleGuideTitle}>말풍선 한마디란?</Text>
+        </View>
+        <View style={styles.bubbleGuideBox}>
+          <Text style={styles.bubbleGuideBody}>
+            {'파트너가 앱을 열었을 때 발견할 수 있도록 한마디를 남기고,\n서로의 마음을 번갈아 전해보세요.'}
+          </Text>
+        </View>
       </View>
     </Sheet>
   );
@@ -510,16 +517,31 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#4C4C4C',
   },
+  bubbleGuide: {
+    gap: 6,
+    paddingTop: 4,
+  },
   bubbleHintRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
     gap: 5,
-    paddingTop: 2,
   },
-  bubbleHintText: {
-    fontFamily: fonts.body,
+  bubbleGuideTitle: {
+    fontFamily: fonts.strong,
     fontSize: 12,
+    color: colors.subInk,
+    letterSpacing: -0.2,
+  },
+  bubbleGuideBox: {
+    backgroundColor: '#F5E9EE',
+    borderRadius: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  bubbleGuideBody: {
+    fontFamily: fonts.body,
+    fontSize: 11.5,
+    lineHeight: 16.5,
     color: colors.subInk,
     letterSpacing: -0.15,
   },

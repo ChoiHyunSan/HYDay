@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, AppState, BackHandler, Platform, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { isRemoteEnabled } from './src/config/appVariant';
 import { AuthScreen } from './src/features/auth/AuthScreen';
 import { CalendarSettingsPopover, CoupleCalendar } from './src/features/couple-journal/calendar/CoupleCalendar';
@@ -27,7 +27,7 @@ import { scheduleReminders } from './src/services/reminders/reminders';
 import { defaultJournalRepository } from './src/services/repository/localJournalRepository';
 import { remoteJournalRepository } from './src/services/repository/remoteJournalRepository';
 import { daysBetween, localDate, upcoming, type DaylogEntry } from './src/shared/domain/model';
-import { Button, colors, IconButton, Notice, touchTarget, ui, useLayout } from './src/shared/ui/ui';
+import { Button, colors, fonts, IconButton, Notice, touchTarget, ui, useLayout } from './src/shared/ui/ui';
 
 const tabs = [
   ['home', '홈', Home],
@@ -36,11 +36,10 @@ const tabs = [
   ['photos', '데이로그', ImageIcon],
 ] as const;
 type Tab = typeof tabs[number][0];
-const tabTouchHeight = 48;
-const tabBarPadding = 2;
-const tabBarBottomGap = 8;
-const tabHighlightRadius = 17;
-const tabHighlightSize = tabHighlightRadius * 2;
+const tabTouchHeight = 50;
+const tabBarPadding = 6;
+const tabBarBottomGap = 12;
+const tabBarRadius = (tabTouchHeight + tabBarPadding * 2) / 2;
 const indexName = (index: PersonIndex) => (index === 0 ? '파트너' : '나');
 
 function AppContent({ fontsReady }: { fontsReady: boolean }) {
@@ -280,6 +279,9 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
   const headerColor = tab === 'home' ? colors.hero : colors.header;
   const tabBarBottom = insets.bottom + tabBarBottomGap;
   const bottomOverlayInset = tabBarBottom + tabTouchHeight + tabBarPadding * 2;
+  const tabPillWidth = width < 350 ? 60 : 70;
+  const tabPillHeight = width < 350 ? 46 : 48;
+  const tabPillRadius = tabPillHeight / 2;
   const popoverOpen =
     (tab === 'home' && (homeMenu || profileMenu)) ||
     (tab === 'calendar' && calendarMenu) ||
@@ -347,9 +349,20 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
                   }
                 }}
               />
-              <Text accessibilityRole="header" numberOfLines={1} ellipsizeMode="tail" style={[ui.label, ui.grow]}>
-                {tab === 'photos' ? (photoTab === 'together' ? '함께' : photoOwner === 'partner' ? '파트너' : '나') : ''}
-              </Text>
+              <View style={ui.grow}>
+                {tab === 'photos' && (
+                  <Text accessibilityRole="header" numberOfLines={1} ellipsizeMode="tail" style={ui.label}>
+                    {photoTab === 'together' ? '함께' : photoOwner === 'partner' ? '파트너' : '나'}
+                  </Text>
+                )}
+              </View>
+              {tab === 'calendar' && (
+                <View pointerEvents="none" style={styles.topCenterTitleWrap}>
+                  <Text accessibilityRole="header" numberOfLines={1} style={styles.topCenterTitle}>
+                    캘린더
+                  </Text>
+                </View>
+              )}
               {(tab === 'calendar' || tab === 'photos') && (
                 <IconButton
                   label={tab === 'calendar' ? '일정 검색' : '데이로그 검색'}
@@ -382,6 +395,7 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
             <HomeSettingsPopover
               homeEditMode={homeEditMode}
               showFeed={homeLayout.showFeed}
+              widgetFontOffset={homeLayout.widgetFontOffset}
               onClose={() => setHomeMenu(false)}
               onToggleEditMode={(mode) => {
                 setHomeMenu(false);
@@ -391,7 +405,13 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
                 setHomeMenu(false);
                 void update((old) => ({
                   ...old,
-                  homeLayout: { showFeed: !old.homeLayout.showFeed },
+                  homeLayout: { ...old.homeLayout, showFeed: !old.homeLayout.showFeed },
+                })).catch(() => setProblem('홈 설정을 저장할 수 없어요.'));
+              }}
+              onChangeWidgetFontOffset={(widgetFontOffset) => {
+                void update((old) => ({
+                  ...old,
+                  homeLayout: { ...old.homeLayout, widgetFontOffset },
                 })).catch(() => setProblem('홈 설정을 저장할 수 없어요.'));
               }}
               onOpenMemoBoard={() => {
@@ -486,6 +506,7 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
               feed={feed}
               symbolColors={symbolColors}
               showFeed={homeLayout.showFeed}
+              widgetFontOffset={homeLayout.widgetFontOffset}
               columns={columns}
               lowLandscape={lowLandscape}
               width={width}
@@ -561,6 +582,7 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
               setMenuOpen={setMemoMenu}
               editMode={memoEditMode}
               setEditMode={setMemoEditMode}
+              widgetFontOffset={homeLayout.widgetFontOffset}
               bottomOverlayInset={bottomOverlayInset}
               scrollTopTick={tab === 'memo' ? scrollTopTick : 0}
               refreshing={refreshing}
@@ -622,27 +644,30 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
                   {({ pressed }) => (
                     <View
                       testID={active ? 'active-tab-icon' : undefined}
-                      style={styles.tabIcon}
+                      style={[styles.tabIcon, { width: tabPillWidth, height: tabPillHeight }]}
                     >
                       {(active || pressed) && (
                         <Svg
                           accessible={false}
                           pointerEvents="none"
-                          width={tabHighlightSize}
-                          height={tabHighlightSize}
-                          viewBox={`0 0 ${tabHighlightSize} ${tabHighlightSize}`}
+                          width={tabPillWidth}
+                          height={tabPillHeight}
+                          viewBox={`0 0 ${tabPillWidth} ${tabPillHeight}`}
                           style={styles.tabHighlight}
                         >
-                          <Circle
-                            cx={tabHighlightRadius}
-                            cy={tabHighlightRadius}
-                            r={tabHighlightRadius}
+                          <Rect
+                            x={0}
+                            y={0}
+                            width={tabPillWidth}
+                            height={tabPillHeight}
+                            rx={tabPillRadius}
+                            ry={tabPillRadius}
                             fill={pressed ? colors.pressed : colors.tabs}
                           />
                         </Svg>
                       )}
                       <View pointerEvents="none" style={styles.tabIconGlyph}>
-                        <Icon size={23} color={active ? colors.active : colors.ink} strokeWidth={active ? 2.2 : 1.8} />
+                        <Icon size={25} color={active ? colors.active : colors.ink} strokeWidth={active ? 2.2 : 1.8} />
                       </View>
                     </View>
                   )}
@@ -718,7 +743,22 @@ const styles = StyleSheet.create({
   statusBarBackdrop: { position: 'absolute', top: 0, left: 0, right: 0 },
   app: { flex: 1, width: '100%', maxWidth: 720, alignSelf: 'center', backgroundColor: colors.white },
   gradient: { position: 'absolute', top: 0, left: 0, right: 0 },
-  top: { minHeight: touchTarget, paddingHorizontal: 14, alignItems: 'center', flexDirection: 'row' },
+  top: { minHeight: touchTarget, paddingHorizontal: 14, alignItems: 'center', flexDirection: 'row', position: 'relative' },
+  topCenterTitleWrap: {
+    position: 'absolute',
+    left: 96,
+    right: 96,
+    top: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  topCenterTitle: {
+    fontFamily: fonts.strong,
+    fontSize: 17,
+    color: colors.ink,
+    letterSpacing: -0.3,
+  },
   homeTop: { justifyContent: 'flex-end', alignItems: 'center', paddingEnd: 8 },
   roomyTop: { paddingVertical: 12 },
   compactTop: { paddingVertical: 6 },
@@ -726,19 +766,20 @@ const styles = StyleSheet.create({
   bodyAboveDock: { zIndex: 2 },
   loading: { flex: 1, backgroundColor: colors.header, justifyContent: 'center' },
   page: { paddingHorizontal: 20, paddingBottom: 20 },
-  tabDock: { position: 'absolute', left: 0, right: 0, zIndex: 1, alignItems: 'center', paddingHorizontal: 12 },
+  tabDock: { position: 'absolute', left: 0, right: 0, zIndex: 1, alignItems: 'center', paddingHorizontal: 18 },
   tabs: {
     flexDirection: 'row',
     width: '100%',
-    maxWidth: 432,
-    paddingHorizontal: 4,
+    maxWidth: 354,
+    paddingHorizontal: 8,
     paddingVertical: tabBarPadding,
-    borderRadius: 24,
-    backgroundColor: 'rgba(255, 255, 255, 0.86)',
-    boxShadow: '0px 2px 9px rgba(0, 0, 0, 0.12)',
+    borderRadius: tabBarRadius,
+    backgroundColor: colors.white,
+    boxShadow: '2px 2px 6px rgba(0, 0, 0, 0.18), -1px -1px 4px rgba(0, 0, 0, 0.08)',
+    elevation: 6,
   },
   tab: { flex: 1, minHeight: tabTouchHeight, alignItems: 'center', justifyContent: 'center' },
-  tabIcon: { position: 'relative', width: tabHighlightSize, height: tabHighlightSize, alignItems: 'center', justifyContent: 'center' },
+  tabIcon: { position: 'relative', alignItems: 'center', justifyContent: 'center' },
   tabHighlight: { position: 'absolute', top: 0, left: 0, zIndex: 0 },
   tabIconGlyph: { position: 'relative', zIndex: 1 },
 });

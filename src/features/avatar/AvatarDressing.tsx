@@ -4,9 +4,13 @@ import {
   Camera,
   Check,
   Download,
+  Image as ImageIcon,
   Redo2,
   RotateCcw,
+  Scissors,
+  Shirt,
   Shuffle,
+  Smile,
   Trash2,
   Undo2,
   X,
@@ -96,11 +100,19 @@ type OpeningOption = {
 
 const MAX_HISTORY = 80;
 const optionPadding = 6;
-const SAGE = '#7E9A78';
-const SAGE_SOFT = '#EEF4EC';
+const PINK = colors.primary;
+const PINK_PILL = '#FFE6F0';
+const PINK_TAB = '#FFF3F8';
+const PINK_BORDER_SOFT = '#E9C4D5';
 const AMBER = '#F59E0B';
 const AMBER_SOFT = '#FEF3C7';
 const AMBER_INK = '#92400E';
+
+const mainCategoryIcons = {
+  hair: Scissors,
+  face: Smile,
+  clothes: Shirt,
+} as const;
 
 function resolveSet(saved?: {
   male?: AvatarLook;
@@ -168,7 +180,7 @@ const StageMiniPreview = memo(function StageMiniPreview({
   return (
     <View style={[styles.miniStage, { width, height, backgroundColor: bgColor }]}>
       {hasBg && (
-        <Image source={illustratedBackgrounds[background]} resizeMode="cover" style={styles.stageBgImage} />
+        <Image source={illustratedBackgrounds[background]} resizeMode="cover" fadeDuration={0} style={styles.stageBgImage} />
       )}
       {([
         { look: male, isFemale: false },
@@ -189,7 +201,7 @@ const StageMiniPreview = memo(function StageMiniPreview({
               isFemale ? { transform: [{ translateY: femaleDrop }] } : undefined,
             ]}
           >
-            <StudioAvatar look={look} />
+            <StudioAvatar look={look} compact />
           </View>
         </View>
       ))}
@@ -216,11 +228,11 @@ export function AvatarDressing({
   const [draft, setDraft] = useState<Draft>(() => initialDraft(outfitSet));
   const [side, setSide] = useState<AvatarKit>(initialSide);
   const [mainTab, setMainTab] = useState<MainCategory>('hair');
+  const [lastPartTab, setLastPartTab] = useState<Exclude<MainCategory, 'background'>>('hair');
   const [subByTab, setSubByTab] = useState<Record<Exclude<MainCategory, 'background'>, StudioSection>>({
     hair: 'bang',
-    clothes: 'top',
     face: 'eye',
-    accessory: 'accessory',
+    clothes: 'top',
   });
   const [savedOutfits, setSavedOutfits] = useState<SavedCoupleOutfit[]>([]);
   const [loadingSavedOutfits, setLoadingSavedOutfits] = useState(true);
@@ -376,7 +388,7 @@ export function AvatarDressing({
   const shortPortrait = !columns && height < 620;
   const maxStageWidth = columns
     ? Math.min(Math.floor((width - 44) * 0.43), Math.floor(Math.max(120, height - 150) * STAGE_ASPECT_RATIO))
-    : Math.min(width - 32, Math.floor(height * (shortPortrait ? 0.24 : 0.27) * STAGE_ASPECT_RATIO), 372);
+    : Math.min(width, 720);
   const stageWidth = Math.max(180, maxStageWidth);
   const stageHeight = Math.round(stageWidth / STAGE_ASPECT_RATIO);
   const charWidth = stageWidth * STAGE_CHAR_WIDTH_RATIO;
@@ -423,11 +435,17 @@ export function AvatarDressing({
   }
 
   function selectKit(next: AvatarKit) {
+    if (mainTab === 'background') setMainTab(lastPartTab);
     if (next === side) return;
     setSide(next);
     if (next === 'female' && subByTab.hair === 'hat') {
       setSubByTab((prev) => ({ ...prev, hair: 'bang' }));
     }
+  }
+
+  function selectPartTab(next: Exclude<MainCategory, 'background'>) {
+    setLastPartTab(next);
+    setMainTab(next);
   }
 
   function selectPart(partId: string | null) {
@@ -572,10 +590,41 @@ export function AvatarDressing({
 
   const stageSection = (
     <View style={[styles.stageColumn, columns && styles.stageColumnWide]}>
+      <View style={styles.topPillRow}>
+        {([
+          { id: 'male', label: '남자', active: mainTab !== 'background' && side === 'male', onPress: () => selectKit('male') },
+          { id: 'female', label: '여자', active: mainTab !== 'background' && side === 'female', onPress: () => selectKit('female') },
+          { id: 'background', label: '배경', active: mainTab === 'background', onPress: () => setMainTab('background') },
+        ] as const).map((pill) => (
+          <Pressable
+            key={pill.id}
+            accessibilityRole="button"
+            accessibilityLabel={pill.label}
+            accessibilityState={{ selected: pill.active }}
+            aria-pressed={pill.active}
+            disabled={actionsDisabled}
+            onPress={pill.onPress}
+            style={({ pressed }) => [
+              styles.topPill,
+              pill.active && styles.topPillActive,
+              pressed && ui.pressed,
+            ]}
+          >
+            {pill.id === 'background' && (
+              <ImageIcon size={14} color={pill.active ? PINK : '#9A8E94'} strokeWidth={1.9} />
+            )}
+            <Text style={[styles.topPillText, pill.active && styles.topPillTextActive]}>
+              {pill.label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
       <View
         testID="couple-stage"
         style={[
           styles.stageFrame,
+          !columns && styles.stageFrameFullBleed,
           { width: stageWidth, height: stageHeight, backgroundColor: stageBgColor },
         ]}
       >
@@ -583,6 +632,7 @@ export function AvatarDressing({
           <Image
             source={illustratedBackgrounds[draft.background]}
             resizeMode="cover"
+            fadeDuration={0}
             style={styles.stageBgImage}
           />
         )}
@@ -694,76 +744,51 @@ export function AvatarDressing({
       locked={actionsDisabled}
       dirty={lookDirty}
       unsavedMessage="지금 나가면 변경한 아바타와 배경이 저장되지 않아요"
-      footer={
-        <>
-          {message && <Notice text={message.text} error={message.error} />}
-          <View style={styles.footerRow}>
-            <View style={styles.footerSave}>
-              <Button title="적용하기" label="코디 저장하기" icon={Check} disabled={actionsDisabled} onPress={() => void submit()} />
-            </View>
-          </View>
-        </>
+      headerRight={
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="코디 저장하기"
+          disabled={actionsDisabled}
+          onPress={() => void submit()}
+          style={({ pressed }) => [styles.headerSaveBtn, pressed && !actionsDisabled && ui.pressed]}
+        >
+          <Text style={[styles.headerSaveText, actionsDisabled && styles.headerSaveTextDisabled]}>저장</Text>
+        </Pressable>
       }
+      footer={message ? <Notice text={message.text} error={message.error} /> : undefined}
     >
       <View style={[styles.wardrobe, columns && styles.wardrobeColumns]}>
         {stageSection}
 
         <View style={styles.panel}>
-          <View style={styles.kitToggleRow}>
-            {([
-              ['male', '남자 꾸미기'],
-              ['female', '여자 꾸미기'],
-            ] as const).map(([value, label]) => {
-              const selected = side === value;
-              return (
-                <Pressable
-                  key={value}
-                  accessibilityRole="button"
-                  accessibilityLabel={label}
-                  accessibilityState={{ selected }}
-                  aria-pressed={selected}
-                  disabled={actionsDisabled}
-                  onPress={() => selectKit(value)}
-                  style={({ pressed }) => [
-                    styles.kitToggleButton,
-                    selected && styles.kitToggleButtonActive,
-                    pressed && ui.pressed,
-                  ]}
-                >
-                  <Text style={[styles.kitToggleText, selected && styles.kitToggleTextActive]}>
-                    {label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <View accessibilityRole="tablist" style={styles.mainTabsRow}>
-            {mainCategories.map((tab) => {
-              const selected = mainTab === tab.id;
-              const hasHidden =
-                tab.id !== 'background' &&
-                subSectionsFor(tab.id, side).some((sec) => hiddenSections.has(sec));
-              return (
-                <Pressable
-                  key={tab.id}
-                  accessibilityRole="tab"
-                  accessibilityLabel={tab.label}
-                  accessibilityState={{ selected }}
-                  aria-selected={selected}
-                  onPress={() => setMainTab(tab.id)}
-                  style={[styles.mainTab, selected && styles.mainTabActive]}
-                >
-                  <View style={styles.tabLabelWrap}>
-                    <Text numberOfLines={1} style={[styles.mainTabText, selected && styles.mainTabTextActive]}>
-                      {tab.label}
-                    </Text>
-                    {hasHidden && <View testID={`hidden-dot-${tab.id}`} style={styles.hiddenDot} />}
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
+          {mainTab !== 'background' && (
+            <View accessibilityRole="tablist" style={[styles.mainTabsRow, !columns && styles.mainTabsFullBleed]}>
+              {mainCategories.map((tab) => {
+                const selected = mainTab === tab.id;
+                const TabIcon = mainCategoryIcons[tab.id];
+                const hasHidden = subSectionsFor(tab.id, side).some((sec) => hiddenSections.has(sec));
+                return (
+                  <Pressable
+                    key={tab.id}
+                    accessibilityRole="tab"
+                    accessibilityLabel={tab.label}
+                    accessibilityState={{ selected }}
+                    aria-selected={selected}
+                    onPress={() => selectPartTab(tab.id)}
+                    style={[styles.mainTab, selected && styles.mainTabActive]}
+                  >
+                    <TabIcon size={20} color={selected ? PINK : '#9E9398'} strokeWidth={1.9} />
+                    <View style={styles.tabLabelWrap}>
+                      <Text numberOfLines={1} style={[styles.mainTabText, selected && styles.mainTabTextActive]}>
+                        {tab.label}
+                      </Text>
+                      {hasHidden && <View testID={`hidden-dot-${tab.id}`} style={styles.hiddenDot} />}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
 
           {subSections.length > 1 && (
             <View accessibilityRole="tablist" style={styles.subTabsRow}>
@@ -907,6 +932,7 @@ export function AvatarDressing({
                           accessible={false}
                           source={{ uri: option.thumb }}
                           resizeMode="contain"
+                          fadeDuration={0}
                           style={[styles.thumb, showLabel && styles.thumbWithLabel]}
                         />
                       ) : (
@@ -1066,16 +1092,72 @@ export function AvatarDressing({
 }
 
 const styles = StyleSheet.create({
+  headerSaveBtn: {
+    minWidth: 48,
+    minHeight: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+    borderRadius: 10,
+  },
+  headerSaveText: {
+    fontFamily: fonts.strong,
+    fontSize: 16.5,
+    color: PINK,
+    letterSpacing: -0.2,
+  },
+  headerSaveTextDisabled: {
+    opacity: 0.45,
+  },
   wardrobe: { flex: 1, minHeight: 0, paddingHorizontal: 16, paddingTop: 2, gap: 6 },
   wardrobeColumns: { flexDirection: 'row', gap: 12 },
-  stageColumn: { alignItems: 'center', gap: 5 },
+  stageColumn: { alignItems: 'center', gap: 6 },
   stageColumnWide: { width: '43%', justifyContent: 'center' },
+  topPillRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 2,
+  },
+  topPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    minWidth: 68,
+    height: 34,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    backgroundColor: '#FFF5F9',
+    borderWidth: 1,
+    borderColor: '#CECECE',
+  },
+  topPillActive: {
+    backgroundColor: PINK_PILL,
+    borderWidth: 1.5,
+    borderColor: PINK,
+  },
+  topPillText: {
+    fontFamily: fonts.strong,
+    fontSize: 13.5,
+    color: '#9A8E94',
+    letterSpacing: -0.2,
+  },
+  topPillTextActive: {
+    color: PINK,
+  },
   stageFrame: {
     position: 'relative',
     borderRadius: 14,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#E6DEC8',
+    borderColor: PINK_BORDER_SOFT,
+  },
+  stageFrameFullBleed: {
+    marginHorizontal: -16,
+    borderRadius: 0,
+    borderWidth: 0,
   },
   stageBgImage: {
     position: 'absolute',
@@ -1097,13 +1179,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 999,
-    backgroundColor: 'rgba(255, 255, 255, 0.88)',
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
     borderWidth: 1,
-    borderColor: '#D6D1C4',
+    borderColor: PINK_BORDER_SOFT,
   },
   nameplateActive: {
-    backgroundColor: SAGE,
-    borderColor: SAGE,
+    backgroundColor: PINK,
+    borderColor: PINK,
   },
   nameplateText: {
     fontFamily: fonts.strong,
@@ -1142,10 +1224,10 @@ const styles = StyleSheet.create({
   },
   toolButton: {
     flex: 1,
-    minHeight: 36,
+    minHeight: 34,
     borderRadius: 9,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: '#EAD8E1',
     backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1168,85 +1250,66 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     minHeight: 0,
-    gap: 5,
-  },
-  kitToggleRow: {
-    flexDirection: 'row',
-    backgroundColor: STAGE_CREAM_BG,
-    borderRadius: 12,
-    padding: 3,
-    gap: 4,
-  },
-  kitToggleButton: {
-    flex: 1,
-    minHeight: 34,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  kitToggleButtonActive: {
-    backgroundColor: SAGE,
-  },
-  kitToggleText: {
-    fontFamily: fonts.strong,
-    fontSize: 12.5,
-    color: colors.subInk,
-  },
-  kitToggleTextActive: {
-    color: colors.white,
+    gap: 6,
   },
   mainTabsRow: {
     flexDirection: 'row',
     borderBottomWidth: 1,
-    borderBottomColor: colors.line,
+    borderBottomColor: '#DADADA',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#ECE4E8',
+  },
+  mainTabsFullBleed: {
+    marginHorizontal: -16,
   },
   mainTab: {
     flex: 1,
-    minHeight: 34,
+    minHeight: 54,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 3,
     borderBottomWidth: 2,
     borderBottomColor: 'transparent',
-    paddingHorizontal: 2,
+    backgroundColor: colors.white,
+    paddingVertical: 6,
+    paddingHorizontal: 4,
   },
   mainTabActive: {
-    borderBottomColor: SAGE,
+    backgroundColor: PINK_TAB,
+    borderBottomColor: PINK,
   },
   mainTabText: {
     fontFamily: fonts.body,
-    fontSize: 12.5,
-    color: colors.muted,
+    fontSize: 13,
+    color: '#9E9398',
+    letterSpacing: -0.2,
   },
   mainTabTextActive: {
     fontFamily: fonts.strong,
-    color: SAGE,
+    color: PINK,
   },
   subTabsRow: {
     flexDirection: 'row',
-    gap: 4,
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 2,
+    paddingVertical: 2,
   },
   subTab: {
-    flex: 1,
-    minHeight: 30,
-    borderRadius: 8,
-    backgroundColor: '#F5F2EB',
-    alignItems: 'center',
+    minHeight: 28,
     justifyContent: 'center',
-    paddingHorizontal: 4,
+    paddingHorizontal: 2,
   },
-  subTabActive: {
-    backgroundColor: SAGE_SOFT,
-    borderWidth: 1,
-    borderColor: SAGE,
-  },
+  subTabActive: {},
   subTabText: {
     fontFamily: fonts.body,
-    fontSize: 11.5,
-    color: colors.subInk,
+    fontSize: 13,
+    color: '#979797',
+    letterSpacing: -0.2,
   },
   subTabTextActive: {
     fontFamily: fonts.strong,
-    color: '#3D5A38',
+    color: '#000000',
   },
   tabLabelWrap: {
     flexDirection: 'row',
@@ -1260,12 +1323,12 @@ const styles = StyleSheet.create({
     backgroundColor: AMBER,
   },
   ruleHintBar: {
-    backgroundColor: '#FBF8F1',
+    backgroundColor: '#FFF7FA',
     borderRadius: 8,
     paddingHorizontal: 9,
     paddingVertical: 5,
     borderWidth: 1,
-    borderColor: '#EDE5D2',
+    borderColor: '#F3D8E4',
   },
   ruleHintText: {
     fontFamily: fonts.body,
@@ -1284,9 +1347,9 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   tile: {
-    borderRadius: 10,
+    borderRadius: 11,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: '#CFCFCF',
     backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1294,9 +1357,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   tileSelected: {
-    borderWidth: 2,
-    borderColor: SAGE,
-    backgroundColor: SAGE_SOFT,
+    borderWidth: 1.8,
+    borderColor: PINK,
+    backgroundColor: PINK_TAB,
   },
   tileDisabled: {
     opacity: 0.45,
@@ -1325,7 +1388,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 3,
     top: 3,
-    backgroundColor: SAGE,
+    backgroundColor: PINK,
     padding: 2,
     borderRadius: 10,
   },
@@ -1365,9 +1428,9 @@ const styles = StyleSheet.create({
   },
   bgCard: {
     width: '48%',
-    borderRadius: 10,
+    borderRadius: 11,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: '#CFCFCF',
     backgroundColor: colors.white,
     padding: 6,
     alignItems: 'center',
@@ -1397,7 +1460,7 @@ const styles = StyleSheet.create({
   },
   bgLabelSelected: {
     fontFamily: fonts.strong,
-    color: '#3D5A38',
+    color: PINK,
   },
   savedSection: {
     borderTopWidth: 1,
@@ -1452,20 +1515,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
-    backgroundColor: '#F5F2EB',
+    backgroundColor: '#FFF3F8',
   },
   savedDeleteText: {
     fontFamily: fonts.body,
     fontSize: 10.5,
     color: colors.subInk,
-  },
-  footerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-  },
-  footerSave: {
-    flex: 1,
   },
   offscreenExport: {
     position: 'absolute',

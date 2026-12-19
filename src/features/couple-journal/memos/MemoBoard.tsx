@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { PullToRefresh } from '../../../shared/ui/PullToRefresh';
 import { Button, colors, fonts, ui, useLayout } from '../../../shared/ui/ui';
-import { widgetVerticalGap, type MemoNote, type WidgetSize } from '../coupleJournal';
+import { widgetVerticalGap, type MemoNote, type WidgetFontSizeOffset, type WidgetSize } from '../coupleJournal';
 import { DraggableWidgetGrid } from './DraggableWidgetGrid';
 import { MemoCard, type WidgetEditMode } from './MemoCard';
 import { MenuOption, popoverStyles } from '../shared/MenuOption';
@@ -19,6 +19,7 @@ export function MemoBoard({
   setMenuOpen,
   editMode,
   setEditMode,
+  widgetFontOffset = 0,
   bottomOverlayInset,
   scrollTopTick = 0,
   refreshing = false,
@@ -42,6 +43,7 @@ export function MemoBoard({
   setMenuOpen: (open: boolean) => void;
   editMode: WidgetEditMode;
   setEditMode: (mode: WidgetEditMode | ((prev: WidgetEditMode) => WidgetEditMode)) => void;
+  widgetFontOffset?: WidgetFontSizeOffset;
   bottomOverlayInset: number;
   scrollTopTick?: number;
   refreshing?: boolean;
@@ -113,6 +115,7 @@ export function MemoBoard({
         memo={memo}
         context="board"
         editMode={editMode}
+        fontOffset={widgetFontOffset}
         onOpen={() => onOpenMemo(memo)}
         onToggleItem={(itemId) => onToggleItem(memo.id, itemId)}
         onToggleCollapse={() => onToggleCollapse(memo.id)}

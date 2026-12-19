@@ -23,7 +23,9 @@ const {
   FEMALE_FOOT_OFFSET_RATIO,
   STAGE_ASPECT_RATIO,
   applyPartSelection,
+  getAvatarLayers,
   getAvatarLayerTiles,
+  sameStudioLook,
   getHiddenSections,
   getHiddenStatusLines,
   isBaldActive,
@@ -114,9 +116,8 @@ test('wardrobe catalog counts and defaults match 캐릭터 옷입히기 spec', (
 test('tab structure and required sections follow spec', () => {
   assert.deepEqual(subSectionsFor('hair', 'male'), ['bang', 'side', 'hat']);
   assert.deepEqual(subSectionsFor('hair', 'female'), ['bang', 'side']);
-  assert.deepEqual(subSectionsFor('clothes', 'male'), ['top', 'bottom', 'outfit', 'shoe']);
+  assert.deepEqual(subSectionsFor('clothes', 'male'), ['top', 'bottom', 'outfit', 'shoe', 'accessory']);
   assert.deepEqual(subSectionsFor('face', 'female'), ['eye', 'brow', 'mouth', 'blush']);
-  assert.deepEqual(subSectionsFor('accessory', 'male'), ['accessory']);
   assert.deepEqual(subSectionsFor('background', 'female'), []);
 
   assert.equal(isRequiredSection('male', 'eye'), true);
@@ -165,6 +166,16 @@ test('male and female layer stacks follow exact spec ordering and auto-face bind
   assert.equal(maleTiles[9].uri, maleCatalog.groups.brow[0].art.uri);
   assert.equal(maleTiles[10].uri, maleCatalog.groups.eye[0].art.uri);
   assert.equal(maleTiles[11].uri, maleCatalog.groups.accessory[1].art.uri);
+
+  const maleLayers = getAvatarLayers(male);
+  assert.deepEqual(
+    maleLayers.map((layer) => layer.slot),
+    ['side', 'body', 'shoe', 'bottom', 'top', 'face', 'bang', 'blush', 'mouth', 'brow', 'eye', 'accessory'],
+  );
+  assert.equal(sameStudioLook(male, male), true);
+  assert.equal(sameStudioLook(male, { kit: male.kit, studio: { ...male.studio } }), true);
+  assert.equal(sameStudioLook(male, applyPartSelection(male, 'top', 'male-top-01')), false);
+  assert.equal(sameStudioLook(male, studioDefault(1, 'female')), false);
 
   // Female with side-01 uses face-01, and places blush BEFORE bang
   const female1 = resolveStudioLook(

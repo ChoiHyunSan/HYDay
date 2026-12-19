@@ -40,15 +40,28 @@ export type MemoTextColor = typeof memoTextColors[number]['value'];
 
 export const memoFontSizes = [15, 16, 17, 18, 19] as const;
 
+export const widgetFontSizeSteps = [-2, -1, 0, 1, 2] as const;
+export type WidgetFontSizeOffset = typeof widgetFontSizeSteps[number];
+
+export function normalizeWidgetFontOffset(value: unknown): WidgetFontSizeOffset {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
+  const rounded = Math.round(value);
+  if (rounded <= -2) return -2;
+  if (rounded >= 2) return 2;
+  return rounded as WidgetFontSizeOffset;
+}
+
 export type SymbolColors = [number, number, number];
 // 0: 현산(보라색), 1: 기연(분홍색), 2: 함께(초록색) — Figma 프로필 1·2 및 데이로그 4 기준
 export const defaultSymbolColors: SymbolColors = [1, 0, 2];
 
 export type HomeLayout = {
   showFeed: boolean;
+  widgetFontOffset: WidgetFontSizeOffset;
 };
 export const defaultHomeLayout: HomeLayout = {
   showFeed: true,
+  widgetFontOffset: 0,
 };
 
 export type MemoCheckItem = {
@@ -399,7 +412,10 @@ export function normalizeJournal(raw: Partial<CoupleJournal> | null | undefined)
     memoCategories,
     symbolColors,
     searchHistory: raw.searchHistory ?? {},
-    homeLayout: { showFeed: raw.homeLayout?.showFeed ?? true },
+    homeLayout: {
+      showFeed: raw.homeLayout?.showFeed ?? true,
+      widgetFontOffset: normalizeWidgetFontOffset(raw.homeLayout?.widgetFontOffset),
+    },
     schedules: Array.isArray(raw.schedules) ? raw.schedules : [],
   };
 }

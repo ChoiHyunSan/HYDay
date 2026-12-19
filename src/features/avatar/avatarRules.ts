@@ -13,7 +13,7 @@ export const DEFAULT_AVATAR_BACKGROUND = 'apple';
 export const studioSections = [
   ['bang', '앞머리'],
   ['side', '옆머리'],
-  ['hat', '모자·특수헤어'],
+  ['hat', '모자·특수'],
   ['top', '상의'],
   ['bottom', '하의'],
   ['outfit', '전신'],
@@ -27,26 +27,22 @@ export const studioSections = [
 
 export type StudioSection = typeof studioSections[number][0];
 
-export type MainCategory = 'hair' | 'clothes' | 'face' | 'accessory' | 'background';
+export type MainCategory = 'hair' | 'face' | 'clothes' | 'background';
 
-export const mainCategories: readonly { id: MainCategory; label: string }[] = [
+export const mainCategories: readonly { id: Exclude<MainCategory, 'background'>; label: string }[] = [
   { id: 'hair', label: '머리' },
-  { id: 'clothes', label: '옷' },
   { id: 'face', label: '얼굴' },
-  { id: 'accessory', label: '악세사리' },
-  { id: 'background', label: '배경' },
+  { id: 'clothes', label: '의상' },
 ];
 
 export function subSectionsFor(category: MainCategory, kit: AvatarKit): StudioSection[] {
   switch (category) {
     case 'hair':
       return kit === 'male' ? ['bang', 'side', 'hat'] : ['bang', 'side'];
-    case 'clothes':
-      return ['top', 'bottom', 'outfit', 'shoe'];
     case 'face':
       return ['eye', 'brow', 'mouth', 'blush'];
-    case 'accessory':
-      return ['accessory'];
+    case 'clothes':
+      return ['top', 'bottom', 'outfit', 'shoe', 'accessory'];
     case 'background':
       return [];
   }
@@ -317,7 +313,15 @@ export function randomizeStudioLook(kit: AvatarKit, rng: () => number = Math.ran
   );
 }
 
-export function getAvatarLayerTiles(look: StudioAvatarLook): Tile[] {
+export type AvatarLayer = { slot: string; tile: Tile };
+
+export function sameStudioLook(left: StudioAvatarLook, right: StudioAvatarLook): boolean {
+  if (left === right) return true;
+  if (studioKit(left) !== studioKit(right)) return false;
+  return studioSections.every(([key]) => (left.studio[key] ?? null) === (right.studio[key] ?? null));
+}
+
+export function getAvatarLayers(look: StudioAvatarLook): AvatarLayer[] {
   const { kit, studio } = resolveStudioLook(look, kitToAvatar(studioKit(look)));
   const catalog = getCatalog(kit);
   const part = (section: StudioSection) => findPart(catalog, section, studio[section]);
@@ -339,37 +343,45 @@ export function getAvatarLayerTiles(look: StudioAvatarLook): Tile[] {
   const hideHair = Boolean(hat?.hideHair);
   const hideMouth = Boolean(accessory?.hideMouth);
 
-  const tiles: (Tile | undefined)[] =
+  const raw: [string, Tile | undefined][] =
     kit === 'male'
       ? [
-          !hideHair ? side?.art : undefined,
-          catalog.body,
-          shoe?.art,
-          !outfit ? bottom?.art : undefined,
-          outfit ? outfit.art : top?.art,
-          face,
-          !hideHair ? bangs?.art : undefined,
-          hat?.art,
-          blush?.art,
-          !hideMouth ? mouth?.art : undefined,
-          brow?.art,
-          eyes?.art,
-          accessory?.art,
+          ['side', !hideHair ? side?.art : undefined],
+          ['body', catalog.body],
+          ['shoe', shoe?.art],
+          ['bottom', !outfit ? bottom?.art : undefined],
+          [outfit ? 'outfit' : 'top', outfit ? outfit.art : top?.art],
+          ['face', face],
+          ['bang', !hideHair ? bangs?.art : undefined],
+          ['hat', hat?.art],
+          ['blush', blush?.art],
+          ['mouth', !hideMouth ? mouth?.art : undefined],
+          ['brow', brow?.art],
+          ['eye', eyes?.art],
+          ['accessory', accessory?.art],
         ]
       : [
-          side?.art,
-          catalog.body,
-          shoe?.art,
-          !outfit ? bottom?.art : undefined,
-          outfit ? outfit.art : top?.art,
-          face,
-          blush?.art,
-          bangs?.art,
-          !hideMouth ? mouth?.art : undefined,
-          brow?.art,
-          eyes?.art,
-          accessory?.art,
+          ['side', side?.art],
+          ['body', catalog.body],
+          ['shoe', shoe?.art],
+          ['bottom', !outfit ? bottom?.art : undefined],
+          [outfit ? 'outfit' : 'top', outfit ? outfit.art : top?.art],
+          ['face', face],
+          ['blush', blush?.art],
+          ['bang', bangs?.art],
+          ['mouth', !hideMouth ? mouth?.art : undefined],
+          ['brow', brow?.art],
+          ['eye', eyes?.art],
+          ['accessory', accessory?.art],
         ];
 
-  return tiles.filter((tile): tile is Tile => Boolean(tile));
+  const layers: AvatarLayer[] = [];
+  for (const [slot, tile] of raw) {
+    if (tile) layers.push({ slot, tile });
+  }
+  return layers;
+}
+
+export function getAvatarLayerTiles(look: StudioAvatarLook): Tile[] {
+  return getAvatarLayers(look).map((layer) => layer.tile);
 }

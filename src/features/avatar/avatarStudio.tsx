@@ -1,4 +1,5 @@
-import type { Ref } from 'react';
+import { memo, type Ref } from 'react';
+import { Image as RNImage, StyleSheet, View, type ImageStyle } from 'react-native';
 import Svg, { Ellipse, G, Image, Rect } from 'react-native-svg';
 import type { StudioAvatarLook } from '../../shared/domain/model';
 import {
@@ -9,7 +10,15 @@ import {
   illustratedBackgrounds,
   isIllustratedBackground,
 } from './avatarBackgrounds';
-import { getAvatarLayerTiles, studioHeight, studioWidth, type Tile } from './avatarRules';
+import {
+  getAvatarLayers,
+  getAvatarLayerTiles,
+  sameStudioLook,
+  studioHeight,
+  studioKit,
+  studioWidth,
+  type Tile,
+} from './avatarRules';
 
 export * from './avatarRules';
 
@@ -17,37 +26,80 @@ export const STAGE_EXPORT_WIDTH = 1080;
 export const STAGE_EXPORT_HEIGHT = 555;
 export const STAGE_CREAM_BG = '#F8F1E3';
 
-const fullCanvas = `0 0 ${studioWidth} ${studioHeight}`;
+const tileSourceCache = new Map<string, { uri: string }>();
+const tileStyleCache = new WeakMap<Tile, ImageStyle>();
+
+function getCachedTileSource(uri: string): { uri: string } {
+  let cached = tileSourceCache.get(uri);
+  if (!cached) {
+    cached = { uri };
+    tileSourceCache.set(uri, cached);
+  }
+  return cached;
+}
+
+function getCachedTileStyle(tile: Tile): ImageStyle {
+  let cached = tileStyleCache.get(tile);
+  if (!cached) {
+    cached = {
+      position: 'absolute',
+      left: `${(tile.x / studioWidth) * 100}%`,
+      top: `${(tile.y / studioHeight) * 100}%`,
+      width: `${(tile.width / studioWidth) * 100}%`,
+      height: `${(tile.height / studioHeight) * 100}%`,
+    };
+    tileStyleCache.set(tile, cached);
+  }
+  return cached;
+}
 
 function Layer({ tile }: { tile: Tile }) {
   const { x, y, width, height, uri } = tile;
-  return <Image x={x} y={y} width={width} height={height} href={{ uri }} preserveAspectRatio="none" />;
+  return <Image x={x} y={y} width={width} height={height} href={getCachedTileSource(uri)} preserveAspectRatio="none" />;
 }
 
-export function StudioAvatar({
-  look,
-  small,
-  svgRef,
-}: {
-  look: StudioAvatarLook;
-  small?: boolean;
-  svgRef?: Ref<Svg>;
-}) {
-  const tiles = getAvatarLayerTiles(look);
-  return (
-    <Svg
-      ref={svgRef}
-      width="100%"
-      height="100%"
-      viewBox={small ? '130 140 760 760' : fullCanvas}
-      accessible={false}
-    >
-      {tiles.map((tile, index) => (
-        <Layer key={`${index}-${tile.x}-${tile.y}`} tile={tile} />
-      ))}
-    </Svg>
-  );
-}
+export const StudioAvatar = memo(
+  function StudioAvatar({
+    look,
+    compact = false,
+  }: {
+    look: StudioAvatarLook;
+    compact?: boolean;
+  }) {
+    const kit = studioKit(look);
+    const layers = getAvatarLayers(look);
+    return (
+      <View
+        pointerEvents="none"
+        accessible={false}
+        testID="studio-avatar-canvas"
+        style={styles.avatarCanvas}
+      >
+        {layers.map(({ slot, tile }) => (
+          <RNImage
+            key={`${kit}-${slot}-${tile.x}-${tile.y}-${tile.width}-${tile.height}`}
+            accessible={false}
+            source={getCachedTileSource(tile.uri)}
+            resizeMode="stretch"
+            resizeMethod={compact ? 'resize' : 'auto'}
+            fadeDuration={0}
+            style={getCachedTileStyle(tile)}
+          />
+        ))}
+      </View>
+    );
+  },
+  (prev, next) => prev.compact === next.compact && sameStudioLook(prev.look, next.look),
+);
+
+const styles = StyleSheet.create({
+  avatarCanvas: {
+    position: 'relative',
+    width: '100%',
+    height: '100%',
+    overflow: 'hidden',
+  },
+});
 
 export function getStageExportMetrics() {
   const w = STAGE_EXPORT_WIDTH;

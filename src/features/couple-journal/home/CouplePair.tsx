@@ -23,10 +23,12 @@ export const CouplePair = memo(function CouplePair({
   data,
   owner,
   small = false,
+  fullBleed = false,
 }: {
   data: CoupleJournal;
   owner: PersonIndex;
   small?: boolean;
+  fullBleed?: boolean;
 }) {
   const { columns, height, width } = useLayout();
   const lowLandscape = columns && height < 500;
@@ -36,8 +38,20 @@ export const CouplePair = memo(function CouplePair({
   const illustratedBg = isIllustratedBackground(rawBg) ? illustratedBackgrounds[rawBg] : undefined;
   const setBg = !illustratedBg && rawBg !== 'transparent' ? rawBg : undefined;
 
-  const maxStageWidth = columns ? Math.min(width * 0.48, 380) : Math.min(width - (small ? 12 : 8), 420);
-  const stageWidth = lowLandscape ? Math.min(maxStageWidth, 260) : small ? Math.min(maxStageWidth, 356) : maxStageWidth;
+  const appWidth = Math.min(width, 720);
+  const fullBleedWidth = columns ? Math.max(200, Math.floor((appWidth - 60) / 2)) : appWidth;
+  const maxStageWidth = fullBleed
+    ? fullBleedWidth
+    : columns
+      ? Math.min(width * 0.48, 380)
+      : Math.min(width - (small ? 12 : 8), 420);
+  const stageWidth = fullBleed
+    ? maxStageWidth
+    : lowLandscape
+      ? Math.min(maxStageWidth, 260)
+      : small
+        ? Math.min(maxStageWidth, 356)
+        : maxStageWidth;
   const stageHeight = Math.round(stageWidth / STAGE_ASPECT_RATIO);
   const charWidth = stageWidth * STAGE_CHAR_WIDTH_RATIO;
   const charHeight = charWidth * (studioHeight / studioWidth);
@@ -48,18 +62,20 @@ export const CouplePair = memo(function CouplePair({
 
   return (
     <View
+      testID={fullBleed ? 'home-couple-stage' : undefined}
       style={[
         styles.stage,
         { width: stageWidth, height: stageHeight },
+        fullBleed && styles.stageFullBleed,
         small && styles.galleryStage,
         lowLandscape && styles.stageLandscape,
-        Boolean(illustratedBg || setBg) && styles.stageFramed,
+        !fullBleed && Boolean(illustratedBg || setBg) && styles.stageFramed,
         setBg ? { backgroundColor: setBg } : undefined,
       ]}
       accessible={false}
     >
       {illustratedBg && (
-        <Image source={illustratedBg} resizeMode="cover" style={styles.illustratedBg} />
+        <Image source={illustratedBg} resizeMode="cover" fadeDuration={0} style={styles.illustratedBg} />
       )}
       {([0, 1] as const).map((index) => {
         const isFemale = index === 1;
@@ -92,7 +108,7 @@ export const CouplePair = memo(function CouplePair({
               ]}
             >
               {!look ? (
-                <Image source={homeAvatars[index]} resizeMode="contain" style={styles.homeAvatar} />
+                <Image source={homeAvatars[index]} resizeMode="contain" fadeDuration={0} style={styles.homeAvatar} />
               ) : (
                 <StudioAvatar look={look} />
               )}
@@ -109,6 +125,11 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     position: 'relative',
     marginVertical: 2,
+  },
+  stageFullBleed: {
+    marginVertical: 0,
+    borderRadius: 0,
+    overflow: 'hidden',
   },
   stageFramed: {
     borderRadius: 16,
