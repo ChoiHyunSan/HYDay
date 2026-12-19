@@ -48,6 +48,21 @@ Stage 1(공간 `PATCH` 409 충돌 방어, 계정별 코디·기기 설정 캐시
 
 ---
 
+## 기능 확장 TODO
+
+### 5. 휴대폰 홈 화면 위젯 (Android AppWidget · iOS WidgetKit)
+- **목표**: 앱을 열지 않고도 휴대폰 바탕화면(홈 화면)에서 커플 디데이, 커플 아바타·말풍선 한마디, 즐겨찾기 메모를 바로 확인하고 탭 시 해당 화면으로 이동한다.
+- **표시 후보 위젯**:
+  - **디데이 · 커플 미니 위젯 (`2×2` / `4×2`)**: `N일째`, 커플 이름, 최신 말풍선 한마디, 합성된 커플 아바타 스냅샷 PNG
+  - **메모 · 체크리스트 위젯 (`4×2`)**: 홈 고정 메모 1~2개 미리보기 및 탭 시 메모 편집 진입
+- **구현 방향**:
+  - **공유 스냅샷 브리지**: 앱에서 디데이·말풍선·아바타·고정 메모가 갱신될 때 경량 JSON과 합성 PNG를 네이티브 공유 저장소에 기록 (Android `SharedPreferences` + 파일 캐시 / iOS App Group `UserDefaults` + 공유 컨테이너)
+  - **Android**: Expo Config Plugin + `AppWidgetProvider`(또는 Jetpack Glance)로 위젯 등록, 자정 디데이 자동 갱신(`AlarmManager` / `WorkManager`) 및 딥링크(`daytwo://home`, `daytwo://memo/<id>`) 연결
+  - **iOS**: Expo Config Plugin + WidgetKit Extension 타깃 추가, `TimelineProvider` 자정 타임라인 갱신 및 App Group 동기화
+- **완료 조건**: Android 실기기·에뮬레이터 홈 화면에 위젯 추가 후 앱 내 말풍선·디데이 변경 시 즉시 갱신되고 탭으로 앱 진입 확인 (iOS는 WidgetKit 타깃 빌드 및 시뮬레이터 확인)
+
+---
+
 ## 참고 문서
 - [프로젝트 현황 및 기술 리뷰 (2026-12-15)](project-review-2026-12-15.md)
 - [릴리스 · CI 안내](release-ci.md)
