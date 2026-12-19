@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.2.0](https://github.com/ChoiHyunSan/daytwo/compare/v1.1.1...v1.2.0) (2026-12-19)
+
+
+### Features
+
+* **layout:** align journal screens and avatar studio with v7 design ([c13f84d](https://github.com/ChoiHyunSan/daytwo/commit/c13f84d9d6351cb296fc3ae76cdc18e9da261e3c))
+
+
+### Bug Fixes
+
+* **album:** preserve photo attachments through upload ([db59b1a](https://github.com/ChoiHyunSan/daytwo/commit/db59b1ad9fdc5e6afa4ab2e1b9561c8609923970))
+* **layout:** restore full-resolution startup animation ([e150a56](https://github.com/ChoiHyunSan/daytwo/commit/e150a56035770342679209ceaf5176f2892c502e))
+* **sharing:** isolate media requests and sync offline outfits ([24fa837](https://github.com/ChoiHyunSan/daytwo/commit/24fa837aec2f8c2e3ae63d1cf6fc63056ce0e623))
+
 ## [1.1.1](https://github.com/ChoiHyunSan/daytwo/compare/v1.1.0...v1.1.1) (2026-12-16)
 
 
