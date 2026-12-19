@@ -516,7 +516,7 @@ const styles = StyleSheet.create({
   month: { color: colors.headline, fontFamily: fonts.strong, fontSize: 28, lineHeight: 40, letterSpacing: -0.3 },
   number: { fontFamily: fonts.number, letterSpacing: 0 },
   week: { flexDirection: 'row', position: 'relative' },
-  weekBanner: { borderRadius: 10, backgroundColor: '#FFE5F0', marginHorizontal: 4, marginBottom: 4 },
+  weekBanner: { borderRadius: 999, backgroundColor: '#FFE5F0', marginHorizontal: 4, marginBottom: 4 },
   weekLine: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   weekday: { ...ui.muted, flex: 1, textAlign: 'center', paddingVertical: 6, fontFamily: fonts.strong },
   holiday: { color: colors.danger },
