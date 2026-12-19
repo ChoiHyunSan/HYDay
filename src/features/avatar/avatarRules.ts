@@ -35,10 +35,10 @@ export const mainCategories: readonly { id: Exclude<MainCategory, 'background'>;
   { id: 'clothes', label: '의상' },
 ];
 
-export function subSectionsFor(category: MainCategory, kit: AvatarKit): StudioSection[] {
+export function subSectionsFor(category: MainCategory, _kit: AvatarKit): StudioSection[] {
   switch (category) {
     case 'hair':
-      return kit === 'male' ? ['bang', 'side', 'hat'] : ['bang', 'side'];
+      return ['bang', 'side'];
     case 'face':
       return ['eye', 'brow', 'mouth', 'blush'];
     case 'clothes':
@@ -140,21 +140,20 @@ export function resolveStudioLook(look: StudioAvatarLook, avatar: number): { kit
       studio[section] = findPart(catalog, section, value)?.id ?? defaults[section] ?? null;
     }
   }
-  // Enforce bald + headset prohibition on loaded/migrated state too
+  // Migrate legacy male hat selection into unified single-select accessory slot
   if (kit === 'male') {
-    const hat = findPart(catalog, 'hat', studio.hat);
-    const acc = findPart(catalog, 'accessory', studio.accessory);
-    if (hat?.isBald && acc?.isHeadset) {
-      studio.accessory = null;
+    if (!studio.accessory && raw.hat) {
+      const migratedHat = findPart(catalog, 'accessory', raw.hat);
+      if (migratedHat) studio.accessory = migratedHat.id;
     }
+    studio.hat = null;
   }
   return { kit, studio: studio as ResolvedStudio };
 }
 
 export function isHairHiddenByHat(look: StudioAvatarLook): boolean {
   const { kit, studio } = resolveStudioLook(look, 0);
-  if (kit !== 'male') return false;
-  return Boolean(findPart(getCatalog(kit), 'hat', studio.hat)?.hideHair);
+  return Boolean(findPart(getCatalog(kit), 'accessory', studio.accessory)?.hideHair);
 }
 
 export function isOutfitActive(look: StudioAvatarLook): boolean {
@@ -170,7 +169,7 @@ export function isMouthHiddenByAccessory(look: StudioAvatarLook): boolean {
 export function isBaldActive(look: StudioAvatarLook): boolean {
   const { kit, studio } = resolveStudioLook(look, 0);
   if (kit !== 'male') return false;
-  return Boolean(findPart(getCatalog(kit), 'hat', studio.hat)?.isBald);
+  return Boolean(findPart(getCatalog(kit), 'accessory', studio.accessory)?.isBald);
 }
 
 export function getHiddenSections(look: StudioAvatarLook): Set<StudioSection> {
@@ -190,11 +189,8 @@ export function getHiddenSections(look: StudioAvatarLook): Set<StudioSection> {
   return hidden;
 }
 
-export function isPartDisabled(look: StudioAvatarLook, section: StudioSection, partId: string | null): boolean {
-  if (!partId || section !== 'accessory') return false;
-  const kit = studioKit(look);
-  if (kit !== 'male' || !isBaldActive(look)) return false;
-  return Boolean(findPart(getCatalog(kit), 'accessory', partId)?.isHeadset);
+export function isPartDisabled(_look: StudioAvatarLook, _section: StudioSection, _partId: string | null): boolean {
+  return false;
 }
 
 export function applyPartSelection(
@@ -203,34 +199,24 @@ export function applyPartSelection(
   partId: string | null,
 ): StudioAvatarLook {
   const { kit, studio } = resolveStudioLook(look, kitToAvatar(studioKit(look)));
-  const catalog = getCatalog(kit);
-  const required = isRequiredSection(kit, section);
+  const targetSection: StudioSection = kit === 'male' && section === 'hat' ? 'accessory' : section;
+  const required = isRequiredSection(kit, targetSection);
 
   if (required && partId === null) return { kit, studio };
-  if (isPartDisabled({ kit, studio }, section, partId)) return { kit, studio };
 
-  const next: Record<StudioSection, string | null> = { ...studio };
-  const togglingOff = !required && partId !== null && studio[section] === partId;
-  next[section] = togglingOff ? null : partId;
+  const next: Record<StudioSection, string | null> = { ...studio, hat: null };
+  const togglingOff = !required && partId !== null && studio[targetSection] === partId;
+  next[targetSection] = togglingOff ? null : partId;
 
   // Selecting an item in a hidden category automatically removes the hiding item
-  if (next[section] !== null) {
-    if ((section === 'bang' || section === 'side') && isHairHiddenByHat({ kit, studio: next as ResolvedStudio })) {
-      next.hat = null;
-    }
-    if ((section === 'top' || section === 'bottom') && isOutfitActive({ kit, studio: next as ResolvedStudio })) {
-      next.outfit = null;
-    }
-    if (section === 'mouth' && isMouthHiddenByAccessory({ kit, studio: next as ResolvedStudio })) {
+  if (next[targetSection] !== null) {
+    if ((targetSection === 'bang' || targetSection === 'side') && isHairHiddenByHat({ kit, studio: next as ResolvedStudio })) {
       next.accessory = null;
     }
-  }
-
-  // Male bald rule: equipping bald automatically unequips headset (and stays off when bald is removed)
-  if (kit === 'male' && section === 'hat') {
-    const hatPart = findPart(catalog, 'hat', next.hat);
-    const accPart = findPart(catalog, 'accessory', next.accessory);
-    if (hatPart?.isBald && accPart?.isHeadset) {
+    if ((targetSection === 'top' || targetSection === 'bottom') && isOutfitActive({ kit, studio: next as ResolvedStudio })) {
+      next.outfit = null;
+    }
+    if (targetSection === 'mouth' && isMouthHiddenByAccessory({ kit, studio: next as ResolvedStudio })) {
       next.accessory = null;
     }
   }
@@ -242,7 +228,7 @@ export function getHiddenStatusLines(look: StudioAvatarLook, label: string): str
   const lines: string[] = [];
   if (isHairHiddenByHat(look)) {
     const { kit, studio } = resolveStudioLook(look, 0);
-    const hatName = findPart(getCatalog(kit), 'hat', studio.hat)?.label ?? '모자·특수헤어';
+    const hatName = findPart(getCatalog(kit), 'accessory', studio.accessory)?.label ?? '모자·특수헤어';
     lines.push(`${label} · ${hatName} 착용 중 · 앞머리·옆머리 잠시 숨김`);
   }
   if (isOutfitActive(look)) {
@@ -259,9 +245,7 @@ export function getSectionRuleHint(section: StudioSection): string | undefined {
     case 'outfit':
       return '전신을 입으면 상의·하의가 잠시 숨겨져요. 상의·하의를 고르면 전신이 벗겨져요.';
     case 'accessory':
-      return '악세사리는 하나만 착용할 수 있어요. 삐에로 코는 입을 잠시 숨겨요.';
-    case 'hat':
-      return '모자·특수헤어를 쓰면 앞머리·옆머리가 잠시 숨겨져요. 대머리는 헤드셋과 함께 쓸 수 없어요.';
+      return '악세사리는 하나만 착용할 수 있어요. 삐에로 코는 입을, 모자·특수헤어는 앞·옆머리를 잠시 숨겨요.';
     default:
       return undefined;
   }
@@ -279,13 +263,9 @@ export function randomizeStudioLook(kit: AvatarKit, rng: () => number = Math.ran
     return pickRandom(list, rng).id;
   };
 
-  const hat = kit === 'male' && rng() < 0.2 ? pickRandom(catalog.groups.hat, rng).id : null;
-  const hatPart = findPart(catalog, 'hat', hat);
   const outfit = rng() < 0.25 ? pickRandom(catalog.groups.outfit, rng).id : null;
-
-  const eligibleAccessories = catalog.groups.accessory.filter((item) => !(hatPart?.isBald && item.isHeadset));
   const accessory =
-    eligibleAccessories.length > 0 && rng() < 0.5 ? pickRandom(eligibleAccessories, rng).id : null;
+    catalog.groups.accessory.length > 0 && rng() < 0.5 ? pickRandom(catalog.groups.accessory, rng).id : null;
 
   const side = pickRandom(catalog.groups.side, rng).id;
   const bang = pickRandom(catalog.groups.bang, rng).id;
@@ -296,7 +276,7 @@ export function randomizeStudioLook(kit: AvatarKit, rng: () => number = Math.ran
       studio: {
         bang,
         side,
-        hat,
+        hat: null,
         top: pickOptional('top', 0.9),
         bottom: pickOptional('bottom', 0.9),
         outfit,
@@ -326,7 +306,6 @@ export function getAvatarLayers(look: StudioAvatarLook): AvatarLayer[] {
   const part = (section: StudioSection) => findPart(catalog, section, studio[section]);
 
   const side = part('side');
-  const hat = kit === 'male' ? part('hat') : undefined;
   const shoe = part('shoe');
   const bottom = part('bottom');
   const top = part('top');
@@ -339,8 +318,10 @@ export function getAvatarLayers(look: StudioAvatarLook): AvatarLayer[] {
   const accessory = part('accessory');
 
   const face = (side?.face && catalog.faces[side.face]) || Object.values(catalog.faces)[0];
-  const hideHair = Boolean(hat?.hideHair);
+  const hideHair = Boolean(accessory?.hideHair);
   const hideMouth = Boolean(accessory?.hideMouth);
+  const hatLayer = hideHair ? accessory : undefined;
+  const topAccessory = !hideHair ? accessory : undefined;
 
   const raw: [string, Tile | undefined][] =
     kit === 'male'
@@ -352,12 +333,12 @@ export function getAvatarLayers(look: StudioAvatarLook): AvatarLayer[] {
           [outfit ? 'outfit' : 'top', outfit ? outfit.art : top?.art],
           ['face', face],
           ['bang', !hideHair ? bangs?.art : undefined],
-          ['hat', hat?.art],
+          ['hat', hatLayer?.art],
           ['blush', blush?.art],
           ['mouth', !hideMouth ? mouth?.art : undefined],
           ['brow', brow?.art],
           ['eye', eyes?.art],
-          ['accessory', accessory?.art],
+          ['accessory', topAccessory?.art],
         ]
       : [
           ['side', side?.art],

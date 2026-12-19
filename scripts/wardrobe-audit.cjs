@@ -16,12 +16,11 @@ const kits = [
     catalog: [
       ['머리', '앞머리', 9],  // 필수 9
       ['머리', '옆머리', 7],  // 필수 7
-      ['머리', '모자·특수', 4], // 없음 + 3
       ['의상', '상의', 15],     // 없음 + 14
       ['의상', '하의', 8],      // 없음 + 7
       ['의상', '전신', 7],      // 없음 + 6
       ['의상', '신발', 4],      // 없음 + 3
-      ['의상', '악세사리', 4],  // 없음 + 3
+      ['의상', '악세사리', 7],  // 없음 + 6 (헤드셋·안경·삐에로코·군인베레모·대머리·숏컷)
       ['얼굴', '눈', 7],      // 필수 7
       ['얼굴', '눈썹', 4],    // 없음 + 3
       ['얼굴', '입', 8],      // 필수 8
@@ -135,7 +134,7 @@ async function checkKit(browser, viewport, kit) {
         checked++;
       }
       // Reset hiding sections after cycling so subsequent checks stay clean
-      if (subTab === '모자·특수' || subTab === '전신' || subTab === '악세사리') {
+      if (subTab === '전신' || subTab === '악세사리') {
         await options.first().click();
       }
     }
@@ -163,16 +162,14 @@ async function checkKit(browser, viewport, kit) {
     await tab('악세사리').click();
     await sheet.getByRole('radio', { name: '없음', exact: true }).click();
 
-    // Male bald + headset prohibition
+    // Male merged accessory (hats/special hair inside accessory: hides hair, single-select with headset/glasses)
     if (kit.id === 'male') {
-      await tab('머리').click();
-      await tab('모자·특수').click();
-      await sheet.getByRole('radio', { name: '대머리', exact: true }).click();
       await tab('의상').click();
       await tab('악세사리').click();
-      await sheet.getByTestId('avatar-choice-disabled').waitFor();
-      await tab('머리').click();
-      await tab('모자·특수').click();
+      await sheet.getByRole('radio', { name: '대머리', exact: true }).click();
+      await sheet.getByTestId('hidden-dot-hair').waitFor();
+      await sheet.getByRole('radio', { name: '헤드셋', exact: true }).click();
+      assert.equal(await sheet.getByTestId('hidden-dot-hair').count(), 0);
       await sheet.getByRole('radio', { name: '없음', exact: true }).click();
     }
 

@@ -51,10 +51,10 @@ test('wardrobe catalog counts and defaults match 캐릭터 옷입히기 spec', (
   const maleGroups = studioParts({ kit: 'male', studio: {} });
   const femaleGroups = studioParts({ kit: 'female', studio: {} });
 
-  // Male: 76 PNGs = 2 base (body + face) + 74 selectable parts
+  // Male: 76 PNGs = 2 base (body + face) + 74 selectable parts (hat merged into accessory)
   assert.equal(maleGroups.bang.length, 9);
   assert.equal(maleGroups.side.length, 7);
-  assert.equal(maleGroups.hat.length, 3);
+  assert.equal(maleGroups.hat.length, 0);
   assert.equal(maleGroups.top.length, 14);
   assert.equal(maleGroups.bottom.length, 7);
   assert.equal(maleGroups.outfit.length, 6);
@@ -63,7 +63,7 @@ test('wardrobe catalog counts and defaults match 캐릭터 옷입히기 spec', (
   assert.equal(maleGroups.brow.length, 3);
   assert.equal(maleGroups.mouth.length, 8);
   assert.equal(maleGroups.blush.length, 4);
-  assert.equal(maleGroups.accessory.length, 3);
+  assert.equal(maleGroups.accessory.length, 6);
 
   // Female: 96 PNGs = 3 base (body + face1 + face2) + 93 selectable parts
   assert.equal(femaleGroups.bang.length, 9);
@@ -114,7 +114,7 @@ test('wardrobe catalog counts and defaults match 캐릭터 옷입히기 spec', (
 });
 
 test('tab structure and required sections follow spec', () => {
-  assert.deepEqual(subSectionsFor('hair', 'male'), ['bang', 'side', 'hat']);
+  assert.deepEqual(subSectionsFor('hair', 'male'), ['bang', 'side']);
   assert.deepEqual(subSectionsFor('hair', 'female'), ['bang', 'side']);
   assert.deepEqual(subSectionsFor('clothes', 'male'), ['top', 'bottom', 'outfit', 'shoe', 'accessory']);
   assert.deepEqual(subSectionsFor('face', 'female'), ['eye', 'brow', 'mouth', 'blush']);
@@ -216,31 +216,35 @@ test('male and female layer stacks follow exact spec ordering and auto-face bind
 });
 
 test('non-destructive hide/restore and auto-unhide rules work for hat, outfit, and clown nose', () => {
-  // 1) Male hat hides bang & side, restores on clear, auto-removes hat when picking bang/side
+  // 1) Male hat (now inside accessory) hides bang & side, renders at hat layer above face, restores on clear, auto-removes on hair pick
   let male = applyPartSelection(studioDefault(0, 'male'), 'bang', 'male-bang-05');
   male = applyPartSelection(male, 'side', 'male-side-04');
-  male = applyPartSelection(male, 'hat', 'male-hat-beret');
+  male = applyPartSelection(male, 'accessory', 'male-hat-beret');
   assert.equal(isHairHiddenByHat(male), true);
   assert.equal(getHiddenSections(male).has('bang'), true);
   assert.equal(getHiddenSections(male).has('side'), true);
   assert.equal(male.studio.bang, 'male-bang-05');
   assert.equal(male.studio.side, 'male-side-04');
+  assert.equal(male.studio.hat, null);
+  assert.equal(male.studio.accessory, 'male-hat-beret');
   assert.ok(getHiddenStatusLines(male, '남자')[0].includes('앞머리·옆머리 잠시 숨김'));
 
   const hatTiles = getAvatarLayerTiles(male);
   assert.equal(hatTiles.some((t) => t.uri === maleCatalog.groups.bang[4].art.uri), false);
   assert.equal(hatTiles.some((t) => t.uri === maleCatalog.groups.side[3].art.uri), false);
+  const beretPart = maleCatalog.groups.accessory.find((p) => p.id === 'male-hat-beret');
   const faceIdx = hatTiles.findIndex((t) => t.uri === maleCatalog.faces['face-01'].uri);
-  const hatIdx = hatTiles.findIndex((t) => t.uri === maleCatalog.groups.hat[0].art.uri);
-  assert.ok(hatIdx > faceIdx, 'male hat must render above face');
+  const hatIdx = hatTiles.findIndex((t) => t.uri === beretPart.art.uri);
+  const eyeIdx = hatTiles.findIndex((t) => t.uri === maleCatalog.groups.eye[0].art.uri);
+  assert.ok(hatIdx > faceIdx && hatIdx < eyeIdx, 'male hat accessory must render above face and below eye');
 
-  const hatCleared = applyPartSelection(male, 'hat', null);
+  const hatCleared = applyPartSelection(male, 'accessory', null);
   assert.equal(isHairHiddenByHat(hatCleared), false);
   assert.equal(hatCleared.studio.bang, 'male-bang-05');
   assert.equal(hatCleared.studio.side, 'male-side-04');
 
   const autoUnhidHair = applyPartSelection(male, 'bang', 'male-bang-02');
-  assert.equal(autoUnhidHair.studio.hat, null);
+  assert.equal(autoUnhidHair.studio.accessory, null);
   assert.equal(autoUnhidHair.studio.bang, 'male-bang-02');
 
   // 2) Full outfit hides top & bottom, restores on clear, auto-removes when picking top/bottom
@@ -271,31 +275,34 @@ test('non-destructive hide/restore and auto-unhide rules work for hat, outfit, a
   assert.equal(pickedMouth.studio.mouth, 'mouth-03');
 });
 
-test('male bald + headset prohibition and randomizer constraints', () => {
+test('unified male accessory single-select, legacy hat migration, and randomizer constraints', () => {
+  // Selecting bald replaces headset in the single accessory slot (mutually exclusive)
   let male = applyPartSelection(studioDefault(0, 'male'), 'accessory', 'male-acc-headset');
   assert.equal(male.studio.accessory, 'male-acc-headset');
 
-  male = applyPartSelection(male, 'hat', 'male-hat-bald');
+  male = applyPartSelection(male, 'accessory', 'male-hat-bald');
   assert.equal(isBaldActive(male), true);
-  assert.equal(male.studio.accessory, null);
-  assert.equal(isPartDisabled(male, 'accessory', 'male-acc-headset'), true);
-  assert.equal(isPartDisabled(male, 'accessory', 'male-acc-glasses'), false);
+  assert.equal(male.studio.accessory, 'male-hat-bald');
+  assert.equal(male.studio.hat, null);
+  assert.equal(isPartDisabled(male, 'accessory', 'male-acc-headset'), false);
 
-  const triedHeadset = applyPartSelection(male, 'accessory', 'male-acc-headset');
-  assert.equal(triedHeadset.studio.accessory, null);
+  // Switching back to headset replaces bald seamlessly
+  male = applyPartSelection(male, 'accessory', 'male-acc-headset');
+  assert.equal(isBaldActive(male), false);
+  assert.equal(male.studio.accessory, 'male-acc-headset');
 
-  const unbald = applyPartSelection(male, 'hat', null);
-  assert.equal(unbald.studio.accessory, null);
+  // Legacy saved state migration: hat-only moves into accessory; hat+accessory keeps single accessory and clears hat
+  const migratedHatOnly = resolveStudioLook({ kit: 'male', studio: { hat: 'male-hat-beret' } }, 0);
+  assert.equal(migratedHatOnly.studio.accessory, 'male-hat-beret');
+  assert.equal(migratedHatOnly.studio.hat, null);
+  assert.equal(isHairHiddenByHat(migratedHatOnly), true);
 
-  let beret = applyPartSelection(studioDefault(0, 'male'), 'hat', 'male-hat-beret');
-  beret = applyPartSelection(beret, 'accessory', 'male-acc-headset');
-  assert.equal(beret.studio.hat, 'male-hat-beret');
-  assert.equal(beret.studio.accessory, 'male-acc-headset');
-
-  let shortcut = applyPartSelection(studioDefault(0, 'male'), 'hat', 'male-hat-shortcut');
-  shortcut = applyPartSelection(shortcut, 'accessory', 'male-acc-headset');
-  assert.equal(shortcut.studio.hat, 'male-hat-shortcut');
-  assert.equal(shortcut.studio.accessory, 'male-acc-headset');
+  const migratedBoth = resolveStudioLook(
+    { kit: 'male', studio: { hat: 'male-hat-beret', accessory: 'male-acc-glasses' } },
+    0,
+  );
+  assert.equal(migratedBoth.studio.accessory, 'male-acc-glasses');
+  assert.equal(migratedBoth.studio.hat, null);
 
   let seed = 1;
   const rng = () => {
@@ -304,7 +311,7 @@ test('male bald + headset prohibition and randomizer constraints', () => {
   };
   for (let i = 0; i < 250; i++) {
     const randMale = randomizeStudioLook('male', rng);
-    assert.ok(!(randMale.studio.hat === 'male-hat-bald' && randMale.studio.accessory === 'male-acc-headset'));
+    assert.equal(randMale.studio.hat, null);
     const randFemale = randomizeStudioLook('female', rng);
     assert.ok(Boolean(randFemale.studio.side));
     assert.ok(Boolean(randFemale.studio.eye));

@@ -96,27 +96,7 @@
         "face": "face-01"
       }
     ],
-    "hat": [
-      {
-        "id": "male-hat-beret",
-        "label": "군인 베레모",
-        "named": true,
-        "hideHair": true
-      },
-      {
-        "id": "male-hat-bald",
-        "label": "대머리",
-        "named": true,
-        "hideHair": true,
-        "isBald": true
-      },
-      {
-        "id": "male-hat-shortcut",
-        "label": "숏컷",
-        "named": true,
-        "hideHair": true
-      }
-    ],
+    "hat": [],
     "eye": [
       {
         "id": "male-eye-01",
@@ -358,6 +338,25 @@
         "label": "삐에로 코",
         "named": true,
         "hideMouth": true
+      },
+      {
+        "id": "male-hat-beret",
+        "label": "군인 베레모",
+        "named": true,
+        "hideHair": true
+      },
+      {
+        "id": "male-hat-bald",
+        "label": "대머리",
+        "named": true,
+        "hideHair": true,
+        "isBald": true
+      },
+      {
+        "id": "male-hat-shortcut",
+        "label": "숏컷",
+        "named": true,
+        "hideHair": true
       }
     ]
   }

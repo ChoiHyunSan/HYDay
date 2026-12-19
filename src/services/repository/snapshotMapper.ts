@@ -66,9 +66,14 @@ function serializeLook(look?: AvatarLook): Record<string, string> | undefined {
   if (!look?.studio) return undefined;
   const out: Record<string, string> = {};
   for (const key of STUDIO_KEYS) {
+    if (key === 'hat') continue;
     const val = look.studio[key];
     if (typeof val === 'string') out[key] = val;
     else if (val === null && NULLABLE_STUDIO_KEYS.has(key)) out[key] = '';
+  }
+  const legacyHat = typeof look.studio.hat === 'string' && look.studio.hat ? look.studio.hat : undefined;
+  if (legacyHat && !out.accessory) {
+    out.accessory = legacyHat;
   }
   return Object.keys(out).length ? out : undefined;
 }
@@ -77,12 +82,14 @@ function deserializeLook(kit: AvatarKit, raw?: Record<string, string>): AvatarLo
   if (!raw || typeof raw !== 'object' || Object.keys(raw).length === 0) return undefined;
   if (!raw.eye || !raw.mouth) return undefined;
   const opt = (key: string) => (key in raw ? (raw[key] ? raw[key] : null) : undefined);
+  const legacyHat = raw.hat ? raw.hat : undefined;
+  const accessory = raw.accessory ? raw.accessory : legacyHat ?? (opt('accessory') ?? (legacyHat === undefined && 'hat' in raw ? null : undefined));
   return {
     kit,
     studio: {
       bang: opt('bang'),
       side: opt('side'),
-      hat: opt('hat'),
+      hat: null,
       eye: raw.eye,
       brow: opt('brow'),
       mouth: raw.mouth,
@@ -91,7 +98,7 @@ function deserializeLook(kit: AvatarKit, raw?: Record<string, string>): AvatarLo
       bottom: opt('bottom'),
       outfit: opt('outfit'),
       shoe: opt('shoe'),
-      accessory: opt('accessory'),
+      accessory,
     },
   };
 }

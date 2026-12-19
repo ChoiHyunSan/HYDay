@@ -642,17 +642,20 @@ async function verify(browser, viewport, capture) {
     await dialog.getByTestId('avatar-choice-hidden').waitFor();
     await dialog.getByRole('radio', { name: '상의 2', exact: true }).click();
     assert.equal(await dialog.getByTestId('hidden-dot-top').count(), 0);
-    // Male kit edit + bald/headset rule
+    // Male kit edit + unified accessory (hat/special hair moved into accessory, single-select, auto-unhide on hair pick)
     await dialog.getByRole('button', { name: '남자', exact: true }).click();
-    await dialog.getByRole('tab', { name: '머리', exact: true }).click();
-    await dialog.getByRole('tab', { name: '모자·특수', exact: true }).click();
-    await dialog.getByRole('radio', { name: '대머리', exact: true }).click();
     await dialog.getByRole('tab', { name: '의상', exact: true }).click();
     await dialog.getByRole('tab', { name: '악세사리', exact: true }).click();
-    await dialog.getByTestId('avatar-choice-disabled').waitFor();
+    await dialog.getByRole('radio', { name: '대머리', exact: true }).click();
+    await dialog.getByTestId('hidden-dot-hair').waitFor();
+    await dialog.getByRole('radio', { name: '헤드셋', exact: true }).click();
+    assert.equal(await dialog.getByTestId('hidden-dot-hair').count(), 0);
+    await dialog.getByRole('radio', { name: '군인 베레모', exact: true }).click();
+    await dialog.getByTestId('hidden-dot-hair').waitFor();
     await dialog.getByRole('tab', { name: '머리', exact: true }).click();
     await dialog.getByRole('tab', { name: '앞머리', exact: true }).click();
     await dialog.getByRole('radio', { name: '앞머리 3', exact: true }).click();
+    assert.equal(await dialog.getByTestId('hidden-dot-hair').count(), 0);
     // Background picker (없음 + 사과나무 언덕 + 우주 + 교실 + 겨울 + 고양이)
     await dialog.getByRole('button', { name: '배경', exact: true }).click();
     for (const [label, asset, expectedW] of [
