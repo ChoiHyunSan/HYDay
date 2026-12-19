@@ -50,7 +50,22 @@ Stage 1(공간 `PATCH` 409 충돌 방어, 계정별 코디·기기 설정 캐시
 
 ## 기능 확장 TODO
 
-### 5. 휴대폰 홈 화면 위젯 (Android AppWidget · iOS WidgetKit)
+### 5. 원격 푸시 알림 (파트너 활동 알림)
+- **목표**: 커플 공간에서 파트너가 새 콘텐츠를 남겼을 때 상대방 기기로 실시간 푸시 알림을 발송하고, 알림을 탭하면 해당 화면으로 바로 이동한다.
+- **발송 대상 이벤트 4종** (작성자 본인 제외, 같은 공간의 파트너 기기 토큰으로만 발송):
+  1. **데이로그 등록** (`POST /v1/spaces/:spaceId/daylogs`): `"<이름>님이 새 데이로그를 올렸어요."` → 데이로그 상세/탭 이동
+  2. **댓글 등록** (`POST /v1/spaces/:spaceId/daylogs/:id/comments`): `"<이름>님이 댓글을 남겼어요: <미리보기>"` → 해당 데이로그 댓글 시트 이동
+  3. **캘린더 신규 일정 등록** (`POST /v1/spaces/:spaceId/schedules`): `"<이름>님이 새 일정을 추가했어요: <일정 제목>"` → 캘린더 해당 날짜 이동
+  4. **신규 메모 추가** (`POST /v1/spaces/:spaceId/memos`): `"<이름>님이 새 메모를 추가했어요: <메모 제목>"` → 메모 탭/편집 이동
+- **사전 준비물 (1회 설정)**:
+  - **방식 A (직접 FCM v1, 권장 — EAS 불필요)**: Firebase Console에 `app.daytwo.mobile` 등록 → Android `google-services.json` (GitHub Secret `ANDROID_GOOGLE_SERVICES_JSON_BASE64`) + Firebase 서비스 계정 JSON (Cloudflare Worker Secret `FCM_SERVICE_ACCOUNT_JSON`). iOS는 추후 APNs `.p8` 키 추가.
+  - **방식 B (Expo Push Service)**: Firebase `google-services.json` + Expo 대시보드에 FCM v1 키 등록 + `app.json` `extra.eas.projectId` 설정.
+- **구현 범위**:
+  - **서버 (`daytwo-api`)**: `push_tokens(id, user_id, platform, token, updated_at)` 테이블 마이그레이션, `POST/DELETE /v1/push-tokens` API, 4개 쓰기 라우트에서 `ctx.waitUntil()`로 비동기 파트너 푸시 발송(만료 토큰 `UNREGISTERED` 자동 정리)
+  - **앱 (`도토리데이`)**: 로그인 후 알림 권한 요청·디바이스 토큰 등록(`POST /v1/push-tokens`), 로그아웃 시 토큰 해제, Android 알림 채널 설정, 알림 탭 시 딥링크 화면 이동, 설정 화면 내 푸시 알림 수신 토글
+- **완료 조건**: Android 실기기 2대(계정 A·B)에서 4개 이벤트 발생 시 상대 기기 백그라운드 푸시 수신 및 알림 탭 화면 이동 확인
+
+### 6. 휴대폰 홈 화면 위젯 (Android AppWidget · iOS WidgetKit)
 - **목표**: 앱을 열지 않고도 휴대폰 바탕화면(홈 화면)에서 커플 디데이, 커플 아바타·말풍선 한마디, 즐겨찾기 메모를 바로 확인하고 탭 시 해당 화면으로 이동한다.
 - **표시 후보 위젯**:
   - **디데이 · 커플 미니 위젯 (`2×2` / `4×2`)**: `N일째`, 커플 이름, 최신 말풍선 한마디, 합성된 커플 아바타 스냅샷 PNG
