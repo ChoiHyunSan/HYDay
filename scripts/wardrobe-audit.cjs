@@ -14,12 +14,12 @@ const kits = [
     selectedBang: 'male-bang-02',
     firstOutfit: '전신 1',
     catalog: [
-      ['머리', '앞머리', 10], // 없음 + 9
-      ['머리', '옆머리', 8],  // 없음 + 7
+      ['머리', '앞머리', 9],  // 필수 9
+      ['머리', '옆머리', 7],  // 필수 7
       ['머리', '모자·특수', 4], // 없음 + 3
       ['의상', '상의', 15],     // 없음 + 14
       ['의상', '하의', 8],      // 없음 + 7
-      ['의상', '전신', 5],      // 없음 + 4
+      ['의상', '전신', 7],      // 없음 + 6
       ['의상', '신발', 4],      // 없음 + 3
       ['의상', '악세사리', 4],  // 없음 + 3
       ['얼굴', '눈', 7],      // 필수 7
@@ -35,11 +35,11 @@ const kits = [
     selectedBang: 'bang-02',
     firstOutfit: '공주 드레스',
     catalog: [
-      ['머리', '앞머리', 10], // 없음 + 9
-      ['머리', '옆머리', 18], // 필수 18
+      ['머리', '앞머리', 9],  // 필수 9
+      ['머리', '옆머리', 19], // 필수 19
       ['의상', '상의', 13],     // 없음 + 12
       ['의상', '하의', 11],     // 없음 + 10
-      ['의상', '전신', 7],      // 없음 + 6
+      ['의상', '전신', 9],      // 없음 + 8
       ['의상', '신발', 5],      // 없음 + 4
       ['의상', '악세사리', 8],  // 없음 + 7
       ['얼굴', '눈', 7],      // 필수 7
@@ -140,17 +140,17 @@ async function checkKit(browser, viewport, kit) {
       }
     }
 
-    // Non-destructive full outfit -> hidden dot & badge -> restore
+    // Non-destructive full outfit -> hidden dot & badge -> restore (no hidden status banner text)
     await tab('의상').click();
     await tab('전신').click();
     await sheet.getByRole('radio', { name: kit.firstOutfit, exact: true }).click();
-    await sheet.getByTestId('wardrobe-hidden-status').waitFor();
+    assert.equal(await sheet.getByTestId('wardrobe-hidden-status').count(), 0);
     await sheet.getByTestId('hidden-dot-top').waitFor();
     await tab('상의').click();
     await sheet.getByTestId('avatar-choice-hidden').waitFor();
     await tab('전신').click();
     await sheet.getByRole('radio', { name: '없음', exact: true }).click();
-    assert.equal(await sheet.getByTestId('wardrobe-hidden-status').count(), 0);
+    assert.equal(await sheet.getByTestId('hidden-dot-top').count(), 0);
 
     // Non-destructive clown nose -> hides mouth -> restore
     await tab('의상').click();

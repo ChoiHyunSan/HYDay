@@ -24,7 +24,7 @@ export * from './avatarRules';
 
 export const STAGE_EXPORT_WIDTH = 1080;
 export const STAGE_EXPORT_HEIGHT = 555;
-export const STAGE_CREAM_BG = '#F8F1E3';
+export const STAGE_CREAM_BG = '#FFFFFF';
 
 const tileSourceCache = new Map<string, { uri: string }>();
 const tileStyleCache = new WeakMap<Tile, ImageStyle>();

@@ -48,7 +48,6 @@ import {
   StudioAvatar,
   applyPartSelection,
   getHiddenSections,
-  getHiddenStatusLines,
   getSectionRuleHint,
   isPartDisabled,
   isRequiredSection,
@@ -416,10 +415,6 @@ export function AvatarDressing({
 
   const baseline = resolveSet(outfitSet);
   const lookDirty = !sameStage(draft, baseline);
-  const hiddenStatusLines = [
-    ...getHiddenStatusLines(draft[side], side === 'male' ? '남자' : '여자'),
-    ...getHiddenStatusLines(draft[side === 'male' ? 'female' : 'male'], side === 'male' ? '여자' : '남자'),
-  ];
   const ruleHint = mainTab === 'background' ? undefined : getSectionRuleHint(activeSection);
 
   function showOpeningOption(option: OpeningOption | undefined) {
@@ -694,14 +689,6 @@ export function AvatarDressing({
           );
         })}
       </View>
-
-      {hiddenStatusLines.length > 0 && (
-        <View style={styles.hiddenStatusBar} testID="wardrobe-hidden-status">
-          <Text numberOfLines={1} ellipsizeMode="tail" style={styles.hiddenStatusText}>
-            {hiddenStatusLines[0]}
-          </Text>
-        </View>
-      )}
 
       <View style={styles.toolBar}>
         {([
@@ -1203,19 +1190,6 @@ const styles = StyleSheet.create({
   canvasWrap: {
     position: 'absolute',
     bottom: 0,
-  },
-  hiddenStatusBar: {
-    alignSelf: 'stretch',
-    backgroundColor: AMBER_SOFT,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    alignItems: 'center',
-  },
-  hiddenStatusText: {
-    fontFamily: fonts.body,
-    fontSize: 11.5,
-    color: AMBER_INK,
   },
   toolBar: {
     flexDirection: 'row',

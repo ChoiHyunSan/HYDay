@@ -52,9 +52,8 @@ export function sectionLabel(section: StudioSection): string {
   return studioSections.find(([key]) => key === section)?.[1] ?? section;
 }
 
-export function isRequiredSection(kit: AvatarKit, section: StudioSection): boolean {
-  if (section === 'eye' || section === 'mouth') return true;
-  return kit === 'female' && section === 'side';
+export function isRequiredSection(_kit: AvatarKit, section: StudioSection): boolean {
+  return section === 'eye' || section === 'mouth' || section === 'bang' || section === 'side';
 }
 
 export type Tile = { x: number; y: number; width: number; height: number; uri: string };
@@ -288,14 +287,14 @@ export function randomizeStudioLook(kit: AvatarKit, rng: () => number = Math.ran
   const accessory =
     eligibleAccessories.length > 0 && rng() < 0.5 ? pickRandom(eligibleAccessories, rng).id : null;
 
-  const sideList = catalog.groups.side;
-  const side = kit === 'female' ? pickRandom(sideList, rng).id : pickOptional('side', 0.85);
+  const side = pickRandom(catalog.groups.side, rng).id;
+  const bang = pickRandom(catalog.groups.bang, rng).id;
 
   return resolveStudioLook(
     {
       kit,
       studio: {
-        bang: pickOptional('bang', 0.85),
+        bang,
         side,
         hat,
         top: pickOptional('top', 0.9),

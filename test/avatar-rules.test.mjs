@@ -51,13 +51,13 @@ test('wardrobe catalog counts and defaults match 캐릭터 옷입히기 spec', (
   const maleGroups = studioParts({ kit: 'male', studio: {} });
   const femaleGroups = studioParts({ kit: 'female', studio: {} });
 
-  // Male: 74 PNGs = 2 base (body + face) + 72 selectable parts
+  // Male: 76 PNGs = 2 base (body + face) + 74 selectable parts
   assert.equal(maleGroups.bang.length, 9);
   assert.equal(maleGroups.side.length, 7);
   assert.equal(maleGroups.hat.length, 3);
   assert.equal(maleGroups.top.length, 14);
   assert.equal(maleGroups.bottom.length, 7);
-  assert.equal(maleGroups.outfit.length, 4);
+  assert.equal(maleGroups.outfit.length, 6);
   assert.equal(maleGroups.shoe.length, 3);
   assert.equal(maleGroups.eye.length, 7);
   assert.equal(maleGroups.brow.length, 3);
@@ -65,13 +65,13 @@ test('wardrobe catalog counts and defaults match 캐릭터 옷입히기 spec', (
   assert.equal(maleGroups.blush.length, 4);
   assert.equal(maleGroups.accessory.length, 3);
 
-  // Female: 93 PNGs = 3 base (body + face1 + face2) + 90 selectable parts
+  // Female: 96 PNGs = 3 base (body + face1 + face2) + 93 selectable parts
   assert.equal(femaleGroups.bang.length, 9);
-  assert.equal(femaleGroups.side.length, 18);
+  assert.equal(femaleGroups.side.length, 19);
   assert.equal(femaleGroups.hat.length, 0);
   assert.equal(femaleGroups.top.length, 12);
   assert.equal(femaleGroups.bottom.length, 10);
-  assert.equal(femaleGroups.outfit.length, 6);
+  assert.equal(femaleGroups.outfit.length, 8);
   assert.equal(femaleGroups.shoe.length, 4);
   assert.equal(femaleGroups.eye.length, 7);
   assert.equal(femaleGroups.brow.length, 3);
@@ -122,15 +122,23 @@ test('tab structure and required sections follow spec', () => {
 
   assert.equal(isRequiredSection('male', 'eye'), true);
   assert.equal(isRequiredSection('male', 'mouth'), true);
-  assert.equal(isRequiredSection('male', 'side'), false);
+  assert.equal(isRequiredSection('male', 'bang'), true);
+  assert.equal(isRequiredSection('male', 'side'), true);
+  assert.equal(isRequiredSection('female', 'bang'), true);
   assert.equal(isRequiredSection('female', 'side'), true);
-  assert.equal(isRequiredSection('female', 'bang'), false);
 
   // Required parts cannot be cleared
   const female = studioDefault(1, 'female');
+  assert.equal(applyPartSelection(female, 'bang', null).studio.bang, 'bang-01');
   assert.equal(applyPartSelection(female, 'side', null).studio.side, 'side-01');
   assert.equal(applyPartSelection(female, 'eye', null).studio.eye, 'eye-01');
   assert.equal(applyPartSelection(female, 'mouth', null).studio.mouth, 'mouth-01');
+  const male = studioDefault(0, 'male');
+  assert.equal(applyPartSelection(male, 'bang', null).studio.bang, 'male-bang-01');
+  assert.equal(applyPartSelection(male, 'side', null).studio.side, 'male-side-01');
+  // side-19 (옆머리 2-12) binds to face-02
+  const femaleSide19 = resolveStudioLook({ kit: 'female', studio: { side: 'side-19' } }, 1);
+  assert.equal(getAvatarLayers(femaleSide19).find((layer) => layer.slot === 'face')?.tile.uri, femaleCatalog.faces['face-02'].uri);
 });
 
 test('male and female layer stacks follow exact spec ordering and auto-face binding', () => {

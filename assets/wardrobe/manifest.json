@@ -164,6 +164,11 @@
         "id": "side-18",
         "label": "옆머리 2-11",
         "face": "face-02"
+      },
+      {
+        "id": "side-19",
+        "label": "옆머리 2-12",
+        "face": "face-02"
       }
     ],
     "hat": [],
@@ -392,6 +397,16 @@
       {
         "id": "outfit-06",
         "label": "삐에로 옷",
+        "named": true
+      },
+      {
+        "id": "outfit-07",
+        "label": "교복 하복",
+        "named": true
+      },
+      {
+        "id": "outfit-08",
+        "label": "교복 동복",
         "named": true
       }
     ],

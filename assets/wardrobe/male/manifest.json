@@ -317,6 +317,14 @@
       {
         "id": "male-outfit-04",
         "label": "전신 4"
+      },
+      {
+        "id": "male-outfit-05",
+        "label": "전신 5"
+      },
+      {
+        "id": "male-outfit-06",
+        "label": "전신 6"
       }
     ],
     "shoe": [
