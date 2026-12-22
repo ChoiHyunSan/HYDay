@@ -42,11 +42,20 @@ test('app.config.js builds distinct production and demo Android configs with ver
       ),
     );
 
+    process.env.ANDROID_GOOGLE_SERVICES_FILE = './app.json';
+    const prodWithFirebase = appConfig({ config: { ...appJson.expo, version: '1.2.3' } });
+    assert.equal(prodWithFirebase.android.googleServicesFile, './app.json');
+    process.env.ANDROID_GOOGLE_SERVICES_FILE = './non-existent-google-services.json';
+    const prodWithoutFirebase = appConfig({ config: { ...appJson.expo, version: '1.2.3' } });
+    assert.equal(prodWithoutFirebase.android.googleServicesFile, undefined);
+    delete process.env.ANDROID_GOOGLE_SERVICES_FILE;
+
     process.env.EXPO_PUBLIC_APP_VARIANT = 'demo';
     const demo = appConfig({ config: { ...appJson.expo, version: '1.2.3' } });
     assert.equal(demo.name, '하이데이 데모');
     assert.equal(demo.scheme, 'hyday-demo');
     assert.equal(demo.android.package, 'app.daytwo.mobile.demo');
+    assert.equal(demo.android.googleServicesFile, undefined);
     assert.equal(demo.android.versionCode, 1_002_003);
     assert.ok(demo.plugins.includes(withAndroidReleaseSigning));
     assert.equal(

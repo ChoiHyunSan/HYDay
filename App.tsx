@@ -1,6 +1,6 @@
 import { useFonts } from 'expo-font';
 import { ArrowLeft, Calendar, CircleUserRound, Home, Image as ImageIcon, List, Search, Settings } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, BackHandler, Platform, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -23,6 +23,7 @@ import { StartupScreen } from './src/features/startup/StartupScreen';
 import { daytwoApi, type AuthSession } from './src/services/api/daytwoApi';
 import { signOutGoogle } from './src/services/auth/googleAuth';
 import { setRemoteMediaResolver } from './src/services/media/remoteMediaResolver';
+import { obtainDevicePushToken, subscribePushResponses, type PushRoute } from './src/services/push/pushNotifications';
 import { scheduleReminders } from './src/services/reminders/reminders';
 import { defaultJournalRepository } from './src/services/repository/localJournalRepository';
 import { remoteJournalRepository } from './src/services/repository/remoteJournalRepository';
@@ -49,11 +50,13 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
   const [authReady, setAuthReady] = useState(!isRemoteEnabled);
   const [session, setSession] = useState<AuthSession | null>(null);
   const [startupFinished, setStartupFinished] = useState(false);
+  const pushTokenRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!isRemoteEnabled) return;
     let alive = true;
     daytwoApi.setUnauthorizedHandler(() => {
+      pushTokenRef.current = null;
       remoteJournalRepository.reset();
       setSession(null);
     });
@@ -130,6 +133,53 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
       state.remove();
     };
   }, []);
+
+  useEffect(() => {
+    if (!isRemoteEnabled || !session) return;
+    let alive = true;
+    const syncPushToken = async () => {
+      const deviceToken = await obtainDevicePushToken();
+      if (!alive || !deviceToken || pushTokenRef.current === deviceToken.token) return;
+      try {
+        await daytwoApi.registerPushToken(deviceToken.token, deviceToken.platform);
+        if (alive) pushTokenRef.current = deviceToken.token;
+      } catch {
+        // Retry automatically on next launch or foreground resume.
+      }
+    };
+    void syncPushToken();
+    const stateSub = AppState.addEventListener('change', (value) => {
+      if (value === 'active') void syncPushToken();
+    });
+    const unsubscribePush = subscribePushResponses((route: PushRoute) => {
+      void refresh();
+      if (route.type === 'daylog' || route.type === 'comment') {
+        setPanel(undefined);
+        setSchedule(undefined);
+        setPhotoOwner('mine');
+        setPhotoTab('together');
+        setTab('photos');
+        setViewing({ id: route.daylogId, index: 0, reply: route.type === 'comment' });
+      } else if (route.type === 'schedule') {
+        setPanel(undefined);
+        setViewing(undefined);
+        setTab('calendar');
+        if (route.date) {
+          setCalendarFocus({ date: route.date, revision: Date.now() });
+        }
+      } else if (route.type === 'memo') {
+        setPanel(undefined);
+        setViewing(undefined);
+        setMemoCategory('전체');
+        setTab('memo');
+      }
+    });
+    return () => {
+      alive = false;
+      stateSub.remove();
+      unsubscribePush();
+    };
+  }, [session, refresh]);
 
   useEffect(() => {
     if (startupPending || loading || failed) return;
@@ -241,8 +291,11 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
 
   const handleLogout = useCallback(() => {
     setProfileMenu(false);
-    void daytwoApi
-      .logout()
+    const activeToken = pushTokenRef.current;
+    pushTokenRef.current = null;
+    const cleanupPush = activeToken ? daytwoApi.unregisterPushToken(activeToken).catch(() => {}) : Promise.resolve();
+    void cleanupPush
+      .then(() => daytwoApi.logout())
       .catch(() => {})
       .finally(() => {
         void signOutGoogle();

@@ -1,3 +1,5 @@
+const fs = require('node:fs');
+const path = require('node:path');
 const withAndroidReleaseSigning = require('./plugins/withAndroidReleaseSigning');
 
 function computeAndroidVersionCode(version, override) {
@@ -40,11 +42,16 @@ const appConfig = ({ config }) => {
     }
   }
 
+  const googleServicesCandidate = process.env.ANDROID_GOOGLE_SERVICES_FILE || './google-services.json';
+  const resolvedGoogleServices = path.resolve(__dirname, googleServicesCandidate);
+  const googleServicesFile = !isDemoVariant && fs.existsSync(resolvedGoogleServices) ? googleServicesCandidate : undefined;
+
   const baseConfig = {
     ...config,
     android: {
       ...config.android,
       versionCode,
+      ...(googleServicesFile ? { googleServicesFile } : {}),
     },
     plugins,
   };

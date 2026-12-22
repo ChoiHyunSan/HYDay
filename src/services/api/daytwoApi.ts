@@ -543,6 +543,22 @@ export class DayTwoApiClient {
     });
   }
 
+  // --- Push Notifications ---
+
+  registerPushToken(token: string, platform: 'android' | 'ios'): Promise<{ ok: true }> {
+    return this.requestJson('/v1/push-tokens', {
+      method: 'POST',
+      body: { token, platform },
+    });
+  }
+
+  unregisterPushToken(token: string): Promise<void> {
+    return this.requestVoid('/v1/push-tokens', {
+      method: 'DELETE',
+      body: { token },
+    });
+  }
+
   // --- Media ---
 
   requestMediaUploadUrl(spaceId: string, mimeType: string, byteSize: number): Promise<ApiUploadUrl> {

@@ -13,6 +13,7 @@ coverage/
 *.keystore
 *.mobileprovision
 *.p12
+google-services.json
 
 # OS and IDE metadata
 .DS_Store

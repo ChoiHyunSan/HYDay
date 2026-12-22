@@ -361,3 +361,106 @@ test('native Google Sign-In adapter configures webClientId, returns idToken, and
   await auth.signOutGoogle();
   assert.equal(signedOut, 2);
 });
+
+test('native push notifications register channel, fetch device token, and dispatch deduplicated routes', async (t) => {
+  const platform = { OS: 'android' };
+  const channels = [];
+  let granted = false;
+  let grantedOnRequest = true;
+  let tokenData = 'fcm-device-token-abc123';
+  let throwToken = false;
+  let lastResponse = {
+    notification: {
+      request: {
+        identifier: 'cold-1',
+        content: { data: { type: 'daylog', daylogId: 'dl-1', date: '2026-12-22' } },
+      },
+    },
+  };
+  let listener;
+  let removed = 0;
+
+  t.mock.module('react-native', { exports: { Platform: platform } });
+  t.mock.module('expo-notifications', {
+    exports: {
+      AndroidImportance: { HIGH: 'high' },
+      setNotificationChannelAsync: async (id, cfg) => { channels.push({ id, ...cfg }); },
+      getPermissionsAsync: async () => ({ granted }),
+      requestPermissionsAsync: async () => { granted = grantedOnRequest; return { granted }; },
+      getDevicePushTokenAsync: async () => {
+        if (throwToken) throw new Error('play services unavailable');
+        return { data: tokenData };
+      },
+      getLastNotificationResponseAsync: async () => lastResponse,
+      addNotificationResponseReceivedListener: (cb) => {
+        listener = cb;
+        return { remove: () => { removed += 1; } };
+      },
+    },
+  });
+
+  const hook = registerHooks({
+    resolve(specifier, context, next) {
+      if (specifier === './pushNotifications' && context.parentURL?.endsWith('/src/services/push/pushNotifications.native.ts')) {
+        return next('./pushNotifications.ts', context);
+      }
+      return next(specifier, context);
+    },
+  });
+  t.after(() => hook.deregister());
+
+  const push = await import('../src/services/push/pushNotifications.native.ts');
+  assert.deepEqual(await push.obtainDevicePushToken(), { token: 'fcm-device-token-abc123', platform: 'android' });
+  assert.deepEqual(channels[0], {
+    id: push.PARTNER_PUSH_CHANNEL_ID,
+    name: '파트너 활동 알림',
+    importance: 'high',
+    sound: 'default',
+  });
+
+  // Already granted + iOS skips Android channel creation
+  platform.OS = 'ios';
+  assert.deepEqual(await push.obtainDevicePushToken(), { token: 'fcm-device-token-abc123', platform: 'ios' });
+  assert.equal(channels.length, 1);
+
+  // Empty token, denied permission, and bridge error all resolve cleanly to null
+  tokenData = '   ';
+  assert.equal(await push.obtainDevicePushToken(), null);
+  tokenData = 123;
+  assert.equal(await push.obtainDevicePushToken(), null);
+  tokenData = 'ok-token';
+  granted = false;
+  grantedOnRequest = false;
+  assert.equal(await push.obtainDevicePushToken(), null);
+  granted = true;
+  throwToken = true;
+  assert.equal(await push.obtainDevicePushToken(), null);
+
+  // Response routing + cold-start deduplication
+  const received = [];
+  const unsub = push.subscribePushResponses((route) => received.push(route));
+  await new Promise(setImmediate);
+  assert.deepEqual(received, [{ type: 'daylog', daylogId: 'dl-1', date: '2026-12-22' }]);
+
+  // Duplicate identifier is ignored
+  listener(lastResponse);
+  assert.equal(received.length, 1);
+
+  // Valid routes for comment, schedule, memo, plus invalid/empty payloads
+  listener({ notification: { request: { identifier: 'r-2', content: { data: { type: 'comment', daylogId: 'dl-1', commentId: 'c-1' } } } } });
+  listener({ notification: { request: { identifier: 'r-3', content: { data: { type: 'schedule', scheduleId: 's-1', date: '2026-12-25' } } } } });
+  listener({ notification: { request: { content: { data: { type: 'memo', memoId: 'm-1' } } } } });
+  listener({ notification: { request: { identifier: 'r-bad', content: { data: { type: 'unknown' } } } } });
+  listener({ notification: { request: { identifier: 'r-empty', content: { data: { type: 'daylog' } } } } });
+  listener(null);
+
+  assert.deepEqual(received, [
+    { type: 'daylog', daylogId: 'dl-1', date: '2026-12-22' },
+    { type: 'comment', daylogId: 'dl-1', commentId: 'c-1' },
+    { type: 'schedule', scheduleId: 's-1', date: '2026-12-25' },
+    { type: 'memo', memoId: 'm-1' },
+  ]);
+
+  unsub();
+  assert.equal(removed, 1);
+});
