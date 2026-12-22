@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -401,8 +401,8 @@ test('native push notifications register channel, fetch device token, and dispat
 
   const hook = registerHooks({
     resolve(specifier, context, next) {
-      if (specifier === './pushNotifications' && context.parentURL?.endsWith('/src/services/push/pushNotifications.native.ts')) {
-        return next('./pushNotifications.ts', context);
+      if (specifier === './pushTypes' && context.parentURL?.endsWith('/src/services/push/pushNotifications.native.ts')) {
+        return next('./pushTypes.ts', context);
       }
       return next(specifier, context);
     },
@@ -410,6 +410,7 @@ test('native push notifications register channel, fetch device token, and dispat
   t.after(() => hook.deregister());
 
   const push = await import('../src/services/push/pushNotifications.native.ts');
+  assert.equal(push.PARTNER_PUSH_CHANNEL_ID, 'hyday-partner-activity');
   assert.deepEqual(await push.obtainDevicePushToken(), { token: 'fcm-device-token-abc123', platform: 'android' });
   assert.deepEqual(channels[0], {
     id: push.PARTNER_PUSH_CHANNEL_ID,
@@ -463,4 +464,30 @@ test('native push notifications register channel, fetch device token, and dispat
 
   unsub();
   assert.equal(removed, 1);
+});
+
+test('native platform files never runtime-import their own extensionless stem (Metro cycle guard)', () => {
+  const srcRoot = fileURLToPath(new URL('../src', import.meta.url));
+  const violations = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+        continue;
+      }
+      const match = /^(.+)\.native\.tsx?$/.exec(entry.name);
+      if (!match) continue;
+      const stem = match[1];
+      const source = readFileSync(full, 'utf8');
+      // Strip pure type-only imports (`import type { ... } from '...'`) which are erased at compile time
+      const runtimeOnly = source.replace(/import\s+type\s+[\s\S]*?from\s+['"][^'"]+['"];?/g, '');
+      const selfImport = new RegExp(`from\\s+['"]\\.\\/${stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"]`);
+      if (selfImport.test(runtimeOnly)) {
+        violations.push(`${full} runtime-imports './${stem}'`);
+      }
+    }
+  };
+  walk(srcRoot);
+  assert.deepEqual(violations, []);
 });

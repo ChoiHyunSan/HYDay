@@ -5,7 +5,7 @@ import {
   parsePushRoute,
   type DevicePushToken,
   type PushRoute,
-} from './pushNotifications';
+} from './pushTypes';
 
 export { PARTNER_PUSH_CHANNEL_ID, parsePushRoute };
 export type { DevicePushToken, PushRoute };
