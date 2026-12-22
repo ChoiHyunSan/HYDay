@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.0](https://github.com/ChoiHyunSan/HYDay/compare/v1.4.0...v1.5.0) (2026-12-22)
+
+
+### Features
+
+* **home:** remove duplicate D-day save button and expand upcoming milestones ([151bf47](https://github.com/ChoiHyunSan/HYDay/commit/151bf472e7548aa6cb6f5fb0db20f2f2d686947c))
+* **push:** add Android FCM push registration and notification routing ([7d867c4](https://github.com/ChoiHyunSan/HYDay/commit/7d867c4bd36715e2bc22e9302e09b95582aa8617))
+
+
+### Bug Fixes
+
+* **home:** make pull-to-refresh reliably accept touch gestures ([1040683](https://github.com/ChoiHyunSan/HYDay/commit/1040683218258ace3ebe27c0faee431c1784235d))
+
 ## [1.4.0](https://github.com/ChoiHyunSan/daytwo/compare/v1.3.0...v1.4.0) (2026-12-19)
 
 
