@@ -113,21 +113,24 @@ export const ZoomablePhoto = memo(function ZoomablePhoto({
 }) {
   const isVideo = Boolean(mime?.startsWith('video/'));
   const [zooming, setZooming] = useState(false);
+  const zoomedRef = useRef(false);
   const sizeRef = useRef({ width: 320, height: 400 });
   const scale = useRef(new Animated.Value(1)).current;
   const tx = useRef(new Animated.Value(0)).current;
   const ty = useRef(new Animated.Value(0)).current;
   const useNative = Platform.OS !== 'web';
 
-  // Pure 2-finger pinch zoom only (no tap/double-tap modal, never intercepts 1-finger scroll)
+  // Pure 2-finger pinch zoom only (activates only on real pinch start, never re-renders on 1-finger scroll/pull)
   const pinch = useMemo(
     () =>
       Gesture.Pinch()
         .runOnJS(true)
-        .onBegin(() => {
+        .onStart(() => {
+          zoomedRef.current = true;
           setZooming(true);
         })
         .onUpdate((event) => {
+          if (!zoomedRef.current) return;
           const clamped = Math.max(1, Math.min(3.5, event.scale));
           scale.setValue(clamped);
           const cx = sizeRef.current.width / 2;
@@ -137,6 +140,8 @@ export const ZoomablePhoto = memo(function ZoomablePhoto({
           ty.setValue((cy - event.focalY) * factor);
         })
         .onFinalize(() => {
+          if (!zoomedRef.current) return;
+          zoomedRef.current = false;
           Animated.parallel([
             Animated.spring(scale, { toValue: 1, speed: 24, bounciness: 0, useNativeDriver: useNative }),
             Animated.spring(tx, { toValue: 0, speed: 24, bounciness: 0, useNativeDriver: useNative }),
