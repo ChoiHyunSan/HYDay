@@ -8,13 +8,13 @@
 | --- | --- | --- |
 | CI | [.github/workflows/ci.yml](../.github/workflows/ci.yml) | `main` 푸시와 PR마다 타입 검사, 테스트·커버리지, 일반 앱 Expo 설정과 아바타 자산 무결성 검증 실행 |
 | Release Please | [.github/workflows/release-please.yml](../.github/workflows/release-please.yml) | Conventional Commits 기반으로 릴리즈 PR 생성·갱신, PR 머지 시 태그·GitHub Release 생성 후 APK 빌드 워크플로 호출 |
-| Build Android APK | [.github/workflows/build-android-apk.yml](../.github/workflows/build-android-apk.yml) | `main` 코드 푸시·수동 실행 시 일반 APK를 빌드하고 게시 설정에 따라 `latest`에 `daytwo-latest.apk`와 SHA-256 안내를 갱신한다. 정식 릴리즈에는 `daytwo-vX.Y.Z.apk`를 첨부한다. |
+| Build Android APK | [.github/workflows/build-android-apk.yml](../.github/workflows/build-android-apk.yml) | 일반 코드 푸시·수동 실행 시 APK를 빌드하고 `latest`를 갱신한다. Release Please 릴리즈 PR 머지 시 해당 태그 빌드 한 번으로 `daytwo-vX.Y.Z.apk`와 `daytwo-latest.apk`를 게시한다. |
 
 ## 버전 관리 흐름 (`release-please`)
 
 1. `main`에 Conventional Commits(`feat:`, `fix:`, `!` 등)로 커밋을 푸시한다.
 2. `Release Please` 워크플로가 `package.json`, `package-lock.json`, `app.json`(`expo.version`), `CHANGELOG.md`를 갱신하는 Release PR을 자동으로 유지한다.
-3. Release PR을 머지하면 `vX.Y.Z` 태그와 GitHub Release가 생성되고, `daytwo-vX.Y.Z.apk`가 릴리즈 에셋으로 자동 첨부된다.
+3. Release PR을 머지하면 `vX.Y.Z` 태그와 GitHub Release가 생성되고, Release Please가 호출한 빌드에서 `daytwo-vX.Y.Z.apk`를 릴리즈 에셋으로 첨부하고 같은 APK를 `latest`에 게시한다. 더 최신 APK가 이미 게시된 경우 태그 릴리즈만 유지한다.
 4. Android `versionCode`는 [app.config.js](../app.config.js)에서 `major * 1_000_000 + minor * 1_000 + patch`로 자동 계산된다.
 
 ## 수동 APK 빌드
@@ -29,6 +29,16 @@ npm run build:android:apk:demo
 ```
 
 데모 실행과 검증은 [로컬 데모 안내](demo-build.md)를 따른다. 이미 게시한 데모 APK는 기존 릴리즈에서 내려받을 수 있다.
+
+## 반복 빌드 속도
+
+2026-12-16~19 일반 APK 성공 빌드 4건의 전체 시간은 `5분 18초~6분 47초`, APK 생성 단계는 `3분 30초~4분 58초`였다. C++ 캐시는 복원되었으나 적중률이 `0%`였으며 2026-12-22 저장소 캐시 사용량은 약 `10.48GB`였다. [빌드 기록](https://github.com/ChoiHyunSan/daytwo/actions/workflows/build-android-apk.yml)
+
+- `setup-gradle`의 의존성·빌드 캐시와 Metro 변환 캐시를 재사용한다.
+- C++ 컴파일 캐시는 컴파일러 내용과 체크아웃 경로를 기준으로 재사용하고, OS·러너 아키텍처·ABI·의존성을 포함한 키로 복원한다. 새 컴파일 결과가 있을 때만 커밋 단위로 저장해 캐시 사용량을 억제하고 빌드마다 적중률을 기록한다.
+- 릴리즈 PR의 merge/squash 푸시에서는 일반 APK 빌드를 건너뛰고 Release Please가 호출하는 정식 빌드에서 단일 APK를 두 릴리즈에 사용한다. `latest` 게시를 직렬화한다.
+- R8, 리소스 축소, 서명, APK 무결성 검사는 기존 배포 빌드와 동일하게 수행한다.
+- 새 C++ 캐시 기준을 최초 적용한 빌드에서는 캐시를 생성하고, 이후 빌드의 `ccache -s` 적중률과 APK 생성 시간을 비교해 실제 개선량을 확인한다.
 
 ## 서명 키 시크릿
 

@@ -41,15 +41,19 @@ permissions:
 env:
   DAYTWO_ANDROID_ABIS: ${{ inputs.abis || 'arm64-v8a' }}
 
-concurrency:
-  group: build-android-apk-${{ inputs.release_tag || github.ref }}
-  cancel-in-progress: ${{ inputs.release_tag == '' && github.event_name == 'push' }}
-
 jobs:
   build:
     name: Build APK (production)
-    # Tagged releases are built by the Release Please caller.
-    if: "${{ inputs.release_tag != '' || github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'chore(main): release') }}"
+    # The Release Please caller builds both release-PR merges and squash merges.
+    if: >-
+      ${{ inputs.release_tag != '' || github.event_name != 'push' ||
+        (!startsWith(github.event.head_commit.message, 'chore(main): release') &&
+         !(startsWith(github.event.head_commit.message, 'Merge pull request ') &&
+           contains(github.event.head_commit.message, 'release-please--branches--main') &&
+           contains(github.event.head_commit.message, 'chore(main): release'))) }}
+    concurrency:
+      group: build-android-apk-${{ inputs.release_tag || github.ref }}
+      cancel-in-progress: ${{ inputs.release_tag == '' && github.event_name == 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -76,11 +80,17 @@ jobs:
       - name: Setup ccache for native C++ builds
         shell: bash
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ccache
+          if ! command -v ccache >/dev/null; then
+            if ! sudo apt-get install -y -qq ccache; then
+              sudo apt-get update -qq
+              sudo apt-get install -y -qq ccache
+            fi
+          fi
           mkdir -p "$HOME/.cache/ccache"
           {
             echo "CCACHE_DIR=$HOME/.cache/ccache"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+            echo "CCACHE_COMPILERCHECK=content"
             echo "CCACHE_MAXSIZE=500M"
             echo "CCACHE_COMPRESS=true"
             echo "CCACHE_SLOPPINESS=time_macros,include_file_mtime,include_file_ctime"
@@ -89,13 +99,14 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Restore shared ccache
-        uses: actions/cache@v6
+        id: ccache
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cache/ccache
-          key: ccache-${{ runner.os }}-${{ env.DAYTWO_ANDROID_ABIS }}-${{ hashFiles('package-lock.json') }}
+          key: ccache-v2-${{ runner.os }}-${{ runner.arch }}-${{ env.DAYTWO_ANDROID_ABIS }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
           restore-keys: |
-            ccache-${{ runner.os }}-${{ env.DAYTWO_ANDROID_ABIS }}-
-            ccache-${{ runner.os }}-
+            ccache-v2-${{ runner.os }}-${{ runner.arch }}-${{ env.DAYTWO_ANDROID_ABIS }}-${{ hashFiles('package-lock.json') }}-
+            ccache-v2-${{ runner.os }}-${{ runner.arch }}-${{ env.DAYTWO_ANDROID_ABIS }}-
 
       - name: Restore Metro transform cache
         uses: actions/cache@v6
@@ -132,6 +143,7 @@ jobs:
           fi
 
       - name: Build Android APK
+        id: apk
         shell: bash
         env:
           DAYTWO_BUILD_IN_PLACE: "1"
@@ -143,8 +155,11 @@ jobs:
           EXPO_PUBLIC_DEV_API_KEY: ${{ secrets.EXPO_PUBLIC_DEV_API_KEY }}
           EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
         run: |
+          ccache -z
           bash scripts/build-android-apk.sh production
           ccache -s || true
+          misses="$(ccache --print-stats | awk '$1 == "cache_miss" { print $2 }' || true)"
+          echo "ccache_misses=${misses:-0}" >> "$GITHUB_OUTPUT"
           ls -lh artifacts/android/
           {
             echo "### Android APK (production)"
@@ -168,6 +183,7 @@ jobs:
             artifacts/android/daytwo-v*.apk.sha256
           retention-days: 30
           if-no-files-found: error
+          compression-level: 0
 
       - name: Attach APK to tagged GitHub Release
         if: ${{ inputs.release_tag != '' }}
@@ -185,6 +201,14 @@ jobs:
           done
           exit 1
 
+      - name: Save updated ccache
+        if: ${{ steps.ccache.outputs.cache-hit != 'true' && steps.apk.outputs.ccache_misses > 0 }}
+        uses: actions/cache/save@v6
+        continue-on-error: true
+        with:
+          path: ~/.cache/ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+
       - name: Clean up temporary keystore
         if: always()
         shell: bash
@@ -193,7 +217,13 @@ jobs:
   publish-latest:
     name: Publish latest GitHub Release
     needs: build
-    if: ${{ inputs.release_tag == '' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release != false)) }}
+    if: >-
+      ${{ (inputs.release_tag != '' && github.ref == 'refs/heads/main') ||
+        (inputs.release_tag == '' && (github.event_name == 'push' ||
+          (github.event_name == 'workflow_dispatch' && inputs.publish_release != false))) }}
+    concurrency:
+      group: daytwo-android-publish-latest
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -211,9 +241,20 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_SHA: ${{ github.sha }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           set -euo pipefail
+          BUILD_SHA="$(git rev-parse HEAD)"
+          if [[ "$GITHUB_EVENT_NAME" != "workflow_dispatch" || -n "$RELEASE_TAG" ]]; then
+            latest_sha="$(git ls-remote origin refs/tags/latest | cut -f1)"
+            if [[ -n "$latest_sha" && "$latest_sha" != "$BUILD_SHA" ]]; then
+              comparison="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${BUILD_SHA}...${latest_sha}" --jq '.status')"
+              if [[ "$comparison" == "ahead" ]]; then
+                echo "A newer APK has already been published to latest."
+                exit 0
+              fi
+            fi
+          fi
           version="$(node -p "require('./app.json').expo.version")"
           short_sha="${BUILD_SHA:0:7}"
           commit_subject="$(git log -1 --pretty=%s)"
