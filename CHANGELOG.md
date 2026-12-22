@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.1](https://github.com/ChoiHyunSan/HYDay/compare/v1.5.0...v1.5.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **ux:** use native RefreshControl on mobile and stop 1-finger ZoomablePhoto re-renders ([1f56a52](https://github.com/ChoiHyunSan/HYDay/commit/1f56a5247e7f895f89d4e394cce44bee74e7a775))
+
 ## [1.5.0](https://github.com/ChoiHyunSan/HYDay/compare/v1.4.0...v1.5.0) (2026-12-22)
 
 
