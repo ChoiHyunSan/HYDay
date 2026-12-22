@@ -3,7 +3,7 @@
     "name": "하이데이",
     "slug": "hyday",
     "scheme": "hyday",
-    "version": "1.5.0",
+    "version": "1.5.1",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "backgroundColor": "#FFFFFF",
