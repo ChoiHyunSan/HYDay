@@ -72,3 +72,5 @@
 | 2026-12-22 | 개발 | `package.json`, `app.json`, `app.config.js`, `.github/workflows/build-android-apk.yml`, `scripts/build-android-apk.sh`, `../daytwo-api/` | 완료 | GitHub 저장소(`HYDay`, `HYDay-api`)·패키지명·Expo `slug`/`scheme`·APK 파일명(`hyday-*.apk`)·OpenAPI/문서 이름을 HYDay로 일괄 변경(기존 Android 패키지 `app.daytwo.mobile`과 Worker URL·R2 버킷은 무중단 유지) 후 양쪽 테스트를 통과했다. | - | Antigravity |
 
 | 2026-12-22 | 개발 | `.github/workflows/build-android-apk.yml`, `docs/release-ci.md`, `docs/specs/10-qa-build-ci.md` | 완료 | 기존 APK 빌드 4건(5분 18초~6분 47초), C++ 캐시 적중률 0% 및 릴리즈 머지 중복 빌드를 확인하고 캐시 갱신·단일 APK 게시를 개선했다. 실제 NDK arm64 캐시 적중과 결과 해시 일치, 워크플로 문법·게시 모의 시나리오·앱 타입 및 커버리지를 통과했으며 원격 빌드 시간은 푸시 후 확인한다. | - | Codex |
+
+| 2026-12-22 | 개발 | `src/shared/ui/PullToRefresh.tsx`, `src/shared/ui/ui.tsx`, `scripts/couple-demo-smoke.cjs`, `docs/specs/02-navigation-and-ux.md` | 완료 | 과도한 당김 거리와 웹 스크롤 터치 충돌을 수정하고 배포 설정 웹에서 20가지 제스처 조회 판정, 3개 모바일·태블릿 화면의 스크롤·탭 전환, 4개 해상도 스모크, 타입·25개 테스트 및 Android 릴리스 APK·iOS 번들 생성을 통과했다(네이티브 UI 제스처 확인은 Android 시스템 UI ANR 및 iOS 독립 실행 환경 미구성으로 남았다). | - | Codex |

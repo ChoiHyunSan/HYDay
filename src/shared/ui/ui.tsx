@@ -245,7 +245,7 @@ export function Sheet({
                         scrollEnabled={scrollEnabled}
                         {...scrollProps}
                         onScroll={onScroll}
-                        style={[ui.sheetScroll, fullHeight && ui.fullSheetScroll]}
+                        style={[ui.sheetScroll, fullHeight && ui.fullSheetScroll, scrollProps.style]}
                         keyboardShouldPersistTaps="always"
                         contentContainerStyle={[ui.sheetContent, compact && ui.sheetContentCompact, contentStyle]}
                       >

@@ -174,18 +174,40 @@ async function verify(browser, viewport, capture) {
       stageBox && bubbleBox && bubbleBox.y + bubbleBox.height > stageBox.y && bubbleBox.y + bubbleBox.height < stageBox.y + stageBox.height * 0.45,
       'Speech bubble must overlap the upper area of the home background stage',
     );
-    // Elastic pull-to-refresh physically pulls content down and springs back up
+    // Real touch input must trigger refresh, with short movement ignored.
     const ddayBeforePull = await button('함께한 날 편집').boundingBox();
     assert.ok(ddayBeforePull);
     const pullX = Math.round(viewport.width * 0.5);
     const pullStartY = Math.round(ddayBeforePull.y + 30);
-    await page.mouse.move(pullX, pullStartY);
-    await page.mouse.down();
-    await page.mouse.move(pullX, pullStartY + 130, { steps: 10 });
-    const ddayDuringPull = await button('함께한 날 편집').boundingBox();
-    assert.ok(ddayDuringPull && ddayDuringPull.y > ddayBeforePull.y + 25, 'PullToRefresh should physically translate content downward');
-    await page.mouse.up();
-    await page.waitForTimeout(1100);
+    const touchSession = await context.newCDPSession(page);
+    const refreshLoader = page.getByTestId('pull-to-refresh-loading');
+    const touch = (type, dy = 0) => touchSession.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: type === 'touchEnd' || type === 'touchCancel'
+        ? [] : [{ x: pullX, y: pullStartY + dy, id: 0 }],
+    });
+    const pull = async (distance, end = 'touchEnd') => {
+      await touch('touchStart');
+      for (let step = 1; step <= 10; step += 1) {
+        await touch('touchMove', distance * step / 10);
+      }
+      if (distance >= 100) {
+        const ddayDuringPull = await button('함께한 날 편집').boundingBox();
+        assert.ok(ddayDuringPull && ddayDuringPull.y > ddayBeforePull.y + 25, 'PullToRefresh should physically translate content downward');
+      }
+      await touch(end);
+    };
+    await pull(30);
+    await page.waitForTimeout(300);
+    assert.equal(await refreshLoader.count(), 0, 'A short pull must not refresh');
+    await pull(110, 'touchCancel');
+    await page.waitForTimeout(300);
+    assert.equal(await refreshLoader.count(), 0, 'A canceled pull must not refresh');
+    await pull(100);
+    await refreshLoader.waitFor({ state: 'visible' });
+    await refreshLoader.waitFor({ state: 'hidden' });
+    await touchSession.detach();
+    await page.waitForTimeout(300);
     const ddayAfterPull = await button('함께한 날 편집').boundingBox();
     assert.ok(
       ddayAfterPull && Math.abs(ddayAfterPull.y - ddayBeforePull.y) < 3,

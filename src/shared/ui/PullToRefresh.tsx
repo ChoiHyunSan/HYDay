@@ -10,11 +10,15 @@ import {
   View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  type ViewStyle,
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
 const primaryColor = '#B32859';
-const dragDeadZone = 18;
+const dragDeadZone = 12;
+const topTolerance = 6;
+const horizontalTolerance = 24;
+const pullResistance = 86;
 const triggerThreshold = 58;
 const holdHeight = 56;
 const maxPull = 104;
@@ -25,6 +29,7 @@ export type PullToRefreshRenderProps = {
     scrollEventThrottle: number;
     bounces: boolean;
     overScrollMode: 'never';
+    style?: ViewStyle;
   };
 };
 
@@ -35,10 +40,13 @@ const staticScrollProps = {
 };
 
 function rubberBand(rawDy: number) {
-  const effective = rawDy - dragDeadZone;
-  if (effective <= 0) return 0;
-  return maxPull * (1 - Math.exp(-effective / 140));
+  if (rawDy <= 0) return 0;
+  return maxPull * (1 - Math.exp(-rawDy / pullResistance));
 }
+
+const isWeb = Platform.OS === 'web';
+const webTopScrollStyle = { touchAction: 'pan-down pinch-zoom' } as ViewStyle;
+const webScrollStyle = { touchAction: 'pan-y pinch-zoom' } as ViewStyle;
 
 export function PullToRefresh({
   refreshing,
@@ -54,6 +62,7 @@ export function PullToRefresh({
   const [reduced, setReduced] = useState(() =>
     Platform.OS === 'web' && globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true,
   );
+  const [atTop, setAtTop] = useState(true);
   useEffect(() => {
     void AccessibilityInfo.isReduceMotionEnabled().then(setReduced);
     const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
@@ -122,16 +131,16 @@ export function PullToRefresh({
         .maxPointers(1)
         .shouldCancelWhenOutside(false)
         .activeOffsetY(dragDeadZone)
-        .failOffsetY(-8)
-        .failOffsetX([-16, 16])
-        .simultaneousWithExternalGesture(nativeScroll)
+        .failOffsetY(-dragDeadZone)
+        .failOffsetX([-horizontalTolerance, horizontalTolerance])
+        .simultaneousWithExternalGesture(...(isWeb ? [] : [nativeScroll]))
         .onBegin(() => {
-          // Only allow pull-to-refresh when the gesture actually begins at the top
-          startedAtTopRef.current = scrollOffsetY.current <= 1;
+          // A normal scroll that reaches the top cannot turn into a refresh.
+          startedAtTopRef.current = scrollOffsetY.current <= topTolerance;
         })
         .onStart(() => {
           const { enabled: active, refreshing: busy } = stateRef.current;
-          if (!active || busy || !startedAtTopRef.current || scrollOffsetY.current > 1) {
+          if (!active || busy || !startedAtTopRef.current || scrollOffsetY.current > topTolerance) {
             pullingRef.current = false;
             return;
           }
@@ -141,7 +150,11 @@ export function PullToRefresh({
         })
         .onUpdate((event) => {
           if (!pullingRef.current) return;
-          if (scrollOffsetY.current > 2) {
+          if (
+            scrollOffsetY.current > topTolerance ||
+            event.numberOfPointers > 1 ||
+            Math.abs(event.translationX) > Math.max(horizontalTolerance, event.translationY)
+          ) {
             pullingRef.current = false;
             lastPullEndRef.current = Date.now();
             pullY.setValue(0);
@@ -150,13 +163,13 @@ export function PullToRefresh({
           lastDyRef.current = event.translationY;
           pullY.setValue(rubberBand(event.translationY));
         })
-        .onEnd((event) => {
+        .onEnd((event, success) => {
           if (!pullingRef.current) return;
           pullingRef.current = false;
           lastPullEndRef.current = Date.now();
           const next = rubberBand(Math.max(event.translationY, lastDyRef.current));
-          const { onRefresh: trigger, reduced: reduceMotion } = stateRef.current;
-          if (next >= triggerThreshold && trigger) {
+          const { enabled: active, refreshing: busy, onRefresh: trigger, reduced: reduceMotion } = stateRef.current;
+          if (success && active && !busy && scrollOffsetY.current <= topTolerance && next >= triggerThreshold && trigger) {
             trigger();
             return;
           }
@@ -192,7 +205,10 @@ export function PullToRefresh({
 
   const handleScroll = useMemo(
     () => (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const wasAtTop = scrollOffsetY.current <= topTolerance;
       scrollOffsetY.current = event.nativeEvent.contentOffset.y;
+      const isAtTop = scrollOffsetY.current <= topTolerance;
+      if (isWeb && isAtTop !== wasAtTop) setAtTop(isAtTop);
     },
     [],
   );
@@ -218,6 +234,13 @@ export function PullToRefresh({
     extrapolate: 'clamp',
   });
 
+  // On web the browser owns the scroll recognizer. At the top, reserve the
+  // downward finger motion for the refresh gesture while keeping normal scrolling.
+  const scrollProps = isWeb && isActive
+    ? { ...staticScrollProps, style: atTop ? webTopScrollStyle : webScrollStyle }
+    : staticScrollProps;
+  const scrollContent = children({ onScroll: handleScroll, scrollProps });
+
   return (
     <GestureDetector gesture={pan}>
       <View ref={rootRef} style={styles.root}>
@@ -233,7 +256,7 @@ export function PullToRefresh({
         >
           <View style={styles.indicatorBadge}>
             {refreshing ? (
-              <ActivityIndicator size="small" color={primaryColor} />
+              <ActivityIndicator testID="pull-to-refresh-loading" size="small" color={primaryColor} />
             ) : (
               <Animated.View style={{ transform: [{ rotate: iconRotate }] }}>
                 <RefreshCw size={16} color={primaryColor} strokeWidth={2.2} />
@@ -243,9 +266,9 @@ export function PullToRefresh({
         </Animated.View>
 
         <Animated.View style={[styles.content, { transform: [{ translateY: pullY }] }]}>
-          <GestureDetector gesture={nativeScroll}>
-            {children({ onScroll: handleScroll, scrollProps: staticScrollProps })}
-          </GestureDetector>
+          {isWeb ? scrollContent : (
+            <GestureDetector gesture={nativeScroll}>{scrollContent}</GestureDetector>
+          )}
         </Animated.View>
       </View>
     </GestureDetector>
