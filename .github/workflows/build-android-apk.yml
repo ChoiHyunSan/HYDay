@@ -166,7 +166,7 @@ jobs:
             echo ""
             echo "| 파일 | 크기 | SHA-256 |"
             echo "| --- | --- | --- |"
-            for apk in artifacts/android/daytwo-v*.apk; do
+            for apk in artifacts/android/hyday-v*.apk; do
               name="$(basename "$apk")"
               size="$(du -h "$apk" | cut -f1)"
               sha="$(awk '{print $1}' "${apk}.sha256")"
@@ -177,10 +177,10 @@ jobs:
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v7
         with:
-          name: daytwo-android-production-apk
+          name: hyday-android-production-apk
           path: |
-            artifacts/android/daytwo-v*.apk
-            artifacts/android/daytwo-v*.apk.sha256
+            artifacts/android/hyday-v*.apk
+            artifacts/android/hyday-v*.apk.sha256
           retention-days: 30
           if-no-files-found: error
           compression-level: 0
@@ -193,7 +193,7 @@ jobs:
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           for attempt in 1 2 3; do
-            if gh release upload "$RELEASE_TAG" artifacts/android/daytwo-v*.apk --clobber; then
+            if gh release upload "$RELEASE_TAG" artifacts/android/hyday-v*.apk --clobber; then
               exit 0
             fi
             echo "Release upload attempt $attempt failed; retrying..."
@@ -222,7 +222,7 @@ jobs:
         (inputs.release_tag == '' && (github.event_name == 'push' ||
           (github.event_name == 'workflow_dispatch' && inputs.publish_release != false))) }}
     concurrency:
-      group: daytwo-android-publish-latest
+      group: hyday-android-publish-latest
       cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
@@ -234,7 +234,7 @@ jobs:
       - name: Download built APK artifacts
         uses: actions/download-artifact@v8
         with:
-          name: daytwo-android-production-apk
+          name: hyday-android-production-apk
           path: release-assets
 
       - name: Update rolling "latest" GitHub Release
@@ -261,8 +261,8 @@ jobs:
           built_at="$(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M KST')"
 
           mkdir -p upload-assets
-          target="upload-assets/daytwo-latest.apk"
-          cp "release-assets/daytwo-v${version}.apk" "$target"
+          target="upload-assets/hyday-latest.apk"
+          cp "release-assets/hyday-v${version}.apk" "$target"
           size="$(du -h "$target" | cut -f1)"
           sha="$(sha256sum "$target" | awk '{print $1}')"
 
@@ -284,7 +284,7 @@ jobs:
             "" \
             "| 파일 | 설명 | 크기 | SHA-256 |" \
             "| --- | --- | --- | --- |" \
-            "| \`daytwo-latest.apk\` | 일반 앱 (하이데이) | ${size} | \`${sha}\` |" \
+            "| \`hyday-latest.apk\` | 일반 앱 (하이데이) | ${size} | \`${sha}\` |" \
             > "$notes_file"
 
           release_title="Latest Build (v${version} · ${short_sha})"
@@ -305,8 +305,8 @@ jobs:
             sleep $((attempt * 3))
           done
 
-          # Preserve the last published demo APK while pruning legacy build files.
-          allowed_names="$(printf '%s\n' "daytwo-latest.apk" "daytwo-demo-latest.apk")"
+          # Preserve the latest published APK while pruning legacy build files.
+          allowed_names="$(printf '%s\n' "hyday-latest.apk" "hyday-demo-latest.apk")"
           while IFS= read -r existing_asset; do
             [[ -z "$existing_asset" ]] && continue
             if ! grep -Fxq "$existing_asset" <<< "$allowed_names"; then

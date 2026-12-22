@@ -30,10 +30,10 @@ abis="${DAYTWO_ANDROID_ABIS:-arm64-v8a}"
 
 if [[ "$variant" == "demo" ]]; then
   export EXPO_PUBLIC_APP_VARIANT=demo
-  apk_filename="daytwo-demo-v${version}.apk"
+  apk_filename="hyday-demo-v${version}.apk"
 else
   unset EXPO_PUBLIC_APP_VARIANT || true
-  apk_filename="daytwo-v${version}.apk"
+  apk_filename="hyday-v${version}.apk"
 fi
 
 export EXPO_NO_TELEMETRY=1

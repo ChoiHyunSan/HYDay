@@ -1,7 +1,7 @@
-# DayTwo 작업 지침
+# HYDay 작업 지침
 
-DayTwo(데이투) 모바일 앱은 Expo, React Native, TypeScript를 사용하며 Android와
-iOS를 지원한다. DayTwo API 작업은 별도 `도토리데이-api` 디렉터리에서 진행한다.
+HYDay(하이데이) 모바일 앱은 Expo, React Native, TypeScript를 사용하며 Android와
+iOS를 지원한다. HYDay API 작업은 별도 `daytwo-api`(원격 `HYDay-api`) 디렉터리에서 진행한다.
 
 ## 기본 원칙
 

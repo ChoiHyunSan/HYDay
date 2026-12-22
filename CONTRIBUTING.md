@@ -6,7 +6,7 @@ Expo SDK 57과 Node.js 24를 사용한다. 설치 버전은 `package-lock.json`�
 
 - Android는 Android SDK를 갖춘 에뮬레이터나 실제 기기에서 먼저 확인한다.
 - iOS는 Xcode 시뮬레이터나 실제 기기에서 확인한다.
-- 1단계 프로토타입은 API 서버 없이 기기 로컬 저장소(`LocalJournalRepository`)로 동작한다. 추후 2단계에서 `JournalRepository` 경계를 통해 DayTwo API를 연결한다.
+- 1단계 프로토타입은 API 서버 없이 기기 로컬 저장소(`LocalJournalRepository`)로 동작한다. 추후 2단계에서 `JournalRepository` 경계를 통해 HYDay API를 연결한다.
 
 ## 프로젝트 스킬
 

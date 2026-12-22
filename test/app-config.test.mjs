@@ -28,7 +28,7 @@ test('app.config.js builds distinct production and demo Android configs with ver
 
     const prod = appConfig({ config: { ...appJson.expo, version: '1.2.3' } });
     assert.equal(prod.name, '하이데이');
-    assert.equal(prod.scheme, 'daytwo');
+    assert.equal(prod.scheme, 'hyday');
     assert.equal(prod.icon, './assets/icon.png');
     assert.equal(prod.android.package, 'app.daytwo.mobile');
     assert.equal(prod.android.adaptiveIcon.foregroundImage, './assets/icon.png');
@@ -45,7 +45,7 @@ test('app.config.js builds distinct production and demo Android configs with ver
     process.env.EXPO_PUBLIC_APP_VARIANT = 'demo';
     const demo = appConfig({ config: { ...appJson.expo, version: '1.2.3' } });
     assert.equal(demo.name, '하이데이 데모');
-    assert.equal(demo.scheme, 'daytwo-demo');
+    assert.equal(demo.scheme, 'hyday-demo');
     assert.equal(demo.android.package, 'app.daytwo.mobile.demo');
     assert.equal(demo.android.versionCode, 1_002_003);
     assert.ok(demo.plugins.includes(withAndroidReleaseSigning));

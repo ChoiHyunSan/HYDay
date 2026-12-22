@@ -57,7 +57,7 @@ const appConfig = ({ config }) => {
   return {
     ...baseConfig,
     name: `${config.name} 데모`,
-    scheme: 'daytwo-demo',
+    scheme: 'hyday-demo',
     android: { ...baseConfig.android, package: identifier },
     ios: { ...baseConfig.ios, bundleIdentifier: identifier },
   };
