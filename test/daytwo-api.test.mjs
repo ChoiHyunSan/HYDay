@@ -564,3 +564,163 @@ test('RemoteJournalRepository keeps draft files until all uploads and the record
   assert.deepEqual(posted.map((record) => record.mediaIds), [['media-1', 'media-2']]);
   assert.ok(!localAssets.has('draft-one') && !localAssets.has('draft-two'));
 });
+
+test('RemoteJournalRepository skips redundant order-shift PATCHes on memo create, auto-merges 409 memo conflicts, and recovers after partial failure', async () => {
+  const { ApiError } = await import('../src/services/api/daytwoApi.ts');
+  const { RemoteJournalRepository } = await import('../src/services/repository/remoteJournalRepository.ts');
+
+  const calls = [];
+  let serverMemos = [
+    {
+      id: 'm-1', title: '장보기', body: '우유', owner: 2, category: null, pinned: true, size: 'md',
+      order: 0, background: '#FFFFFF', textColor: '#000000', checklist: true,
+      items: [{ id: 'i-1', text: '우유', done: false }, { id: 'i-2', text: '계란', done: false }],
+      images: [], bold: false, underline: false, italic: false, fontSize: 15, version: 1,
+    },
+    {
+      id: 'm-2', title: '여행', body: '오사카', owner: 2, category: null, pinned: false, size: 'md',
+      order: 1, background: '#FFFFFF', textColor: '#000000', checklist: false,
+      items: [], images: [], bold: false, underline: false, italic: false, fontSize: 15, version: 1,
+    },
+  ];
+  let failPatchId = '';
+  let createdSeq = 0;
+
+  const repo = new RemoteJournalRepository({
+    api: {
+      getSnapshot: async () => {
+        calls.push('GET /snapshot');
+        return {
+          notModified: false,
+          etag: `W/"v-${serverMemos.length}"`,
+          data: {
+            space: { id: 'sp-1', name: '우리', firstDay: '2026-01-01', includeFirstDay: true, symbolColors: [1, 0, 2], version: 1, mySlot: 1 },
+            members: [{ slot: 0, displayName: '현산', bubble: '', outfitSet: {}, profileMediaId: null }, { slot: 1, displayName: '기연', bubble: '', outfitSet: {}, profileMediaId: null }],
+            memoCategories: [],
+            memos: serverMemos.map((m) => ({ ...m, items: m.items.map((it) => ({ ...it })) })),
+            schedules: [], daylogs: [], comments: {}, media: {},
+          },
+        };
+      },
+      createMemoCategory: async (_sp, name) => {
+        calls.push(`POST /memo-categories:${name}`);
+        throw new ApiError(409, 'DUPLICATE_CATEGORY', 'Memo category already exists');
+      },
+      createMemo: async (_sp, body) => {
+        calls.push(`POST /memos:${body.title}`);
+        createdSeq += 1;
+        serverMemos = serverMemos.map((m) => (m.order >= body.order ? { ...m, order: m.order + 1 } : m));
+        const created = { ...body, id: `srv-m-${createdSeq}`, version: 1 };
+        serverMemos = [created, ...serverMemos];
+        return created;
+      },
+      patchMemo: async (_sp, id, body) => {
+        calls.push(`PATCH /memos/${id}:v${body.version}`);
+        if (failPatchId && id === failPatchId) {
+          failPatchId = '';
+          throw new ApiError(500, 'INTERNAL', 'transient error');
+        }
+        const idx = serverMemos.findIndex((m) => m.id === id);
+        const current = serverMemos[idx];
+        if (current.version !== body.version) {
+          throw new ApiError(409, 'VERSION_CONFLICT', 'Memo was modified by another request', { current });
+        }
+        const updated = { ...current, ...body, version: current.version + 1 };
+        serverMemos[idx] = updated;
+        return updated;
+      },
+      deleteMemo: async (_sp, id) => {
+        calls.push(`DELETE /memos/${id}`);
+        if (!serverMemos.some((m) => m.id === id)) {
+          throw new ApiError(404, 'MEMO_NOT_FOUND', 'Memo not found');
+        }
+        serverMemos = serverMemos.filter((m) => m.id !== id);
+      },
+    },
+    storage: { getItem: async () => null, setItem: async () => {} },
+  });
+
+  const initial = await repo.load();
+
+  // 1. Creating a memo at order 0 with existing memos shifted +1 sends ONLY 1 POST and 0 PATCHes
+  calls.length = 0;
+  const afterCreate = await repo.save({
+    ...initial,
+    memoCategories: ['요리'],
+    memos: [
+      {
+        id: 'local-new', title: '새 메모', body: '내용', owner: 2, category: '요리', pinned: true, collapsed: false,
+        size: 'md', order: 0, homeOrder: 0, background: '#FFFFFF', textColor: '#000000',
+        checklist: false, items: [], images: [], fontSize: 15,
+      },
+      ...initial.memos.map((m) => ({ ...m, order: m.order + 1, homeOrder: m.homeOrder + 1 })),
+    ],
+  });
+  assert.deepEqual(calls, ['POST /memo-categories:요리', 'POST /memos:새 메모']);
+  assert.equal(afterCreate.memos[0].id, 'srv-m-1');
+
+  // 2. Partner modifies m-1 on server (checks i-1, edits title, adds i-3 -> version 2)
+  //    While client toggles i-2 with stale version 1 -> auto-merges onto server version 2!
+  serverMemos = serverMemos.map((m) =>
+    m.id === 'm-1'
+      ? {
+          ...m,
+          title: '장보기(파트너 수정)',
+          items: [
+            { id: 'i-1', text: '우유', done: true },
+            { id: 'i-2', text: '계란', done: false },
+            { id: 'i-3', text: '빵', done: false },
+          ],
+          version: 2,
+        }
+      : m,
+  );
+  calls.length = 0;
+  const afterToggle = await repo.save({
+    ...afterCreate,
+    memos: afterCreate.memos.map((m) =>
+      m.id === 'm-1'
+        ? { ...m, items: m.items.map((it) => (it.id === 'i-2' ? { ...it, done: true } : it)) }
+        : m,
+    ),
+  });
+  assert.deepEqual(calls, ['PATCH /memos/m-1:v1', 'PATCH /memos/m-1:v2']);
+  const mergedM1 = afterToggle.memos.find((m) => m.id === 'm-1');
+  assert.equal(mergedM1?.title, '장보기(파트너 수정)');
+  assert.deepEqual(mergedM1?.items, [
+    { id: 'i-1', text: '우유', done: true },
+    { id: 'i-2', text: '계란', done: true },
+    { id: 'i-3', text: '빵', done: false },
+  ]);
+
+  // 3. Partial save failure (1st PATCH commits, 2nd PATCH fails) invalidates cached snapshot so next save reloads clean server versions
+  failPatchId = 'm-2';
+  await assert.rejects(
+    repo.save({
+      ...afterToggle,
+      memos: afterToggle.memos.map((m) =>
+        m.id === 'srv-m-1' ? { ...m, title: '바뀐 제목' } : m.id === 'm-2' ? { ...m, body: '교토' } : m,
+      ),
+    }),
+    /transient error/,
+  );
+
+  // Next save after partial failure reloads fresh snapshot (including srv-m-1 v2) and saves m-2 cleanly
+  calls.length = 0;
+  const recovered = await repo.save({
+    ...afterToggle,
+    memos: afterToggle.memos.map((m) =>
+      m.id === 'srv-m-1' ? { ...m, title: '바뀐 제목' } : m.id === 'm-2' ? { ...m, body: '교토' } : m,
+    ),
+  });
+  assert.equal(calls[0], 'GET /snapshot');
+  assert.equal(recovered.memos.find((m) => m.id === 'm-2')?.body, '교토');
+
+  // 4. Deleting a memo already deleted by partner succeeds idempotently (404 ignored)
+  serverMemos = serverMemos.filter((m) => m.id !== 'm-2');
+  const afterDelete = await repo.save({
+    ...recovered,
+    memos: recovered.memos.filter((m) => m.id !== 'm-2'),
+  });
+  assert.equal(afterDelete.memos.some((m) => m.id === 'm-2'), false);
+});

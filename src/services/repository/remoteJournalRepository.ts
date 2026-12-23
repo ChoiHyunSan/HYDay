@@ -5,6 +5,7 @@ import {
   ApiError,
   daytwoApi,
   type ApiInvite,
+  type ApiMemo,
   type ApiMemoInput,
   type ApiScheduleInput,
   type DayTwoApiClient,
@@ -36,24 +37,127 @@ type PrefsStorage = {
 type MediaUrlBatch = Map<string, Array<{ resolve: (value: RemoteMediaSource | null) => void; reject: (error: unknown) => void }>>;
 
 function memoToApiInput(memo: MemoNote): ApiMemoInput {
+  const fontSize = Math.min(32, Math.max(10, Math.round(memo.fontSize ?? 15)));
   return {
-    title: memo.title,
-    body: memo.body,
+    title: memo.title.slice(0, 120),
+    body: memo.body.slice(0, 5000),
     owner: memo.owner,
-    category: memo.category ?? null,
+    category: memo.category ? memo.category.trim().slice(0, 20) || null : null,
     pinned: memo.pinned,
     size: memo.size,
-    order: memo.order,
+    order: Math.max(0, Math.round(memo.order)),
     background: memo.background,
     textColor: memo.textColor ?? '#000000',
     checklist: memo.checklist,
-    items: memo.items,
-    images: memo.images,
+    items: memo.items.map((item) => ({
+      id: item.id,
+      text: item.text.slice(0, 300),
+      done: Boolean(item.done),
+    })),
+    images: memo.images.slice(0, 12),
     bold: Boolean(memo.bold),
     underline: Boolean(memo.underline),
     italic: Boolean(memo.italic),
-    fontSize: memo.fontSize ?? 15,
+    fontSize,
   };
+}
+
+function apiMemoToLocal(server: ApiMemo, base: MemoNote): MemoNote {
+  return {
+    ...base,
+    id: server.id,
+    title: server.title,
+    body: server.body,
+    owner: server.owner,
+    category: server.category ?? undefined,
+    pinned: server.pinned,
+    size: server.size,
+    order: server.order,
+    background: server.background as MemoNote['background'],
+    textColor: (server.textColor ?? '#000000') as MemoNote['textColor'],
+    checklist: server.checklist,
+    items: server.items,
+    images: server.images,
+    bold: server.bold,
+    underline: server.underline,
+    italic: server.italic,
+    fontSize: server.fontSize ?? 15,
+  };
+}
+
+function extractConflictMemo(err: unknown): ApiMemo | null {
+  if (!(err instanceof ApiError) || err.status !== 409) return null;
+  const current = (err.details as { current?: unknown } | undefined)?.current;
+  if (!current || typeof current !== 'object') return null;
+  const candidate = current as Partial<ApiMemo>;
+  if (typeof candidate.id !== 'string' || typeof candidate.version !== 'number') return null;
+  return candidate as ApiMemo;
+}
+
+function mergeMemoConflict(before: MemoNote, next: MemoNote, serverCurrent: ApiMemo): ApiMemoInput {
+  const prevIn = memoToApiInput(before);
+  const nextIn = memoToApiInput(next);
+  const merged: ApiMemoInput = {
+    title: serverCurrent.title,
+    body: serverCurrent.body,
+    owner: serverCurrent.owner,
+    category: serverCurrent.category,
+    pinned: serverCurrent.pinned,
+    size: serverCurrent.size,
+    order: serverCurrent.order,
+    background: serverCurrent.background,
+    textColor: serverCurrent.textColor,
+    checklist: serverCurrent.checklist,
+    items: serverCurrent.items,
+    images: serverCurrent.images,
+    bold: serverCurrent.bold,
+    underline: serverCurrent.underline,
+    italic: serverCurrent.italic,
+    fontSize: serverCurrent.fontSize,
+  };
+
+  if (nextIn.title !== prevIn.title) merged.title = nextIn.title;
+  if (nextIn.body !== prevIn.body) merged.body = nextIn.body;
+  if (nextIn.owner !== prevIn.owner) merged.owner = nextIn.owner;
+  if (nextIn.category !== prevIn.category) merged.category = nextIn.category;
+  if (nextIn.pinned !== prevIn.pinned) merged.pinned = nextIn.pinned;
+  if (nextIn.size !== prevIn.size) merged.size = nextIn.size;
+  if (nextIn.order !== prevIn.order) merged.order = nextIn.order;
+  if (nextIn.background !== prevIn.background) merged.background = nextIn.background;
+  if (nextIn.textColor !== prevIn.textColor) merged.textColor = nextIn.textColor;
+  if (nextIn.checklist !== prevIn.checklist) merged.checklist = nextIn.checklist;
+  if (nextIn.bold !== prevIn.bold) merged.bold = nextIn.bold;
+  if (nextIn.underline !== prevIn.underline) merged.underline = nextIn.underline;
+  if (nextIn.italic !== prevIn.italic) merged.italic = nextIn.italic;
+  if (nextIn.fontSize !== prevIn.fontSize) merged.fontSize = nextIn.fontSize;
+  if (JSON.stringify(nextIn.images) !== JSON.stringify(prevIn.images)) merged.images = nextIn.images;
+
+  if (JSON.stringify(nextIn.items) !== JSON.stringify(prevIn.items)) {
+    const sameStructure =
+      prevIn.items.length === nextIn.items.length &&
+      prevIn.items.every((item, idx) => item.id === nextIn.items[idx].id && item.text === nextIn.items[idx].text);
+    if (sameStructure) {
+      // Pure checklist done-toggle: apply only toggled item IDs onto latest server items
+      const toggled = new Map<string, boolean>();
+      for (let idx = 0; idx < prevIn.items.length; idx++) {
+        if (prevIn.items[idx].done !== nextIn.items[idx].done) {
+          toggled.set(nextIn.items[idx].id, nextIn.items[idx].done);
+        }
+      }
+      merged.items = serverCurrent.items.map((item) =>
+        toggled.has(item.id) ? { ...item, done: toggled.get(item.id)! } : item,
+      );
+    } else {
+      merged.items = nextIn.items;
+    }
+  }
+
+  return merged;
+}
+
+function isPureTopInsertShift(before: MemoNote, next: MemoNote, shift: number): boolean {
+  if (shift <= 0 || next.order !== before.order + shift) return false;
+  return memoSyncEqual({ ...before, order: next.order }, next);
 }
 
 function scheduleToApiInput(item: Schedule): ApiScheduleInput {
@@ -187,7 +291,13 @@ export class RemoteJournalRepository implements JournalRepository {
       await this.load();
     }
     const prev = this.lastJournal!;
-    const versions = this.versions!;
+    const versions: SyncVersions = {
+      spaceId: this.versions!.spaceId,
+      spaceVersion: this.versions!.spaceVersion,
+      memoVersions: new Map(this.versions!.memoVersions),
+      scheduleVersions: new Map(this.versions!.scheduleVersions),
+      daylogVersions: new Map(this.versions!.daylogVersions),
+    };
     const spaceId = versions.spaceId;
     let next: CoupleJournal = {
       ...nextInput,
@@ -253,8 +363,14 @@ export class RemoteJournalRepository implements JournalRepository {
       const nextCats = new Set(next.memoCategories);
       for (const name of next.memoCategories) {
         if (!prevCats.has(name)) {
-          await this.api.createMemoCategory(spaceId, name);
-          remoteMutated = true;
+          try {
+            await this.api.createMemoCategory(spaceId, name);
+            remoteMutated = true;
+          } catch (err) {
+            if (!(err instanceof ApiError && err.status === 409 && err.code === 'DUPLICATE_CATEGORY')) {
+              throw err;
+            }
+          }
         }
       }
       for (const name of prev.memoCategories) {
@@ -300,25 +416,41 @@ export class RemoteJournalRepository implements JournalRepository {
       const nextMemoIds = new Set(next.memos.map((m) => m.id));
       for (const prevMemo of prev.memos) {
         if (!nextMemoIds.has(prevMemo.id)) {
-          await this.api.deleteMemo(spaceId, prevMemo.id);
+          try {
+            await this.api.deleteMemo(spaceId, prevMemo.id);
+            remoteMutated = true;
+          } catch (err) {
+            if (!(err instanceof ApiError && err.status === 404)) throw err;
+          }
           versions.memoVersions.delete(prevMemo.id);
-          remoteMutated = true;
         }
       }
+      const createdAtTopCount = next.memos.filter((m) => !prevMemos.has(m.id) && m.order === 0).length;
       for (let i = 0; i < next.memos.length; i++) {
         const memo = next.memos[i];
         const before = prevMemos.get(memo.id);
         if (!before) {
           const created = await this.api.createMemo(spaceId, memoToApiInput(memo));
           versions.memoVersions.set(created.id, created.version);
-          next.memos[i] = { ...memo, id: created.id };
+          next.memos[i] = apiMemoToLocal(created, memo);
           remoteMutated = true;
         } else if (!memoSyncEqual(before, memo)) {
+          // Server atomically shifts existing memos' order on POST /memos(order: 0) without bumping version
+          if (createdAtTopCount > 0 && isPureTopInsertShift(before, memo, createdAtTopCount)) continue;
           // Server rejects PATCH on partner's personal memo (403 FORBIDDEN_MEMO_OWNER)
           if (before.owner !== 2 && before.owner !== active) continue;
           const version = versions.memoVersions.get(memo.id) ?? 1;
-          const updated = await this.api.patchMemo(spaceId, memo.id, { ...memoToApiInput(memo), version });
+          let updated: ApiMemo;
+          try {
+            updated = await this.api.patchMemo(spaceId, memo.id, { ...memoToApiInput(memo), version });
+          } catch (err) {
+            const serverCurrent = extractConflictMemo(err);
+            if (!serverCurrent) throw err;
+            const merged = mergeMemoConflict(before, memo, serverCurrent);
+            updated = await this.api.patchMemo(spaceId, memo.id, { ...merged, version: serverCurrent.version });
+          }
           versions.memoVersions.set(updated.id, updated.version);
+          next.memos[i] = apiMemoToLocal(updated, memo);
           remoteMutated = true;
         }
       }
@@ -431,7 +563,12 @@ export class RemoteJournalRepository implements JournalRepository {
         if (commentsChanged) next.comments[rec.id] = nextList;
       }
     } catch (err) {
-      if (remoteMutated) this.lastEtag = undefined;
+      if (remoteMutated) {
+        // Force clean snapshot reload before next write so partially committed server state never drifts
+        this.lastEtag = undefined;
+        this.lastJournal = undefined;
+        this.versions = undefined;
+      }
       if (err instanceof ApiError && err.status === 409) {
         this.lastEtag = undefined;
         throw new ApiError(409, err.code, '파트너가 먼저 수정했어요. 화면을 당겨 최신 내용을 불러와 주세요.', err.details);
@@ -442,6 +579,7 @@ export class RemoteJournalRepository implements JournalRepository {
     await this.savePrefs(extractLocalPrefs(next));
     if (remoteMutated) this.lastEtag = undefined;
     this.lastJournal = next;
+    this.versions = versions;
     // Keep original draft files available until the record and its attachments are saved.
     await Promise.allSettled(
       [...mediaIdMap]

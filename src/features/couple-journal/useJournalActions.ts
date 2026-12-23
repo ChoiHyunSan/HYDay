@@ -80,12 +80,14 @@ export function useJournalActions({
   }
 
   async function saveMemo(memo: MemoNote, files: Record<string, string>) {
-    const existing = data.memos.find((item) => item.id === memo.id);
-    const unused = existing?.images.filter((id) => !memo.images.includes(id)) ?? [];
+    let unusedAssets: Array<[string, string]> = [];
     await update((old) => {
+      const existing = old.memos.find((item) => item.id === memo.id);
+      const unused = existing?.images.filter((id) => !memo.images.includes(id)) ?? [];
+      unusedAssets = unused.map((id) => [id, old.media[id]]);
       const media = { ...old.media, ...files };
       unused.forEach((id) => delete media[id]);
-      const exists = old.memos.some((item) => item.id === memo.id);
+      const exists = Boolean(existing);
       const nextMemos = exists
         ? old.memos.map((item) => (item.id === memo.id ? memo : item))
         : [
@@ -94,18 +96,20 @@ export function useJournalActions({
           ];
       return { ...old, memos: nextMemos, media };
     });
-    await Promise.allSettled(unused.map((id) => removeAsset(id, data.media[id])));
+    await Promise.allSettled(unusedAssets.map(([id, mime]) => removeAsset(id, mime)));
   }
 
   async function deleteMemo(memoId: string) {
-    const existing = data.memos.find((item) => item.id === memoId);
+    let removedAssets: Array<[string, string]> = [];
     await update((old) => {
+      const existing = old.memos.find((item) => item.id === memoId);
+      removedAssets = (existing?.images ?? []).map((id) => [id, old.media[id]]);
       const media = { ...old.media };
       existing?.images.forEach((id) => delete media[id]);
       return { ...old, memos: old.memos.filter((item) => item.id !== memoId), media };
     });
-    if (existing?.images.length) {
-      await Promise.allSettled(existing.images.map((id) => removeAsset(id, data.media[id])));
+    if (removedAssets.length) {
+      await Promise.allSettled(removedAssets.map(([id, mime]) => removeAsset(id, mime)));
     }
   }
 

@@ -49,6 +49,7 @@ export function QuickMemoEditor({
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState('');
+  const draftIdRef = useRef(memo?.id || randomUUID());
   const writing = useRef(false);
   const titleInputRef = useRef<TextInput>(null);
   const bodyInputRef = useRef<TextInput>(null);
@@ -148,7 +149,7 @@ export function QuickMemoEditor({
     setError('');
     try {
       const nextMemo: MemoNote = {
-        id: memo?.id || randomUUID(),
+        id: memo?.id || draftIdRef.current,
         title: title.trim(),
         body: body.trim(),
         owner: memo?.owner ?? 2,
@@ -171,8 +172,9 @@ export function QuickMemoEditor({
         Object.entries(files).filter(([id]) => !images.includes(id)).map(([id, mime]) => removeAsset(id, mime)),
       );
       close();
-    } catch {
-      setError('메모를 저장할 수 없어요.');
+    } catch (err) {
+      const detail = err instanceof Error && err.message.trim() ? err.message.trim() : '';
+      setError(detail || '메모를 저장할 수 없어요.');
     } finally {
       writing.current = false;
       setBusy(false);
@@ -414,6 +416,7 @@ export function QuickMemoEditor({
         ref={bodyInputRef}
         accessibilityLabel="내용"
         multiline
+        maxLength={5000}
         value={body}
         onFocus={() => handleInputFocus('body')}
         onChangeText={(val) => { setBody(val); setError(''); }}

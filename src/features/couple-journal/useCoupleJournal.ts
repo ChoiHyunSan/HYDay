@@ -97,5 +97,21 @@ export function useCoupleJournal(repository: JournalRepository = defaultJournalR
     return write;
   }
 
-  return { data, loading, initialLoadComplete, refreshing, failed, load, refresh, replace, update, mode: repository.mode };
+  const sync = useCallback(async () => {
+    if (!enabled || refreshingRef.current) return;
+    refreshingRef.current = true;
+    try {
+      await pending.current;
+      const next = await repository.load();
+      current.current = next;
+      setData(next);
+      setFailed(false);
+    } catch {
+      // Preserve currently rendered data on transient foreground sync error
+    } finally {
+      refreshingRef.current = false;
+    }
+  }, [repository, enabled]);
+
+  return { data, loading, initialLoadComplete, refreshing, failed, load, refresh, sync, replace, update, mode: repository.mode };
 }

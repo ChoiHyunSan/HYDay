@@ -79,7 +79,7 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
 
   const repository = isRemoteEnabled ? remoteJournalRepository : defaultJournalRepository;
   const journalEnabled = !isRemoteEnabled || Boolean(session);
-  const { data, loading, initialLoadComplete, refreshing, failed, load, refresh, replace, update } = useCoupleJournal(repository, journalEnabled);
+  const { data, loading, initialLoadComplete, refreshing, failed, load, refresh, sync, replace, update } = useCoupleJournal(repository, journalEnabled);
   const startupReady = fontsReady && authReady && (!journalEnabled || initialLoadComplete);
   const startupPending = !startupFinished && !startupReady;
   useEffect(() => {
@@ -122,17 +122,24 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
     void refresh();
   }, [refresh]);
 
+  const lastForegroundSyncRef = useRef(0);
   useEffect(() => {
     const tick = () => setToday(localDate());
     const timer = setInterval(tick, 30_000);
     const state = AppState.addEventListener('change', (value) => {
-      if (value === 'active') tick();
+      if (value === 'active') {
+        tick();
+        if (isRemoteEnabled && session && Date.now() - lastForegroundSyncRef.current >= 5_000) {
+          lastForegroundSyncRef.current = Date.now();
+          void sync();
+        }
+      }
     });
     return () => {
       clearInterval(timer);
       state.remove();
     };
-  }, []);
+  }, [session, sync]);
 
   useEffect(() => {
     if (!isRemoteEnabled || !session) return;
