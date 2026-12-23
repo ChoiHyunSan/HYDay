@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.2](https://github.com/ChoiHyunSan/HYDay/compare/v1.5.1...v1.5.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **push:** break Metro self-import cycle in pushNotifications.native.ts ([9112ffd](https://github.com/ChoiHyunSan/HYDay/commit/9112ffd9c42213e451e6296a2d938188ca68370b))
+
 ## [1.5.1](https://github.com/ChoiHyunSan/HYDay/compare/v1.5.0...v1.5.1) (2026-12-22)
 
 
