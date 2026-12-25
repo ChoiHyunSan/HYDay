@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.6.0](https://github.com/ChoiHyunSan/HYDay/compare/v1.5.2...v1.6.0) (2026-12-25)
+
+
+### Features
+
+* **ui:** switch all app fonts to Giyeon Longlong (TTF native / WOFF2 web) ([e7a9845](https://github.com/ChoiHyunSan/HYDay/commit/e7a984529d98aa9d726e58b09ffd871ca0f0152e))
+
+
+### Bug Fixes
+
+* **memos:** eliminate 1+N order patches, auto-merge 409 conflicts, and sync on foreground ([ba68355](https://github.com/ChoiHyunSan/HYDay/commit/ba6835548d3ee273dc0a7b574656a9587e4fe2c4))
+
 ## [1.5.2](https://github.com/ChoiHyunSan/HYDay/compare/v1.5.1...v1.5.2) (2026-12-22)
 
 
