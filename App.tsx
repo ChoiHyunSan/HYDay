@@ -29,6 +29,7 @@ import { defaultJournalRepository } from './src/services/repository/localJournal
 import { remoteJournalRepository } from './src/services/repository/remoteJournalRepository';
 import { daysBetween, localDate, upcoming, type DaylogEntry } from './src/shared/domain/model';
 import { Button, colors, fonts, IconButton, Notice, touchTarget, ui, useLayout } from './src/shared/ui/ui';
+import { appFontAssets } from './src/shared/ui/fontAssets';
 
 const tabs = [
   ['home', '홈', Home],
@@ -783,11 +784,7 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
 }
 
 export default function App() {
-  const [ready, error] = useFonts({
-    Pretendard: require('./assets/fonts/Pretendard-Regular.otf'),
-    PretendardBold: require('./assets/fonts/Pretendard-Bold.otf'),
-    PlexMono: require('./assets/fonts/IBMPlexMono-SemiBold.otf'),
-  });
+  const [ready, error] = useFonts(appFontAssets);
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>

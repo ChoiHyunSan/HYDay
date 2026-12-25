@@ -36,7 +36,7 @@ async function verify(browser, viewport, capture) {
     if (viewport === standard) {
       let releaseFonts;
       const fontsHeld = new Promise((resolve) => { releaseFonts = resolve; });
-      const fonts = /\.otf(?:\?|$)/;
+      const fonts = /\.(?:otf|ttf|woff2)(?:\?|$)/;
       await page.route(fonts, async (route) => {
         await fontsHeld;
         await route.continue();

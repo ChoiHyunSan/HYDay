@@ -46,7 +46,7 @@ export function useLayout() {
   };
 }
 
-export const fonts = { body: 'Pretendard', strong: 'PretendardBold', number: 'PlexMono' };
+export const fonts = { body: 'GiyeonLonglong', strong: 'GiyeonLonglong', number: 'GiyeonLonglong' };
 export const touchTarget = Platform.OS === 'android' ? 48 : 44;
 
 export function useReducedMotion(nativeInitialValue = false) {
@@ -341,7 +341,7 @@ export const ui = StyleSheet.create({
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4 },
   notice: {
     padding: 12, borderRadius: 10, backgroundColor: colors.softPink, overflow: 'hidden',
-    color: colors.subInk, fontSize: 13, lineHeight: 19, letterSpacing: -0.15,
+    color: colors.subInk, fontFamily: fonts.body, fontSize: 13, lineHeight: 19, letterSpacing: -0.15,
   },
   error: { backgroundColor: '#FDE8EA', color: colors.danger },
   backdrop: { flex: 1, backgroundColor: '#00000066', justifyContent: 'flex-end' },

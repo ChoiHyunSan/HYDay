@@ -5,7 +5,7 @@
 | **문서 ID** | `DS` |
 | **관련 코드** | `src/shared/ui/ui.tsx`, `src/features/couple-journal/shared/MenuOption.tsx`, `src/features/couple-journal/coupleJournal.ts`, `src/features/avatar/avatarBackgrounds.ts`, `App.tsx` |
 | **디자인 기준** | Figma `박기연의 팀 team library` v5 (`library-5.fig`), 라이트 테마 고정 |
-| **최종 갱신** | `2026-12-15` |
+| **최종 갱신** | `2026-12-25` |
 
 > **Single Source of Truth**: 색상·팔레트·폰트·반응형 브레이크포인트·팝오버·`Sheet` 규약은 이 문서에만 정의하며, 개별 기능 스펙은 이 문서를 참조한다.
 
@@ -63,7 +63,7 @@
 
 | ID | 항목 | 규칙 |
 | --- | --- | --- |
-| `DS-05` | 폰트 패밀리 (`fonts`) | `body`: `Pretendard` (`Pretendard-Regular.otf`), `strong`: `PretendardBold` (`Pretendard-Bold.otf`), `number`: `PlexMono` (`IBMPlexMono-SemiBold.otf`) |
+| `DS-05` | 폰트 패밀리 (`fonts`) | `body` · `strong` · `number` 모두 `GiyeonLonglong` (기연 롱롱체 — 네이티브 `GiyeonLonglong.ttf`, 웹 `GiyeonLonglong.woff2`) |
 | `DS-06` | 말줄임 · 자간 · 정렬 | 긴 제목·본문·체크 항목·말풍선·테이프·작성자명은 `numberOfLines` + `ellipsizeMode="tail"`로 `...` 처리. 한글 자간 `-0.15 ~ -0.4` 유지. Flex 행 텍스트 컨테이너는 `flex: 1, minWidth: 0`을 반드시 부여해 치우침·잘림 방지. |
 
 ---
@@ -93,3 +93,4 @@
 | --- | --- | --- |
 | `2026-12-11` | `DS-04` | 공식 아바타 일러스트 배경 4종(`우주`·`고양이`·`사과`·`바다`) + 단색 5종(총 9종) 반영 |
 | `2026-12-15` | `DS-01` | 하단 바의 활성 탭 색상 정의 갱신 |
+| `2026-12-25` | `DS-05` | 앱 전체 폰트를 기연 롱롱체(`GiyeonLonglong`, 네이티브 `.ttf` / 웹 `.woff2`)로 통일 |
