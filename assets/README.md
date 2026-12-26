@@ -19,7 +19,7 @@ npm run test:wardrobe
 - `icon.png`, `favicon.png`: 앱 아이콘(1024 × 1024, Android Adaptive Icon 전경 공용)과 웹 파비콘(48 × 48)
 - `design/avatars/`: 코디를 저장하기 전 홈·갤러리에서 사용하는 남녀 기본 캐릭터 합성 PNG (`build-wardrobe-assets.cjs` 자동 생성)
 - `design/backgrounds/`: 아바타 스테이지의 첨부 원본 PNG 5종(`apple-hill.png`, `space-planet.png`, `classroom.png`, `winter.png`, `cat.png`)
-- `fonts/`: 기연 롱롱체(`GiyeonLonglong.ttf` 네이티브용, `GiyeonLonglong.woff2` 웹용)
+- `fonts/`: 기연 롱롱체 Regular/Bold(`GiyeonLonglong.ttf`, `GiyeonLonglong-Bold.ttf` 네이티브용 / `GiyeonLonglong.woff2`, `GiyeonLonglong-Bold.woff2` 웹용)
 - `prototype/`: 데모 변형(`EXPO_PUBLIC_APP_VARIANT=demo`) 전용 예시 사진 (프로덕션 번들 미포함)
 - 앱의 UI 아이콘은 Lucide(`lucide-react-native`)를 사용한다.
 

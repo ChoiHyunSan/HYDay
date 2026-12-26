@@ -46,7 +46,7 @@ export function useLayout() {
   };
 }
 
-export const fonts = { body: 'GiyeonLonglong', strong: 'GiyeonLonglong', number: 'GiyeonLonglong' };
+export const fonts = { body: 'GiyeonLonglong', strong: 'GiyeonLonglongBold', number: 'GiyeonLonglongBold' };
 export const touchTarget = Platform.OS === 'android' ? 48 : 44;
 
 export function useReducedMotion(nativeInitialValue = false) {
