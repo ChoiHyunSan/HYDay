@@ -11,7 +11,6 @@ export function PhotoGallery({
   records,
   media,
   pair,
-  owner,
   tab,
   setTab,
   bottomOverlayInset,
@@ -27,11 +26,10 @@ export function PhotoGallery({
   pair: ReactElement;
   open: (entry: DaylogEntry, index: number) => void;
   add: () => void;
-  owner: 'mine' | 'partner';
   tab: 'single' | 'together';
   setTab: (tab: 'single' | 'together') => void;
   bottomOverlayInset: number;
-  dress?: () => void;
+  dress: () => void;
   scrollTopTick?: number;
   refreshing?: boolean;
   onRefresh?: () => void;
@@ -46,7 +44,6 @@ export function PhotoGallery({
   const indicatorProgress = useRef(new Animated.Value(tab === 'together' ? 1 : 0)).current;
   const gridSlideX = useRef(new Animated.Value(0)).current;
   const prevTabRef = useRef(tab);
-  const prevOwnerRef = useRef(owner);
   const committedViaSwipeRef = useRef(false);
   const lastSwipeEndRef = useRef(0);
 
@@ -58,13 +55,11 @@ export function PhotoGallery({
 
   useEffect(() => {
     const target = tab === 'together' ? 1 : 0;
-    const ownerChanged = prevOwnerRef.current !== owner;
     const changed = prevTabRef.current !== tab;
     const direction = tab === 'together' ? 1 : -1;
-    prevOwnerRef.current = owner;
     prevTabRef.current = tab;
 
-    if (reducedMotion || ownerChanged) {
+    if (reducedMotion) {
       indicatorProgress.setValue(target);
       gridSlideX.setValue(0);
       committedViaSwipeRef.current = false;
@@ -89,7 +84,7 @@ export function PhotoGallery({
         useNativeDriver: useNative,
       }).start();
     }
-  }, [owner, tab, reducedMotion, indicatorProgress, gridSlideX, useNative]);
+  }, [tab, reducedMotion, indicatorProgress, gridSlideX, useNative]);
 
   const tabSwipe = useMemo(
     () =>
@@ -149,11 +144,10 @@ export function PhotoGallery({
   const columns = width >= 620 ? 4 : 3;
   const tileWidth = (width - 2 * (columns - 1)) / columns;
   const modes = [
-    ['single', owner === 'partner' ? '파트너 데이로그' : '내 데이로그', UserRound],
+    ['single', '내 데이로그', UserRound],
     ['together', '함께 데이로그', UsersRound],
   ] as const;
-  const showAddTile = !(owner === 'partner' && tab === 'single');
-  const gridData: (DaylogEntry | null)[] = showAddTile ? [...records, null] : records;
+  const gridData: (DaylogEntry | null)[] = [...records, null];
   const indicatorTranslateX = indicatorProgress.interpolate({
     inputRange: [0, 1],
     outputRange: [0, width / 2],
@@ -180,19 +174,15 @@ export function PhotoGallery({
         onScroll={onScroll}
         ListHeaderComponent={
           <>
-            {dress ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="데이로그 아바타 꾸미기"
-                onPress={() => {
-                  if (!shouldIgnoreTap()) dress();
-                }}
-              >
-                {pair}
-              </Pressable>
-            ) : (
-              <View accessibilityLabel="파트너 코디 세트">{pair}</View>
-            )}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="데이로그 아바타 꾸미기"
+              onPress={() => {
+                if (!shouldIgnoreTap()) dress();
+              }}
+            >
+              {pair}
+            </Pressable>
             <View style={styles.galleryModes}>
               {modes.map(([mode, label, Icon]) => {
                 const selected = tab === mode;

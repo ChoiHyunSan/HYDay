@@ -205,6 +205,9 @@ test('snapshotMapper round-trips outfitSet and merges local prefs onto server sn
   assert.equal(journal.sharedBubble, '같이 저녁 먹자');
   assert.equal(journal.bubbleAuthor, 0);
   assert.equal(journal.maleSlot, 1);
+  // Single shared couple outfit synced across both member slots
+  assert.equal(journal.outfitSets[0]?.background, 'space');
+  assert.equal(journal.outfitSets[1]?.background, 'space');
   assert.equal(journal.homeLayout.showFeed, false);
   assert.equal(journal.memos[0].homeOrder, 3);
   assert.equal(journal.memos[0].collapsed, true);

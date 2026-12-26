@@ -1,5 +1,5 @@
 import { ChevronDown, Clock, Plus, Shuffle } from 'lucide-react-native';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { DaylogEntry } from '../../../shared/domain/model';
 import { colors, fonts, IconButton, Notice, touchTarget, ui } from '../../../shared/ui/ui';
@@ -10,6 +10,52 @@ import { MenuOption, popoverStyles } from '../shared/MenuOption';
 
 const indexName = (index: PersonIndex) => (index === 0 ? '파트너' : '나');
 
+export type PopoverAnchorRect = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+export function HomeSortPopover({
+  randomOrder,
+  top,
+  left,
+  onClose,
+  onSortFeed,
+}: {
+  randomOrder?: string[];
+  top: number;
+  left: number;
+  onClose: () => void;
+  onSortFeed: (shuffle: boolean) => void;
+}) {
+  return (
+    <>
+      <Pressable accessible={false} onPress={onClose} style={popoverStyles.backdrop} />
+      <View testID="home-sort-popover" style={[popoverStyles.overlayAnchored, { top, left }]}>
+        <View style={[popoverStyles.card, styles.sortCard]}>
+          <Text style={popoverStyles.title}>정렬</Text>
+          <MenuOption
+            icon={Clock}
+            title="최신순"
+            detail="최근 로그부터"
+            active={!randomOrder}
+            onPress={() => onSortFeed(false)}
+          />
+          <MenuOption
+            icon={Shuffle}
+            title="랜덤순"
+            detail="추억이 무작위로 섞여요"
+            active={!!randomOrder}
+            onPress={() => onSortFeed(true)}
+          />
+        </View>
+      </View>
+    </>
+  );
+}
+
 export function HomeFeed({
   data,
   feed,
@@ -18,9 +64,7 @@ export function HomeFeed({
   randomOrder,
   sortMenu,
   onToggleSortMenu,
-  onSortFeed,
   onAddRecord,
-  onOpenAuthor,
   onEditEntry,
   onEraseEntry,
   onSaveComment,
@@ -32,10 +76,8 @@ export function HomeFeed({
   columns: boolean;
   randomOrder?: string[];
   sortMenu: boolean;
-  onToggleSortMenu: () => void;
-  onSortFeed: (shuffle: boolean) => void;
+  onToggleSortMenu: (anchor?: PopoverAnchorRect) => void;
   onAddRecord: () => void;
-  onOpenAuthor: (authorIndex: PersonIndex) => void;
   onEditEntry: (entry: DaylogEntry) => void;
   onEraseEntry: (entry: DaylogEntry) => Promise<void>;
   onSaveComment: (entryId: string, note: string, id?: string) => Promise<void>;
@@ -46,6 +88,22 @@ export function HomeFeed({
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const sortTriggerRef = useRef<View>(null);
+
+  function handleToggleSortMenu() {
+    if (sortMenu) {
+      onToggleSortMenu();
+      return;
+    }
+    const node = sortTriggerRef.current;
+    if (node && typeof node.measureInWindow === 'function') {
+      node.measureInWindow((x, y, width, height) => {
+        onToggleSortMenu(width > 0 || height > 0 ? { x, y, width, height } : undefined);
+      });
+    } else {
+      onToggleSortMenu();
+    }
+  }
 
   async function confirmEraseEntry() {
     if (!deletingEntry || busy) return;
@@ -65,40 +123,22 @@ export function HomeFeed({
     <View style={[styles.feed, columns && styles.feedColumn]}>
       {!!feed.length && (
         <View style={styles.link}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="데이로그 정렬"
-            accessibilityState={{ expanded: sortMenu }}
-            onPress={onToggleSortMenu}
-            style={styles.sortButton}
-          >
-            <View style={styles.sortIcon}>
-              <ChevronDown size={14} color={colors.active} />
-            </View>
-            <Text style={styles.sortLabel}>{randomOrder ? '랜덤순' : '최신순'}</Text>
-          </Pressable>
+          <View ref={sortTriggerRef} collapsable={false}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="데이로그 정렬"
+              accessibilityState={{ expanded: sortMenu }}
+              onPress={handleToggleSortMenu}
+              style={styles.sortButton}
+            >
+              <View style={styles.sortIcon}>
+                <ChevronDown size={14} color={colors.active} />
+              </View>
+              <Text style={styles.sortLabel}>{randomOrder ? '랜덤순' : '최신순'}</Text>
+            </Pressable>
+          </View>
           <View style={ui.grow} />
           <IconButton label="기록 추가" icon={Plus} onPress={onAddRecord} />
-        </View>
-      )}
-
-      {sortMenu && !!feed.length && (
-        <View style={styles.sortMenu}>
-          <Text style={popoverStyles.title}>정렬</Text>
-          <MenuOption
-            icon={Clock}
-            title="최신순"
-            detail="최근 로그부터"
-            active={!randomOrder}
-            onPress={() => onSortFeed(false)}
-          />
-          <MenuOption
-            icon={Shuffle}
-            title="랜덤순"
-            detail="추억이 무작위로 섞여요"
-            active={!!randomOrder}
-            onPress={() => onSortFeed(true)}
-          />
         </View>
       )}
 
@@ -134,7 +174,6 @@ export function HomeFeed({
                 onOpenComments={setCommentsEntryId}
                 onEditEntry={(target) => onEditEntry(target)}
                 onDeleteEntry={setDeletingEntry}
-                onOpenAuthor={onOpenAuthor}
                 onFeedback={setFeedback}
               />
             </View>
@@ -164,7 +203,6 @@ export function HomeFeed({
           active={data.active}
           saveComment={onSaveComment}
           deleteComment={onDeleteComment}
-          onOpenAuthor={onOpenAuthor}
           close={() => setCommentsEntryId(undefined)}
         />
       )}
@@ -189,19 +227,7 @@ const styles = StyleSheet.create({
   sortButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: touchTarget, paddingHorizontal: 4 },
   sortIcon: { borderRadius: 12, backgroundColor: colors.tabs, padding: 4 },
   sortLabel: { fontFamily: fonts.strong, fontSize: 14, color: colors.active, letterSpacing: -0.2 },
-  sortMenu: {
-    alignSelf: 'flex-start',
-    width: 176,
-    borderRadius: 10,
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: '#AE2B6C',
-    paddingVertical: 6,
-    paddingHorizontal: 6,
-    gap: 2,
-    marginBottom: 8,
-    boxShadow: '0px 4px 12px rgba(92, 48, 66, 0.14)',
-  },
+  sortCard: { width: 176 },
   empty: { minHeight: 175, justifyContent: 'center', alignItems: 'center', gap: 6, paddingVertical: 20 },
   emptyHint: { fontFamily: fonts.body, color: colors.muted, textAlign: 'center', fontSize: 13 },
   firstRecordTarget: { minHeight: touchTarget, justifyContent: 'center' },

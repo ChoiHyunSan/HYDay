@@ -234,8 +234,23 @@ async function verify(browser, viewport, capture) {
     const quickMemoBefore = await button('빠른 메모').boundingBox();
     const movieTitleBeforeSize = await page.getByTestId('memo-title-memo-movies').evaluate((el) => parseFloat(getComputedStyle(el.querySelector('div') || el).fontSize));
     assert.equal(movieTitleBeforeSize, 14.5, 'Default home widget title font size should use the +2 baseline (14.5px)');
+    const assertPopoverStacking = async () => {
+      const layers = await page.evaluate(() => {
+        const body = document.querySelector('[data-testid="tab-content-area"]');
+        const nav = document.querySelector('[data-testid="bottom-navigation"]')?.parentElement;
+        const popover = document.querySelector('[data-testid="popover-overlay-layer"]');
+        const z = (el) => (el ? Number(getComputedStyle(el).zIndex) || 0 : -1);
+        return { body: z(body), nav: z(nav), popover: z(popover) };
+      });
+      assert.ok(
+        layers.body < layers.nav && layers.nav < layers.popover,
+        `Stacking order must keep body < bottom-nav < popover (got ${JSON.stringify(layers)})`,
+      );
+    };
+
     await button('홈 설정').click();
     await text('메모 위젯의 순서를 변경해요.').waitFor();
+    await assertPopoverStacking();
     await shot('02-home-settings');
     await button('위젯 글자 크게').click();
     await text('크게 (+1)').waitFor();
@@ -321,8 +336,17 @@ async function verify(browser, viewport, capture) {
     await homeCommentDialog.getByRole('heading', { name: '댓글', exact: true }).waitFor();
     assert.equal(await page.getByRole('heading', { name: '기록', exact: true }).count(), 0);
     await homeCommentDialog.getByRole('button', { name: '닫기', exact: true }).click();
+    await button('데이로그 정렬').scrollIntoViewIfNeeded();
+    const firstFeedBeforeSort = await page.getByTestId('home-daylog').first().boundingBox();
     await button('데이로그 정렬').click();
+    await page.getByTestId('home-sort-popover').waitFor();
     await text('추억이 무작위로 섞여요').waitFor();
+    await assertPopoverStacking();
+    const firstFeedDuringSort = await page.getByTestId('home-daylog').first().boundingBox();
+    assert.ok(
+      firstFeedBeforeSort && firstFeedDuringSort && Math.abs(firstFeedDuringSort.y - firstFeedBeforeSort.y) <= 1,
+      `Sort popover must float above feed without shifting layout (before=${firstFeedBeforeSort?.y}, during=${firstFeedDuringSort?.y})`,
+    );
     await shot('03-home-sort');
     await page.getByText('랜덤순', { exact: true }).click();
     assert.match(await button('데이로그 정렬').innerText(), /랜덤순/);
@@ -340,10 +364,12 @@ async function verify(browser, viewport, capture) {
     await dialog.getByRole('button', { name: '닫기', exact: true }).click();
     await dialog.getByRole('button', { name: '디데이 저장', exact: true }).click();
 
-    // Home Profile popover (library-6.fig: includes 파트너 초대 when unconnected + 프로필 설정 with character role)
+    // Home Profile popover (no 파트너 데이로그 navigation; includes 파트너 초대 when unconnected + 프로필 설정)
     await button('내 프로필').click();
     await text('이름과 내 캐릭터(남자·여자)를 설정해요.').waitFor();
+    assert.equal(await page.getByText('파트너 데이로그', { exact: true }).count(), 0, '파트너 데이로그 option must be removed');
     await text('파트너 초대').waitFor();
+    await assertPopoverStacking();
     await shot('02d-home-profile-popover');
     await page.getByText('파트너 초대', { exact: true }).click();
     await dialog.getByRole('heading', { name: '파트너 초대', exact: true }).waitFor();
@@ -417,6 +443,7 @@ async function verify(browser, viewport, capture) {
     // Open gear menu -> 홈탭 설정 shows stars & bottom-center confirm button
     await button('메모 위젯 설정').click();
     await text('위젯 순서를 바꿔보세요.').waitFor();
+    await assertPopoverStacking();
     await shot('06-memo-board-menu');
     await page.getByText('홈탭 설정', { exact: true }).click();
     await page.getByTestId('edit-mode-confirm').waitFor();
@@ -532,9 +559,10 @@ async function verify(browser, viewport, capture) {
       }
     }
     await shot('07-calendar');
-    // Calendar gear opens Home-style white compact popover (not bottom modal sheet)
+    // Calendar gear opens Home-style white compact popover above bottom navigation
     await button('설정').click();
     await text('우리 이름과 처음 만난 날을 변경해요.').waitFor();
+    await assertPopoverStacking();
     await shot('07b-calendar-settings');
     await button('설정').click();
     // Calendar 6 compressed view: tapping a date WITH schedules compresses grid & shows bottom agenda sheet
@@ -612,14 +640,10 @@ async function verify(browser, viewport, capture) {
     await commentDialog.getByText(/로컬 테스트 코멘트/).waitFor();
     await commentDialog.getByRole('button', { name: '로컬 테스트 코멘트 코멘트 삭제', exact: true }).click();
     assert.equal(await commentDialog.getByText(/로컬 테스트 코멘트/).count(), 0);
-    // Tapping a partner's comment profile in CommentsSheet navigates straight to partner Daylog
-    await commentDialog.getByRole('button', { name: '현산 댓글 프로필 보기', exact: true }).first().click();
-    await page.getByRole('heading', { name: '현산', exact: true }).waitFor();
-    await button('깨굴 클라이밍 ㅎㅎ').waitFor();
-    await button('이전 화면으로 돌아가기').click();
-    await tab('데이로그').click();
-    await button('즐거웠던 롯데월드 데이트! 💏 🎠').click();
-    await dialog.getByRole('heading', { name: '기록', exact: true }).waitFor();
+    // Partner daylog navigation from comment/post profiles is removed
+    assert.equal(await commentDialog.getByRole('button', { name: '현산 댓글 프로필 보기', exact: true }).count(), 0);
+    assert.equal(await commentDialog.getByRole('button', { name: '현산 데이로그 보기', exact: true }).count(), 0);
+    await commentDialog.getByRole('button', { name: '닫기', exact: true }).click();
     // 3-dot menu on own post -> 게시물 삭제 / 게시물 편집 (unified edit layout without separate '기록 제목')
     await dialog.getByRole('button', { name: '기연 게시물 메뉴', exact: true }).first().click();
     await dialog.getByRole('button', { name: '게시물 편집', exact: true }).waitFor();
@@ -636,19 +660,14 @@ async function verify(browser, viewport, capture) {
     await editDialog.getByRole('button', { name: '닫기', exact: true }).click();
     await close();
 
-    // Switch to 함께 tab & navigate to 파트너 Daylog via detail profile click
+    // Switch to 함께 tab & verify partner post opens without profile navigation to a separate partner daylog
     await tab('함께 데이로그').click();
     await page.getByRole('heading', { name: '함께', exact: true }).waitFor();
     await button('깨굴 클라이밍 ㅎㅎ').waitFor();
     await button('깨굴 클라이밍 ㅎㅎ').click();
     await dialog.getByRole('heading', { name: '기록', exact: true }).waitFor();
-    await dialog.getByRole('button', { name: '현산 데이로그 보기', exact: true }).first().click();
-    await page.getByRole('heading', { name: '현산', exact: true }).waitFor();
-    await button('깨굴 클라이밍 ㅎㅎ').waitFor();
-    assert.equal(await button('기록 추가').count(), 0);
-    const indPartner = await indicator.boundingBox();
-    assert.ok(indPartner && indPartner.x < viewport.width / 4, `expected partner indicator on left, got x=${indPartner?.x}`);
-    await shot('10b-daylog-partner');
+    assert.equal(await dialog.getByRole('button', { name: '현산 데이로그 보기', exact: true }).count(), 0);
+    await close();
 
     // Avatar Dressing from Home (v7 pink theme: [남자][여자][배경] 3 pills + 머리/얼굴/의상 3 tabs, hidden badges/dots, bald+headset rule, backgrounds)
     await tab('홈').click();
@@ -698,6 +717,16 @@ async function verify(browser, viewport, capture) {
     await button('코디 저장하기').click();
     await page.waitForTimeout(150);
     await shot('01b-home-custom-outfit');
+
+    // Shared couple outfit: switching to partner profile still renders the exact same saved outfit/background
+    assert.equal(await page.getByTestId('home-couple-stage').locator('img[src*="space-planet"]').count(), 1);
+    await button('내 프로필').click();
+    await page.getByText('파트너 프로필로 전환', { exact: true }).click();
+    await page.waitForTimeout(120);
+    assert.equal(await page.getByTestId('home-couple-stage').locator('img[src*="space-planet"]').count(), 1);
+    await button('내 프로필').click();
+    await page.getByText('내 프로필로 전환', { exact: true }).click();
+    await page.waitForTimeout(120);
 
     // Reload persistence check
     await page.reload();

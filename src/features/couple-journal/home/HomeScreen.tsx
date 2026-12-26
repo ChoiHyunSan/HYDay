@@ -1,5 +1,5 @@
 import {
-  ArrowLeftRight, Calendar, Check, ChevronRight, Crop, EyeOff, Heart, HelpCircle, LayoutGrid, List, LogOut, Minus, PenTool, Plus, Share2, SquarePen, Trash2, Type, User,
+  ArrowLeftRight, Calendar, Check, ChevronRight, Crop, EyeOff, HelpCircle, LayoutGrid, List, LogOut, Minus, PenTool, Plus, Share2, SquarePen, Trash2, Type, User,
 } from 'lucide-react-native';
 import { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -13,7 +13,7 @@ import {
 } from '../coupleJournal';
 import { CouplePair } from './CouplePair';
 import { DraggableWidgetGrid } from '../memos/DraggableWidgetGrid';
-import { HomeFeed } from './HomeFeed';
+import { HomeFeed, type PopoverAnchorRect } from './HomeFeed';
 import { MemoCard, type WidgetEditMode } from '../memos/MemoCard';
 import { MenuOption, popoverStyles } from '../shared/MenuOption';
 
@@ -167,7 +167,6 @@ export function HomeProfilePopover({
   partnerConnected = false,
   onClose,
   onEditName,
-  onOpenPartnerGallery,
   onOpenColors,
   onOpenPartnerInvite,
   onOpenHelp,
@@ -178,7 +177,6 @@ export function HomeProfilePopover({
   partnerConnected?: boolean;
   onClose: () => void;
   onEditName: () => void;
-  onOpenPartnerGallery: () => void;
   onOpenColors: () => void;
   onOpenPartnerInvite: () => void;
   onOpenHelp: () => void;
@@ -196,12 +194,6 @@ export function HomeProfilePopover({
             title="프로필 설정"
             detail="이름과 내 캐릭터(남자·여자)를 설정해요."
             onPress={onEditName}
-          />
-          <MenuOption
-            icon={Heart}
-            title="파트너 데이로그"
-            detail="파트너와 함께한 기록을 확인해요."
-            onPress={onOpenPartnerGallery}
           />
           <MenuOption
             icon={PenTool}
@@ -279,9 +271,7 @@ export function HomeScreen({
   onToggleMemoPin,
   onDropReorderMemo,
   onToggleSortMenu,
-  onSortFeed,
   onAddRecord,
-  onOpenAuthor,
   onEditRecord,
   onEraseRecord,
   onSaveComment,
@@ -319,10 +309,8 @@ export function HomeScreen({
   onSetMemoSize: (memoId: string, size: WidgetSize) => void;
   onToggleMemoPin: (memoId: string) => void;
   onDropReorderMemo: (draggedId: string, targetId: string) => void;
-  onToggleSortMenu: () => void;
-  onSortFeed: (shuffle: boolean) => void;
+  onToggleSortMenu: (anchor?: PopoverAnchorRect) => void;
   onAddRecord: () => void;
-  onOpenAuthor: (authorIndex: PersonIndex) => void;
   onEditRecord: (entry: DaylogEntry) => void;
   onEraseRecord: (entry: DaylogEntry) => Promise<void>;
   onSaveComment: (entryId: string, note: string, id?: string) => Promise<void>;
@@ -439,7 +427,7 @@ export function HomeScreen({
               onPress={homeEditMode ? handleBackgroundDismiss : onOpenWardrobe}
               style={({ pressed }) => pressed && ui.dim}
             >
-              <CouplePair data={data} owner={data.active} fullBleed inColumn={columns} />
+              <CouplePair data={data} fullBleed inColumn={columns} />
             </Pressable>
 
             <View pointerEvents="box-none" style={[styles.homeQuoteWrap, lowLandscape && styles.homeQuoteWrapCompact]}>
@@ -513,9 +501,7 @@ export function HomeScreen({
             randomOrder={randomOrder}
             sortMenu={sortMenu}
             onToggleSortMenu={onToggleSortMenu}
-            onSortFeed={onSortFeed}
             onAddRecord={onAddRecord}
-            onOpenAuthor={onOpenAuthor}
             onEditEntry={onEditRecord}
             onEraseEntry={onEraseRecord}
             onSaveComment={onSaveComment}

@@ -44,7 +44,7 @@
 1. **글씨색 레거시 매핑**: `#2B2B2B → #000000`, `#C57D09 → #8C5600`, `#2D6CB5 → #3874CE`, `#6B4EAA → #533B99`.
 2. **위젯 크기 스냅**: 숫자 `height`를 `sm(46) / md(100) / lg(154)` 중 가장 가까운 스냅 높이로 정규화.
 3. **상징색 중복 보정**: 범위 밖이거나 중복된 `symbolColors`는 미사용 팔레트 인덱스로 자동 치환.
-4. **아바타 코디 이관**: `outfitSets[active]`가 비어 있고 레거시 `looks`/`backgrounds`가 있으면 `outfitSets[active]`로 자동 마이그레이션.
+4. **아바타 코디 통합**: 커플 단일 공용 코디 규약에 따라 `outfitSets[0]`·`outfitSets[1]`을 하나의 공용 `CoupleOutfitSet`으로 동기화(레거시 `looks`/`backgrounds` 포함 자동 마이그레이션). 서버 `PATCH /v1/space/member/me` 및 `/v1/saved-outfits`도 같은 커플 공간의 두 멤버가 단일 코디·저장 목록을 공유하도록 처리한다.
 5. **순번 재정렬**: `memos`의 `order`를 `0..n-1` 연속 정수로 정규화, `homeOrder` 누락 시 `order` 승계.
 
 ---

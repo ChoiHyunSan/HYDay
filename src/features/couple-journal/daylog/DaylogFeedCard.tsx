@@ -94,7 +94,6 @@ export function DaylogFeedCard({
   onOpenComments,
   onEditEntry,
   onDeleteEntry,
-  onOpenAuthor,
   onFeedback,
 }: {
   entry: DaylogEntry;
@@ -110,7 +109,6 @@ export function DaylogFeedCard({
   onOpenComments: (entryId: string) => void;
   onEditEntry: (entry: DaylogEntry, index: number) => void;
   onDeleteEntry: (entry: DaylogEntry) => void;
-  onOpenAuthor: (authorIndex: PersonIndex) => void;
   onFeedback: (text: string) => void;
 }) {
   const [position, setPosition] = useState(Math.min(initialIndex, Math.max(0, entry.media.length - 1)));
@@ -227,14 +225,9 @@ export function DaylogFeedCard({
   const hasMoreComments = comments.length > 2;
 
   return (
-    <View style={styles.feedCard}>
+    <View style={[styles.feedCard, moreOpen && styles.feedCardMenuOpen]}>
       <View style={styles.recordAuthorRow}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${authorName} 데이로그 보기`}
-          onPress={() => onOpenAuthor(authorIndex)}
-          style={styles.recordAuthorMeta}
-        >
+        <View style={styles.recordAuthorMeta}>
           <View style={styles.detailActions}>
             <View style={[styles.authorCircle, { backgroundColor: tone.fill, borderColor: tone.ink }]} />
             <Text numberOfLines={1} ellipsizeMode="tail" style={styles.authorName}>
@@ -254,7 +247,7 @@ export function DaylogFeedCard({
               </View>
             )}
           </View>
-        </Pressable>
+        </View>
         <IconButton
           label={`${authorName} 게시물 메뉴`}
           icon={MoreHorizontal}
@@ -263,7 +256,9 @@ export function DaylogFeedCard({
       </View>
 
       {moreOpen && (
-        <View style={styles.postPopoverWrap}>
+        <>
+          <Pressable accessible={false} onPress={() => setMoreOpen(false)} style={styles.postPopoverBackdrop} />
+          <View style={styles.postPopoverWrap}>
           <View style={styles.postPopover}>
             {isMine ? (
               <>
@@ -324,6 +319,7 @@ export function DaylogFeedCard({
             )}
           </View>
         </View>
+        </>
       )}
 
       {!!id && (
@@ -365,12 +361,7 @@ export function DaylogFeedCard({
 
       <View style={styles.recordCopy}>
         <Text numberOfLines={expanded ? undefined : 2} ellipsizeMode="tail" style={styles.body}>
-          <Text
-            accessibilityRole="button"
-            accessibilityLabel={`${authorName} 데이로그 보기`}
-            onPress={() => onOpenAuthor(authorIndex)}
-            style={styles.inlineAuthor}
-          >
+          <Text style={styles.inlineAuthor}>
             {authorName}  </Text>
           {displayBody}
         </Text>
@@ -393,16 +384,10 @@ export function DaylogFeedCard({
             const commentAuthor = names[item.author] || (item.author === 0 ? '파트너' : '나');
             return (
               <View key={item.id} style={styles.commentRow}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${commentAuthor} 댓글 프로필 보기`}
-                  hitSlop={6}
-                  onPress={() => onOpenAuthor(item.author)}
-                  style={styles.commentAuthorTrigger}
-                >
+                <View style={styles.commentAuthorTrigger}>
                   <View style={[styles.commentDot, { backgroundColor: commentTone.fill, borderColor: commentTone.ink }]} />
                   <Text style={styles.commentAuthorName}>{commentAuthor}</Text>
-                </Pressable>
+                </View>
                 <Text numberOfLines={1} ellipsizeMode="tail" style={styles.commentText}>
                   ㅣ {item.note}
                 </Text>
@@ -433,6 +418,7 @@ const styles = StyleSheet.create({
   arrowTarget: { width: touchTarget, height: touchTarget, alignItems: 'center', justifyContent: 'center' },
   detailActions: { flexDirection: 'row', alignItems: 'center' },
   feedCard: { paddingBottom: 18, borderBottomWidth: 1, borderBottomColor: colors.line, position: 'relative' },
+  feedCardMenuOpen: { zIndex: 30 },
   recordAuthorRow: { flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 8, paddingTop: 12, paddingBottom: 8 },
   recordAuthorMeta: { flex: 1, minWidth: 0, gap: 2 },
   authorCircle: {
@@ -447,11 +433,20 @@ const styles = StyleSheet.create({
   metaSubRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 1 },
   inlinePlace: { flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 1 },
   placeText: { fontFamily: fonts.body, fontSize: 12, color: colors.muted, flexShrink: 1 },
+  postPopoverBackdrop: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    zIndex: 24,
+  },
   postPopoverWrap: {
     position: 'absolute',
     top: 52,
     right: 12,
-    zIndex: 25,
+    zIndex: 30,
+    elevation: 16,
   },
   postPopover: {
     width: 164,
@@ -462,6 +457,7 @@ const styles = StyleSheet.create({
     padding: 5,
     gap: 3,
     boxShadow: '0px 4px 12px rgba(92, 48, 66, 0.16)',
+    elevation: 16,
   },
   postMenuRow: {
     flexDirection: 'row',

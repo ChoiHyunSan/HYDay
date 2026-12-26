@@ -154,14 +154,14 @@ export function snapshotToJournal(
 ): { journal: CoupleJournal; versions: SyncVersions } {
   const names: [string, string] = ['', ''];
   const bubbles: [string, string] = ['', ''];
-  const outfitSets: Partial<Record<PersonIndex, CoupleOutfitSet>> = {};
+  const memberOutfits: Partial<Record<PersonIndex, CoupleOutfitSet>> = {};
 
   for (const member of snapshot.members) {
     const slot: PersonIndex = member.slot === 0 ? 0 : 1;
     names[slot] = member.displayName ?? '';
     bubbles[slot] = member.bubble ?? '';
     const mapped = fromApiOutfitSet(member.outfitSet);
-    if (mapped) outfitSets[slot] = mapped;
+    if (mapped) memberOutfits[slot] = mapped;
   }
 
   const memoVersions = new Map<string, number>();
@@ -242,6 +242,10 @@ export function snapshotToJournal(
 
   const mySlot: PersonIndex = snapshot.space.mySlot === 0 ? 0 : 1;
   const partnerSlot: PersonIndex = mySlot === 0 ? 1 : 0;
+  const sharedOutfit = memberOutfits[mySlot] ?? memberOutfits[partnerSlot];
+  const outfitSets: Partial<Record<PersonIndex, CoupleOutfitSet>> = sharedOutfit
+    ? { 0: sharedOutfit, 1: sharedOutfit }
+    : {};
   const maleSlot: PersonIndex = snapshot.space.maleSlot === 1 ? 1 : 0;
   const hasSharedBubble = typeof snapshot.space.bubble === 'string';
   const sharedBubble = hasSharedBubble

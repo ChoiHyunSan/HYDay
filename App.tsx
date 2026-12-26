@@ -9,9 +9,10 @@ import { isRemoteEnabled } from './src/config/appVariant';
 import { AuthScreen } from './src/features/auth/AuthScreen';
 import { CalendarSettingsPopover, CoupleCalendar } from './src/features/couple-journal/calendar/CoupleCalendar';
 import { CouplePair } from './src/features/couple-journal/home/CouplePair';
+import { HomeSortPopover, type PopoverAnchorRect } from './src/features/couple-journal/home/HomeFeed';
 import { HomeProfilePopover, HomeScreen, HomeSettingsPopover } from './src/features/couple-journal/home/HomeScreen';
 import { JournalModalHost, type Panel } from './src/features/couple-journal/JournalModalHost';
-import { MemoBoard, type WidgetEditMode } from './src/features/couple-journal/memos/MemoBoard';
+import { MemoBoard, MemoSettingsPopover, type WidgetEditMode } from './src/features/couple-journal/memos/MemoBoard';
 import { PhotoGallery } from './src/features/couple-journal/daylog/PhotoGallery';
 import {
   defaultHomeLayout, defaultSymbolColors, makeSchedule,
@@ -94,10 +95,13 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
   const [composing, setComposing] = useState<{ entry?: DaylogEntry }>();
   const [problem, setProblem] = useState('');
   const [sortMenu, setSortMenu] = useState(false);
+  const [sortMenuPos, setSortMenuPos] = useState<{ top: number; left: number }>({ top: 12, left: 20 });
   const [homeMenu, setHomeMenu] = useState(false);
   const [profileMenu, setProfileMenu] = useState(false);
   const [calendarMenu, setCalendarMenu] = useState(false);
   const [memoMenu, setMemoMenu] = useState(false);
+  const [bodyTop, setBodyTop] = useState(touchTarget);
+  const appRef = useRef<View>(null);
   const [homeEditMode, setHomeEditMode] = useState<WidgetEditMode>(null);
   const [memoEditMode, setMemoEditMode] = useState<WidgetEditMode>(null);
   const [scrollTopTick, setScrollTopTick] = useState(0);
@@ -105,9 +109,7 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
   const [randomOrder, setRandomOrder] = useState<string[]>();
   const [searchScope, setSearchScope] = useState<SearchScope>();
   const [calendarFocus, setCalendarFocus] = useState<{ date: string; revision: number }>();
-  const [photoOwner, setPhotoOwner] = useState<'mine' | 'partner'>('mine');
   const [photoTab, setPhotoTab] = useState<'single' | 'together'>('single');
-  const [partnerReturnTab, setPartnerReturnTab] = useState<Tab>('home');
   const [memoCategory, setMemoCategory] = useState<string>('전체');
   const [memoEditor, setMemoEditor] = useState<{ memo?: MemoNote; category?: string; pinned?: boolean }>({});
 
@@ -164,7 +166,6 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
       if (route.type === 'daylog' || route.type === 'comment') {
         setPanel(undefined);
         setSchedule(undefined);
-        setPhotoOwner('mine');
         setPhotoTab('together');
         setTab('photos');
         setViewing({ id: route.daylogId, index: 0, reply: route.type === 'comment' });
@@ -217,12 +218,6 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
         setMemoEditMode(null);
         return true;
       }
-      if (tab === 'photos' && photoOwner === 'partner') {
-        setPhotoOwner('mine');
-        setPhotoTab('single');
-        if (partnerReturnTab !== 'photos') setTab(partnerReturnTab);
-        return true;
-      }
       if (tab !== 'home') {
         setTab('home');
         return true;
@@ -230,7 +225,7 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
       return false;
     });
     return () => sub.remove();
-  }, [homeMenu, profileMenu, sortMenu, calendarMenu, memoMenu, tab, homeEditMode, memoEditMode, photoOwner, partnerReturnTab]);
+  }, [homeMenu, profileMenu, sortMenu, calendarMenu, memoMenu, tab, homeEditMode, memoEditMode]);
 
   const elapsed = data.firstDay ? daysBetween(data.firstDay, today) : 0;
   const records = useMemo(
@@ -254,13 +249,12 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
     [data.memos],
   );
 
-  const photoOwnerIndex: PersonIndex = photoOwner === 'partner' ? partner : data.active;
   const photoRecords = useMemo(
     () =>
       photoTab === 'together'
         ? records
-        : records.filter((record) => (data.authors[record.id] ?? 0) === photoOwnerIndex),
-    [photoTab, records, data.authors, photoOwnerIndex],
+        : records.filter((record) => (data.authors[record.id] ?? 0) === data.active),
+    [photoTab, records, data.authors, data.active],
   );
 
   const relativeOwner = useCallback(
@@ -274,14 +268,35 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
     setPanel('memo');
   }, []);
 
-  const openAuthorGallery = useCallback((authorIndex: PersonIndex, fromTab: Tab = tab) => {
-    const nextOwner = authorIndex === data.active ? 'mine' : 'partner';
-    if (nextOwner === 'partner') setPartnerReturnTab(fromTab);
-    setViewing(undefined);
-    setPhotoOwner(nextOwner);
-    setPhotoTab('single');
-    setTab('photos');
-  }, [data.active, tab]);
+  const handleToggleSortMenu = useCallback((anchor?: PopoverAnchorRect) => {
+    setHomeMenu(false);
+    setProfileMenu(false);
+    if (sortMenu) {
+      setSortMenu(false);
+      return;
+    }
+    const openAt = (top: number, left: number) => {
+      setSortMenuPos({ top, left });
+      setSortMenu(true);
+    };
+    const appNode = appRef.current;
+    if (anchor && appNode && typeof appNode.measureInWindow === 'function') {
+      appNode.measureInWindow((appX, appY, appW, appH) => {
+        const layerTop = appY + bodyTop;
+        const layerHeight = Math.max(200, appH - bodyTop);
+        const menuHeight = 132;
+        const left = Math.max(12, Math.min(Math.max(12, appW - 188), anchor.x - appX));
+        const belowTop = anchor.y + anchor.height - layerTop + 4;
+        const top =
+          belowTop + menuHeight <= layerHeight - 12
+            ? Math.max(4, belowTop)
+            : Math.max(4, anchor.y - layerTop - menuHeight - 4);
+        openAt(top, left);
+      });
+    } else {
+      openAt(12, 20);
+    }
+  }, [sortMenu, bodyTop]);
 
   const sortFeed = useCallback((shuffle: boolean) => {
     setSortMenu(false);
@@ -343,8 +358,8 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
   const tabPillWidth = width < 350 ? 60 : 70;
   const tabPillHeight = width < 350 ? 46 : 48;
   const tabPillRadius = tabPillHeight / 2;
-  const popoverOpen =
-    (tab === 'home' && (homeMenu || profileMenu)) ||
+  const hasActivePopover =
+    (tab === 'home' && (homeMenu || profileMenu || (sortMenu && feed.length > 0))) ||
     (tab === 'calendar' && calendarMenu) ||
     (tab === 'memo' && memoMenu);
 
@@ -355,7 +370,7 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
         pointerEvents="none"
         style={[styles.statusBarBackdrop, { height: insets.top, backgroundColor: headerColor }]}
       />
-      <View style={styles.app}>
+      <View ref={appRef} collapsable={false} style={styles.app}>
         <View
           pointerEvents="none"
           style={[styles.gradient, { height: Math.max(touchTarget, (tab === 'home' ? 161 : 95) - insets.top) }]}
@@ -396,18 +411,12 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
           ) : (
             <>
               <IconButton
-                label={tab === 'photos' && photoOwner === 'partner' ? '이전 화면으로 돌아가기' : '홈으로 돌아가기'}
+                label="홈으로 돌아가기"
                 icon={ArrowLeft}
                 onPress={() => {
                   setMemoMenu(false);
                   setCalendarMenu(false);
-                  if (tab === 'photos' && photoOwner === 'partner') {
-                    setPhotoOwner('mine');
-                    setPhotoTab('single');
-                    if (partnerReturnTab !== 'photos') setTab(partnerReturnTab);
-                  } else {
-                    setTab('home');
-                  }
+                  setTab('home');
                 }}
               />
               <View style={ui.grow} />
@@ -418,9 +427,7 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
                       ? '캘린더'
                       : photoTab === 'together'
                         ? '함께'
-                        : photoOwner === 'partner'
-                          ? data.names[partner] || '파트너'
-                          : data.names[data.active] || '나'}
+                        : data.names[data.active] || '나'}
                   </Text>
                 </View>
               )}
@@ -451,105 +458,11 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
           </Pressable>
         )}
 
-        <View testID="tab-content-area" style={[styles.body, popoverOpen && styles.bodyAboveDock]}>
-          {homeMenu && tab === 'home' && (
-            <HomeSettingsPopover
-              homeEditMode={homeEditMode}
-              showFeed={homeLayout.showFeed}
-              widgetFontOffset={homeLayout.widgetFontOffset}
-              onClose={() => setHomeMenu(false)}
-              onToggleEditMode={(mode) => {
-                setHomeMenu(false);
-                setHomeEditMode((prev) => (prev === mode ? null : mode));
-              }}
-              onToggleFeed={() => {
-                setHomeMenu(false);
-                void update((old) => ({
-                  ...old,
-                  homeLayout: { ...old.homeLayout, showFeed: !old.homeLayout.showFeed },
-                })).catch(() => setProblem('홈 설정을 저장할 수 없어요.'));
-              }}
-              onChangeWidgetFontOffset={(widgetFontOffset) => {
-                void update((old) => ({
-                  ...old,
-                  homeLayout: { ...old.homeLayout, widgetFontOffset },
-                })).catch(() => setProblem('홈 설정을 저장할 수 없어요.'));
-              }}
-              onOpenMemoBoard={() => {
-                setHomeMenu(false);
-                setTab('memo');
-              }}
-              onOpenRelationship={() => {
-                setHomeMenu(false);
-                setPanel('relationship');
-              }}
-            />
-          )}
-
-          {profileMenu && tab === 'home' && (
-            <HomeProfilePopover
-              active={data.active}
-              partnerConnected={data.partnerConnected}
-              onClose={() => setProfileMenu(false)}
-              onEditName={() => {
-                setProfileMenu(false);
-                setPanel('profile');
-              }}
-              onOpenPartnerGallery={() => {
-                setProfileMenu(false);
-                openAuthorGallery(partner, 'home');
-              }}
-              onOpenColors={() => {
-                setProfileMenu(false);
-                setPanel('colors');
-              }}
-              onOpenPartnerInvite={() => {
-                setProfileMenu(false);
-                setPanel('partnerInvite');
-              }}
-              onOpenHelp={() => {
-                setProfileMenu(false);
-                setPanel('help');
-              }}
-              onSwitchProfile={
-                isRemoteEnabled
-                  ? undefined
-                  : () => {
-                      setProfileMenu(false);
-                      void update((old) => ({ ...old, active: old.active === 0 ? 1 : 0 })).catch(() =>
-                        setProblem('프로필을 전환할 수 없어요.'),
-                      );
-                    }
-              }
-              onLogout={isRemoteEnabled ? handleLogout : undefined}
-            />
-          )}
-
-          {calendarMenu && tab === 'calendar' && (
-            <CalendarSettingsPopover
-              active={data.active}
-              onClose={() => setCalendarMenu(false)}
-              onOpenRelationship={() => {
-                setCalendarMenu(false);
-                setPanel('relationship');
-              }}
-              onOpenColors={() => {
-                setCalendarMenu(false);
-                setPanel('colors');
-              }}
-              onSwitchProfile={
-                isRemoteEnabled
-                  ? undefined
-                  : () => {
-                      setCalendarMenu(false);
-                      void update((old) => ({ ...old, active: old.active === 0 ? 1 : 0 })).catch(() =>
-                        setProblem('프로필을 전환할 수 없어요.'),
-                      );
-                    }
-              }
-            />
-          )}
-
+        <View
+          testID="tab-content-area"
+          onLayout={({ nativeEvent }) => setBodyTop(nativeEvent.layout.y)}
+          style={styles.body}
+        >
           {loading ? (
             <ActivityIndicator color={colors.primary} style={styles.loading} />
           ) : failed ? (
@@ -593,14 +506,8 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
               onDropReorderMemo={(draggedId, targetId) =>
                 actions.dropReorderMemo(draggedId, targetId, (m) => m.pinned, 'homeOrder')
               }
-              onToggleSortMenu={() => {
-                setSortMenu((prev) => !prev);
-                setHomeMenu(false);
-                setProfileMenu(false);
-              }}
-              onSortFeed={sortFeed}
+              onToggleSortMenu={handleToggleSortMenu}
               onAddRecord={() => setComposing({})}
-              onOpenAuthor={(authorIndex) => openAuthorGallery(authorIndex)}
               onEditRecord={(entry) => setComposing({ entry })}
               onEraseRecord={actions.erasePhoto}
               onSaveComment={actions.saveComment}
@@ -621,12 +528,11 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
             <PhotoGallery
               records={photoRecords}
               media={data.media}
-              pair={<CouplePair data={data} owner={photoTab === 'together' ? data.active : photoOwnerIndex} fullBleed />}
-              owner={photoOwner}
+              pair={<CouplePair data={data} fullBleed />}
               tab={photoTab}
               setTab={setPhotoTab}
               bottomOverlayInset={bottomOverlayInset}
-              dress={photoOwner === 'mine' || photoTab === 'together' ? () => setPanel('wardrobe') : undefined}
+              dress={() => setPanel('wardrobe')}
               open={(entry, index) => setViewing({ id: entry.id, index })}
               add={() => setComposing({})}
               scrollTopTick={tab === 'photos' ? scrollTopTick : 0}
@@ -639,8 +545,6 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
               categories={data.memoCategories ?? []}
               selectedCategory={memoCategory}
               setSelectedCategory={setMemoCategory}
-              menuOpen={memoMenu}
-              setMenuOpen={setMemoMenu}
               editMode={memoEditMode}
               setEditMode={setMemoEditMode}
               widgetFontOffset={homeLayout.widgetFontOffset}
@@ -690,7 +594,6 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
                       return;
                     }
                     if (value === 'photos') {
-                      setPhotoOwner('mine');
                       setPhotoTab('single');
                     }
                     setTab(value);
@@ -737,6 +640,125 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
             })}
           </View>
         </View>
+
+        {hasActivePopover && (
+          <View testID="popover-overlay-layer" pointerEvents="box-none" style={[styles.popoverLayer, { top: bodyTop }]}>
+            {homeMenu && tab === 'home' && (
+              <HomeSettingsPopover
+                homeEditMode={homeEditMode}
+                showFeed={homeLayout.showFeed}
+                widgetFontOffset={homeLayout.widgetFontOffset}
+                onClose={() => setHomeMenu(false)}
+                onToggleEditMode={(mode) => {
+                  setHomeMenu(false);
+                  setHomeEditMode((prev) => (prev === mode ? null : mode));
+                }}
+                onToggleFeed={() => {
+                  setHomeMenu(false);
+                  void update((old) => ({
+                    ...old,
+                    homeLayout: { ...old.homeLayout, showFeed: !old.homeLayout.showFeed },
+                  })).catch(() => setProblem('홈 설정을 저장할 수 없어요.'));
+                }}
+                onChangeWidgetFontOffset={(widgetFontOffset) => {
+                  void update((old) => ({
+                    ...old,
+                    homeLayout: { ...old.homeLayout, widgetFontOffset },
+                  })).catch(() => setProblem('홈 설정을 저장할 수 없어요.'));
+                }}
+                onOpenMemoBoard={() => {
+                  setHomeMenu(false);
+                  setTab('memo');
+                }}
+                onOpenRelationship={() => {
+                  setHomeMenu(false);
+                  setPanel('relationship');
+                }}
+              />
+            )}
+
+            {profileMenu && tab === 'home' && (
+              <HomeProfilePopover
+                active={data.active}
+                partnerConnected={data.partnerConnected}
+                onClose={() => setProfileMenu(false)}
+                onEditName={() => {
+                  setProfileMenu(false);
+                  setPanel('profile');
+                }}
+                onOpenColors={() => {
+                  setProfileMenu(false);
+                  setPanel('colors');
+                }}
+                onOpenPartnerInvite={() => {
+                  setProfileMenu(false);
+                  setPanel('partnerInvite');
+                }}
+                onOpenHelp={() => {
+                  setProfileMenu(false);
+                  setPanel('help');
+                }}
+                onSwitchProfile={
+                  isRemoteEnabled
+                    ? undefined
+                    : () => {
+                        setProfileMenu(false);
+                        void update((old) => ({ ...old, active: old.active === 0 ? 1 : 0 })).catch(() =>
+                          setProblem('프로필을 전환할 수 없어요.'),
+                        );
+                      }
+                }
+                onLogout={isRemoteEnabled ? handleLogout : undefined}
+              />
+            )}
+
+            {sortMenu && tab === 'home' && feed.length > 0 && (
+              <HomeSortPopover
+                randomOrder={randomOrder}
+                top={sortMenuPos.top}
+                left={sortMenuPos.left}
+                onClose={() => setSortMenu(false)}
+                onSortFeed={sortFeed}
+              />
+            )}
+
+            {calendarMenu && tab === 'calendar' && (
+              <CalendarSettingsPopover
+                active={data.active}
+                onClose={() => setCalendarMenu(false)}
+                onOpenRelationship={() => {
+                  setCalendarMenu(false);
+                  setPanel('relationship');
+                }}
+                onOpenColors={() => {
+                  setCalendarMenu(false);
+                  setPanel('colors');
+                }}
+                onSwitchProfile={
+                  isRemoteEnabled
+                    ? undefined
+                    : () => {
+                        setCalendarMenu(false);
+                        void update((old) => ({ ...old, active: old.active === 0 ? 1 : 0 })).catch(() =>
+                          setProblem('프로필을 전환할 수 없어요.'),
+                        );
+                      }
+                }
+              />
+            )}
+
+            {memoMenu && tab === 'memo' && (
+              <MemoSettingsPopover
+                editMode={memoEditMode}
+                onClose={() => setMemoMenu(false)}
+                onSelectMode={(mode) => {
+                  setMemoMenu(false);
+                  setMemoEditMode((prev) => (prev === mode ? null : mode));
+                }}
+              />
+            )}
+          </View>
+        )}
       </View>
 
       <JournalModalHost
@@ -766,7 +788,6 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
         onFocusCalendarDate={(date) =>
           setCalendarFocus((previous) => ({ date, revision: (previous?.revision ?? 0) + 1 }))
         }
-        onOpenAuthor={(authorIndex) => openAuthorGallery(authorIndex, tab)}
         onAddMemoCategory={actions.addMemoCategory}
         onSaveMemo={actions.saveMemo}
         onDeleteMemo={actions.deleteMemo}
@@ -800,7 +821,7 @@ const styles = StyleSheet.create({
   statusBarBackdrop: { position: 'absolute', top: 0, left: 0, right: 0 },
   app: { flex: 1, width: '100%', maxWidth: 720, alignSelf: 'center', backgroundColor: colors.white },
   gradient: { position: 'absolute', top: 0, left: 0, right: 0 },
-  top: { minHeight: touchTarget, paddingHorizontal: 14, alignItems: 'center', flexDirection: 'row', position: 'relative' },
+  top: { minHeight: touchTarget, paddingHorizontal: 14, alignItems: 'center', flexDirection: 'row', position: 'relative', zIndex: 5 },
   topCenterTitleWrap: {
     position: 'absolute',
     left: 96,
@@ -820,10 +841,17 @@ const styles = StyleSheet.create({
   roomyTop: { paddingVertical: 12 },
   compactTop: { paddingVertical: 6 },
   body: { flex: 1, minHeight: 0, zIndex: 0 },
-  bodyAboveDock: { zIndex: 2 },
+  popoverLayer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 40,
+    elevation: 20,
+  },
   loading: { flex: 1, backgroundColor: colors.header, justifyContent: 'center' },
   page: { paddingHorizontal: 20, paddingBottom: 20 },
-  tabDock: { position: 'absolute', left: 0, right: 0, zIndex: 1, alignItems: 'center', paddingHorizontal: 18 },
+  tabDock: { position: 'absolute', left: 0, right: 0, zIndex: 10, alignItems: 'center', paddingHorizontal: 18 },
   tabs: {
     flexDirection: 'row',
     width: '100%',

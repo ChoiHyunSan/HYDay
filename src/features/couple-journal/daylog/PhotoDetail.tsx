@@ -15,7 +15,6 @@ export function CommentsSheet({
   autoFocus = false,
   saveComment,
   deleteComment,
-  onOpenAuthor,
   close,
 }: {
   entryId: string;
@@ -26,7 +25,6 @@ export function CommentsSheet({
   autoFocus?: boolean;
   saveComment: (entryId: string, note: string, id?: string) => Promise<void>;
   deleteComment: (entryId: string, id: string) => Promise<void>;
-  onOpenAuthor?: (authorIndex: PersonIndex) => void;
   close: () => void;
 }) {
   const [editingComment, setEditingComment] = useState<PhotoComment>();
@@ -45,12 +43,6 @@ export function CommentsSheet({
 
   const myTone = symbolPalette[symbolColors[active]] ?? symbolPalette[0];
   const myName = names[active] || (active === 0 ? '파트너' : '나');
-
-  function openProfile(authorIndex: PersonIndex) {
-    if (!onOpenAuthor || busy) return;
-    close();
-    onOpenAuthor(authorIndex);
-  }
 
   async function sendComment() {
     if (!note.trim() || busy) return;
@@ -106,17 +98,10 @@ export function CommentsSheet({
         <View style={styles.commentFooter}>
           {!!error && <Notice text={error} error />}
           <View style={styles.composerRow}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${myName} 데이로그 보기`}
-              hitSlop={6}
-              disabled={!onOpenAuthor || busy}
-              onPress={() => openProfile(active)}
-              style={styles.composerMe}
-            >
+            <View style={styles.composerMe}>
               <View style={[styles.commentAvatar, { backgroundColor: myTone.fill, borderColor: myTone.ink }]} />
               <Text numberOfLines={1} style={styles.composerName}>{myName}</Text>
-            </Pressable>
+            </View>
             <TextInput
               ref={commentInputRef}
               accessibilityLabel="코멘트"
@@ -155,26 +140,9 @@ export function CommentsSheet({
           const cName = names[item.author] || (item.author === 0 ? '파트너' : '나');
           return (
             <View key={item.id} style={styles.sheetCommentRow}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${cName} 댓글 프로필 보기`}
-                hitSlop={6}
-                disabled={!onOpenAuthor || busy}
-                onPress={() => openProfile(item.author)}
-              >
-                <View style={[styles.commentAvatar, { backgroundColor: cTone.fill, borderColor: cTone.ink }]} />
-              </Pressable>
+              <View style={[styles.commentAvatar, { backgroundColor: cTone.fill, borderColor: cTone.ink }]} />
               <View style={styles.sheetCommentBody}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${cName} 데이로그 보기`}
-                  hitSlop={4}
-                  disabled={!onOpenAuthor || busy}
-                  onPress={() => openProfile(item.author)}
-                  style={styles.sheetCommentAuthorTrigger}
-                >
-                  <Text style={styles.sheetCommentAuthor}>{cName}</Text>
-                </Pressable>
+                <Text style={styles.sheetCommentAuthor}>{cName}</Text>
                 <Text style={styles.sheetCommentNote}>{item.note}</Text>
               </View>
               {item.author === active && (
@@ -248,7 +216,6 @@ export function PhotoDetail({
   deleteComment,
   edit,
   erase,
-  openAuthor,
   close,
   refreshing = false,
   onRefresh,
@@ -267,7 +234,6 @@ export function PhotoDetail({
   deleteComment: (entryId: string, id: string) => Promise<void>;
   edit: (entry: DaylogEntry, index: number) => void;
   erase: (entry: DaylogEntry) => Promise<void>;
-  openAuthor: (authorIndex: PersonIndex) => void;
   close: () => void;
   refreshing?: boolean;
   onRefresh?: () => void;
@@ -335,7 +301,6 @@ export function PhotoDetail({
               onOpenComments={setCommentsEntryId}
               onEditEntry={(target, pos) => edit(target, pos)}
               onDeleteEntry={(target) => setDeletingEntry(target)}
-              onOpenAuthor={openAuthor}
               onFeedback={setFeedback}
             />
           );
@@ -352,7 +317,6 @@ export function PhotoDetail({
           autoFocus={Boolean(startReply)}
           saveComment={saveComment}
           deleteComment={deleteComment}
-          onOpenAuthor={openAuthor}
           close={() => setCommentsEntryId(undefined)}
         />
       )}
@@ -383,7 +347,6 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   sheetCommentBody: { flex: 1, minWidth: 0, gap: 2 },
-  sheetCommentAuthorTrigger: { alignSelf: 'flex-start' },
   sheetCommentAuthor: { fontFamily: fonts.strong, fontSize: 13, color: colors.ink, letterSpacing: -0.2 },
   sheetCommentNote: { fontFamily: fonts.body, fontSize: 14, lineHeight: 20, color: colors.ink, letterSpacing: -0.15 },
   commentTools: { flexDirection: 'row', alignItems: 'center' },

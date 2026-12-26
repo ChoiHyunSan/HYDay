@@ -12,7 +12,7 @@ import {
 } from '../../avatar/avatarBackgrounds';
 import { StudioAvatar, studioHeight, studioWidth } from '../../avatar/avatarStudio';
 import { useLayout } from '../../../shared/ui/ui';
-import type { CoupleJournal, PersonIndex } from '../coupleJournal';
+import { getSharedOutfitSet, type CoupleJournal } from '../coupleJournal';
 
 const homeAvatars = [
   require('../../../../assets/design/avatars/default-male.png'),
@@ -21,20 +21,18 @@ const homeAvatars = [
 
 export const CouplePair = memo(function CouplePair({
   data,
-  owner,
   small = false,
   fullBleed = false,
   inColumn = false,
 }: {
   data: CoupleJournal;
-  owner: PersonIndex;
   small?: boolean;
   fullBleed?: boolean;
   inColumn?: boolean;
 }) {
   const { columns, height, width } = useLayout();
   const lowLandscape = columns && height < 500;
-  const outfitSet = data.outfitSets?.[owner];
+  const outfitSet = getSharedOutfitSet(data);
   const pairLooks = [outfitSet?.male, outfitSet?.female] as const;
   const rawBg = outfitSet?.background ?? DEFAULT_AVATAR_BACKGROUND;
   const illustratedBg = isIllustratedBackground(rawBg) ? illustratedBackgrounds[rawBg] : undefined;

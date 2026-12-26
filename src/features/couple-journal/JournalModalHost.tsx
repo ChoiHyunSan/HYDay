@@ -10,8 +10,14 @@ import { PhotoComposer } from './daylog/PhotoComposer';
 import { PhotoDetail } from './daylog/PhotoDetail';
 import { QuickMemoEditor } from './memos/QuickMemoEditor';
 import { SymbolColorEditor } from './shared/SymbolColorEditor';
-import type {
-  CoupleJournal, MemoNote, PersonIndex, Schedule, SearchScope, SymbolColors,
+import {
+  getSharedOutfitSet,
+  type CoupleJournal,
+  type MemoNote,
+  type PersonIndex,
+  type Schedule,
+  type SearchScope,
+  type SymbolColors,
 } from './coupleJournal';
 
 export type Panel =
@@ -49,7 +55,6 @@ export function JournalModalHost({
   update,
   onError,
   onFocusCalendarDate,
-  onOpenAuthor,
   onAddMemoCategory,
   onSaveMemo,
   onDeleteMemo,
@@ -86,7 +91,6 @@ export function JournalModalHost({
   update: (transform: (current: CoupleJournal) => CoupleJournal) => Promise<void>;
   onError: (message: string) => void;
   onFocusCalendarDate: (date: string) => void;
-  onOpenAuthor: (authorIndex: PersonIndex) => void;
   onAddMemoCategory: (name: string) => void;
   onSaveMemo: (memo: MemoNote, files: Record<string, string>) => Promise<void>;
   onDeleteMemo: (memoId: string) => Promise<void>;
@@ -197,12 +201,12 @@ export function JournalModalHost({
         <AvatarDressing
           name={currentName}
           initialSide={data.active === data.maleSlot ? 'male' : 'female'}
-          outfitSet={data.outfitSets?.[data.active]}
+          outfitSet={getSharedOutfitSet(data)}
           close={() => setPanel(undefined)}
           save={(nextSet) =>
             update((old) => ({
               ...old,
-              outfitSets: { ...old.outfitSets, [old.active]: nextSet },
+              outfitSets: { 0: nextSet, 1: nextSet },
             }))
           }
         />
@@ -271,7 +275,6 @@ export function JournalModalHost({
           saveComment={onSaveComment}
           deleteComment={onDeleteComment}
           erase={onErasePhoto}
-          openAuthor={onOpenAuthor}
           refreshing={refreshing}
           onRefresh={onRefresh}
         />

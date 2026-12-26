@@ -100,7 +100,7 @@ test('DayTwo journal normalization, widget ordering, sizing, and seeding stay co
   assert.equal(seeded.schedules.length, 5);
   assert.equal(seeded.records.length, 5);
   assert.deepEqual(seeded.memoCategories, ['요리']);
-  assert.ok(seeded.outfitSets[0]?.male && seeded.outfitSets[0]?.female);
+  assert.deepEqual(seeded.outfitSets, {});
   assert.deepEqual(seeded.homeLayout, defaultHomeLayout);
   assert.deepEqual(seeded.symbolColors, defaultSymbolColors);
   assert.deepEqual(defaultSymbolColors, [1, 0, 2]);
@@ -164,6 +164,13 @@ test('DayTwo journal normalization, widget ordering, sizing, and seeding stay co
   assert.equal(normalized.bubbles[0].length, bubbleMaxLength);
   assert.equal(normalized.active, 0);
   assert.equal(normalized.outfitSets[0]?.background, '#FFF0F6');
+  assert.equal(normalized.outfitSets[1]?.background, '#FFF0F6');
+  const fromPartnerOnly = normalizeJournal({
+    active: 1,
+    outfitSets: { 0: { background: 'space' } },
+  });
+  assert.equal(fromPartnerOnly.outfitSets[0]?.background, 'space');
+  assert.equal(fromPartnerOnly.outfitSets[1]?.background, 'space');
   assert.equal(normalized.names[0], 'A');
   assert.deepEqual(normalized.symbolColors, [2, 3, 4]);
   assert.equal(normalized.homeLayout.showFeed, false);

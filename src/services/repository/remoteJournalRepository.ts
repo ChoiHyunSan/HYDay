@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { CoupleJournal, MemoNote, Schedule } from '../../features/couple-journal/coupleJournal';
+import { getSharedOutfitSet, type CoupleJournal, type MemoNote, type Schedule } from '../../features/couple-journal/coupleJournal';
 import type { DaylogEntry } from '../../shared/domain/model';
 import {
   ApiError,
@@ -338,22 +338,23 @@ export class RemoteJournalRepository implements JournalRepository {
         remoteMutated = true;
       }
 
-      // 2. My member profile (displayName, shared bubble, outfitSet)
+      // 2. My member profile (displayName, shared bubble, shared outfitSet)
       const active = prev.active;
       const nameChanged = prev.names[active] !== next.names[active];
       const bubbleChanged =
         prev.sharedBubble !== next.sharedBubble ||
         prev.bubbleAuthor !== next.bubbleAuthor ||
         prev.bubbles[active] !== next.bubbles[active];
-      const myOutfitChanged =
-        JSON.stringify(toApiOutfitSet(prev.outfitSets[active])) !==
-        JSON.stringify(toApiOutfitSet(next.outfitSets[active]));
-      const memberChanged = nameChanged || bubbleChanged || myOutfitChanged;
+      const nextSharedOutfit = getSharedOutfitSet(next);
+      const sharedOutfitChanged =
+        JSON.stringify(toApiOutfitSet(getSharedOutfitSet(prev))) !==
+        JSON.stringify(toApiOutfitSet(nextSharedOutfit));
+      const memberChanged = nameChanged || bubbleChanged || sharedOutfitChanged;
       if (memberChanged) {
         await this.api.patchMyMember({
           ...(nameChanged ? { displayName: next.names[active] } : {}),
           ...(bubbleChanged ? { bubble: next.sharedBubble } : {}),
-          ...(myOutfitChanged ? { outfitSet: toApiOutfitSet(next.outfitSets[active]) } : {}),
+          ...(sharedOutfitChanged ? { outfitSet: toApiOutfitSet(nextSharedOutfit) } : {}),
         });
         remoteMutated = true;
       }

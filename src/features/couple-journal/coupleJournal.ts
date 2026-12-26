@@ -119,6 +119,21 @@ export type CoupleOutfitSet = {
   background?: string;
 };
 
+export function hasOutfitSetData(set?: CoupleOutfitSet | null): set is CoupleOutfitSet {
+  return Boolean(set && (set.male || set.female || set.background));
+}
+
+export function getSharedOutfitSet(
+  journal: Pick<CoupleJournal, 'outfitSets' | 'active'>,
+): CoupleOutfitSet | undefined {
+  const active = journal.outfitSets?.[journal.active];
+  if (hasOutfitSetData(active)) return active;
+  const other: PersonIndex = journal.active === 0 ? 1 : 0;
+  const partner = journal.outfitSets?.[other];
+  if (hasOutfitSetData(partner)) return partner;
+  return undefined;
+}
+
 export type CoupleJournal = {
   name: string;
   firstDay: string;
@@ -353,14 +368,23 @@ export function normalizeJournal(raw: Partial<CoupleJournal> | null | undefined)
       : (bubbles[bubbleAuthor] || bubbles[bubbleAuthor === 0 ? 1 : 0] || '');
   const legacyLooks = raw.looks ?? {};
   const legacyBackgrounds = raw.backgrounds ?? {};
-  const outfitSets: Partial<Record<PersonIndex, CoupleOutfitSet>> = { ...(raw.outfitSets ?? {}) };
-  if (!outfitSets[active] && (legacyLooks[0] || legacyLooks[1] || legacyBackgrounds[active])) {
-    outfitSets[active] = {
-      male: legacyLooks[0],
-      female: legacyLooks[1],
-      background: legacyBackgrounds[active],
-    };
-  }
+  const other: PersonIndex = active === 0 ? 1 : 0;
+  const rawActiveOutfit = raw.outfitSets?.[active];
+  const rawPartnerOutfit = raw.outfitSets?.[other];
+  const sharedOutfit: CoupleOutfitSet | undefined = hasOutfitSetData(rawActiveOutfit)
+    ? rawActiveOutfit
+    : hasOutfitSetData(rawPartnerOutfit)
+      ? rawPartnerOutfit
+      : legacyLooks[0] || legacyLooks[1] || legacyBackgrounds[active] || legacyBackgrounds[other]
+        ? {
+            male: legacyLooks[0],
+            female: legacyLooks[1],
+            background: legacyBackgrounds[active] ?? legacyBackgrounds[other],
+          }
+        : undefined;
+  const outfitSets: Partial<Record<PersonIndex, CoupleOutfitSet>> = sharedOutfit
+    ? { 0: sharedOutfit, 1: sharedOutfit }
+    : {};
   const memoCategories = Array.isArray(raw.memoCategories)
     ? Array.from(
         new Set(
@@ -431,40 +455,7 @@ export function seedCoupleJournal(today = localDate()): CoupleJournal {
     bubbleAuthor: 1,
     maleSlot: 0,
     active: 1,
-    outfitSets: {
-      // 파트너(현산)가 직접 꾸민 커플 코디 세트 — Figma 데이로그 2의 다른 코디 예시
-      0: {
-        male: {
-          kit: 'male',
-          studio: {
-            bang: 'male-bang-04',
-            side: 'male-side-03',
-            hat: null,
-            eye: 'male-eye-04',
-            brow: 'male-brow-02',
-            mouth: 'male-mouth-05',
-            blush: 'male-blush-01',
-            top: 'male-top-05',
-            bottom: 'male-bottom-03',
-          },
-        },
-        female: {
-          kit: 'female',
-          studio: {
-            bang: 'bang-04',
-            side: 'side-12',
-            hat: null,
-            eye: 'eye-01',
-            brow: 'brow-03',
-            mouth: 'mouth-07',
-            blush: 'blush-01',
-            top: 'top-03',
-            bottom: 'bottom-07',
-          },
-        },
-        background: 'transparent',
-      },
-    },
+    outfitSets: {},
     records: [
       {
         ...makeDaylogDraft(plusDays(today, -1)),

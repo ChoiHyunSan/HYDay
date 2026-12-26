@@ -46,11 +46,10 @@
 
 열려 있는 모달/시트는 `Modal.onRequestClose`가 우선 처리하며, 메인 화면에서는 아래 순서로 단계 복귀한다.
 
-1. 열려 있는 팝오버 닫기 (`homeMenu`, `profileMenu`, `sortMenu`, `memoMenu`)
+1. 열려 있는 팝오버 닫기 (`homeMenu`, `profileMenu`, `sortMenu`, `calendarMenu`, `memoMenu`)
 2. 현재 탭(`home` 또는 `memo`)의 위젯 편집 모드 종료
-3. `photos` 탭에서 파트너 데이로그(`photoOwner === 'partner'`) 열람 중이면 내 데이로그 복원 + 진입 전 탭(`partnerReturnTab`) 복귀
-4. `home` 이외 탭이면 `home` 탭으로 이동
-5. `home` 기본 상태에서는 `false` 반환 (OS 기본 종료)
+3. `home` 이외 탭이면 `home` 탭으로 이동
+4. `home` 기본 상태에서는 `false` 반환 (OS 기본 종료)
 
 ### `UX-06` 활성 하단 탭 재터치
 

@@ -57,9 +57,16 @@ export const popoverStyles = StyleSheet.create({
     right: 12,
     alignItems: 'flex-end',
     zIndex: 20,
+    elevation: 20,
   },
   overlayLeftOfGear: {
     right: 52,
+  },
+  overlayAnchored: {
+    position: 'absolute',
+    alignItems: 'flex-start',
+    zIndex: 20,
+    elevation: 20,
   },
   card: {
     width: 184,
@@ -71,6 +78,7 @@ export const popoverStyles = StyleSheet.create({
     paddingHorizontal: 6,
     gap: 2,
     boxShadow: '0px 4px 12px rgba(92, 48, 66, 0.16)',
+    elevation: 20,
   },
   title: {
     fontFamily: fonts.strong,

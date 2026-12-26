@@ -10,13 +10,60 @@ import { MenuOption, popoverStyles } from '../shared/MenuOption';
 
 export type { WidgetEditMode };
 
+export function MemoSettingsPopover({
+  editMode,
+  onClose,
+  onSelectMode,
+}: {
+  editMode: WidgetEditMode;
+  onClose: () => void;
+  onSelectMode: (mode: Exclude<WidgetEditMode, null>) => void;
+}) {
+  return (
+    <>
+      <Pressable accessible={false} onPress={onClose} style={popoverStyles.backdrop} />
+      <View style={popoverStyles.overlay}>
+        <View style={popoverStyles.card}>
+          <Text style={popoverStyles.title}>설정</Text>
+          <MenuOption
+            icon={LayoutGrid}
+            title="순서 변경"
+            detail="위젯 순서를 바꿔보세요."
+            active={editMode === 'reorder'}
+            onPress={() => onSelectMode('reorder')}
+          />
+          <MenuOption
+            icon={Trash2}
+            title="위젯 삭제"
+            detail="원하지 않는 위젯을 삭제하세요."
+            active={editMode === 'delete'}
+            onPress={() => onSelectMode('delete')}
+          />
+          <MenuOption
+            icon={Crop}
+            title="크기 변경"
+            detail="위젯 크기를 조절해요."
+            active={editMode === 'resize'}
+            onPress={() => onSelectMode('resize')}
+          />
+          <MenuOption
+            icon={Star}
+            title="홈탭 설정"
+            detail="홈 화면에 표시할 메모를 별표로 선택해요."
+            active={editMode === 'pin'}
+            onPress={() => onSelectMode('pin')}
+          />
+        </View>
+      </View>
+    </>
+  );
+}
+
 export function MemoBoard({
   memos,
   categories,
   selectedCategory,
   setSelectedCategory,
-  menuOpen,
-  setMenuOpen,
   editMode,
   setEditMode,
   widgetFontOffset = 0,
@@ -39,8 +86,6 @@ export function MemoBoard({
   categories: string[];
   selectedCategory: string;
   setSelectedCategory: (category: string) => void;
-  menuOpen: boolean;
-  setMenuOpen: (open: boolean) => void;
   editMode: WidgetEditMode;
   setEditMode: (mode: WidgetEditMode | ((prev: WidgetEditMode) => WidgetEditMode)) => void;
   widgetFontOffset?: WidgetFontSizeOffset;
@@ -90,11 +135,6 @@ export function MemoBoard({
   const leftColumn = twoColumns ? filtered.filter((_, index) => index % 2 === 0) : filtered;
   const rightColumn = twoColumns ? filtered.filter((_, index) => index % 2 === 1) : [];
 
-  function selectMenuMode(next: Exclude<WidgetEditMode, null>) {
-    setMenuOpen(false);
-    setEditMode((current) => (current === next ? null : next));
-  }
-
   function submitCategory() {
     const clean = newCategoryName.trim().slice(0, 20);
     if (!clean || clean === '전체') {
@@ -130,45 +170,6 @@ export function MemoBoard({
 
   return (
     <View style={styles.root}>
-      {menuOpen && (
-        <>
-          <Pressable accessible={false} onPress={() => setMenuOpen(false)} style={popoverStyles.backdrop} />
-          <View style={popoverStyles.overlay}>
-            <View style={popoverStyles.card}>
-              <Text style={popoverStyles.title}>설정</Text>
-              <MenuOption
-                icon={LayoutGrid}
-                title="순서 변경"
-                detail="위젯 순서를 바꿔보세요."
-                active={editMode === 'reorder'}
-                onPress={() => selectMenuMode('reorder')}
-              />
-              <MenuOption
-                icon={Trash2}
-                title="위젯 삭제"
-                detail="원하지 않는 위젯을 삭제하세요."
-                active={editMode === 'delete'}
-                onPress={() => selectMenuMode('delete')}
-              />
-              <MenuOption
-                icon={Crop}
-                title="크기 변경"
-                detail="위젯 크기를 조절해요."
-                active={editMode === 'resize'}
-                onPress={() => selectMenuMode('resize')}
-              />
-              <MenuOption
-                icon={Star}
-                title="홈탭 설정"
-                detail="홈 화면에 표시할 메모를 별표로 선택해요."
-                active={editMode === 'pin'}
-                onPress={() => selectMenuMode('pin')}
-              />
-            </View>
-          </View>
-        </>
-      )}
-
       <PullToRefresh
         refreshing={refreshing}
         onRefresh={onRefresh}
