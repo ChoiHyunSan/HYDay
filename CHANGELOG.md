@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.7.0](https://github.com/ChoiHyunSan/HYDay/compare/v1.6.0...v1.7.0) (2026-12-26)
+
+
+### Features
+
+* **ui:** update Giyeon Longlong Regular and apply Giyeon Longlong Bold ([574ec67](https://github.com/ChoiHyunSan/HYDay/commit/574ec67fc3235a965e902685b6b855b067ea7f3e))
+
+
+### Bug Fixes
+
+* **ui:** float popovers over static nav, remove partner daylog nav, and share single couple outfit ([c07faed](https://github.com/ChoiHyunSan/HYDay/commit/c07faeddbbc50f5c3b4d63285b0cfa9d078de556))
+
 ## [1.6.0](https://github.com/ChoiHyunSan/HYDay/compare/v1.5.2...v1.6.0) (2026-12-25)
 
 
