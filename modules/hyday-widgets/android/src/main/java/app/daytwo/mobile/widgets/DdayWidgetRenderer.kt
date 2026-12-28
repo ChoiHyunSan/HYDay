@@ -26,11 +26,19 @@ object DdayWidgetRenderer {
     widthDp: Int,
     heightDp: Int,
   ): Bitmap {
-    val density = context.resources.displayMetrics.density.coerceIn(1.5f, 3.0f)
+    val rawDensity = context.resources.displayMetrics.density.coerceIn(1.5f, 2.5f)
     val safeW = widthDp.coerceIn(110, 420)
     val safeH = heightDp.coerceIn(72, 280)
-    val pxW = (safeW * density).toInt().coerceAtMost(960)
-    val pxH = (safeH * density).toInt().coerceAtMost(640)
+    // Cap ARGB_8888 pixel count to <= 100k px (~400 KB) to stay well below Android's 1 MB Binder limit.
+    val maxPixels = 100_000f
+    val idealPixels = safeW * safeH * rawDensity * rawDensity
+    val density = if (idealPixels > maxPixels) {
+      rawDensity * kotlin.math.sqrt(maxPixels / idealPixels)
+    } else {
+      rawDensity
+    }
+    val pxW = (safeW * density).toInt().coerceAtLeast(110)
+    val pxH = (safeH * density).toInt().coerceAtLeast(72)
     val scale = pxW.toFloat() / safeW.toFloat()
 
     val bitmap = Bitmap.createBitmap(pxW, pxH, Bitmap.Config.ARGB_8888)

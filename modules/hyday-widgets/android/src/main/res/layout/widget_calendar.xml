@@ -48,7 +48,7 @@
       android:textStyle="bold"
       android:contentDescription="@string/hyday_widget_next_month" />
 
-    <View
+    <FrameLayout
       android:layout_width="0dp"
       android:layout_height="1dp"
       android:layout_weight="1" />

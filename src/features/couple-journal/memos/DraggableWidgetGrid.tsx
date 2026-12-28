@@ -209,39 +209,37 @@ function DraggableItem({
   callbacks.current = { onStart, onMove, onEnd };
 
   useEffect(() => {
-    if (reducedMotion || isDragging) {
+    if (reducedMotion || !isDragging) {
       wobble.stopAnimation();
       wobble.setValue(0);
       return;
     }
     const dir = index % 2 === 0 ? 1 : -1;
-    const duration = 125 + (index % 3) * 14;
-    const initialDelay = (index % 4) * 38;
+    const duration = 115;
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(wobble, {
           toValue: dir,
           duration,
           easing: Easing.inOut(Easing.sin),
-          useNativeDriver: Platform.OS !== 'web',
+          useNativeDriver: false,
         }),
         Animated.timing(wobble, {
           toValue: -dir,
           duration: duration * 2,
           easing: Easing.inOut(Easing.sin),
-          useNativeDriver: Platform.OS !== 'web',
+          useNativeDriver: false,
         }),
         Animated.timing(wobble, {
           toValue: 0,
           duration,
           easing: Easing.inOut(Easing.sin),
-          useNativeDriver: Platform.OS !== 'web',
+          useNativeDriver: false,
         }),
       ]),
     );
-    const timer = setTimeout(() => loop.start(), initialDelay);
+    loop.start();
     return () => {
-      clearTimeout(timer);
       loop.stop();
       wobble.setValue(0);
     };
@@ -249,7 +247,7 @@ function DraggableItem({
 
   const wobbleRotate = wobble.interpolate({
     inputRange: [-1, 1],
-    outputRange: ['-1.15deg', '1.15deg'],
+    outputRange: ['-1.2deg', '1.2deg'],
   });
 
   const pan = useMemo(
@@ -295,19 +293,17 @@ function DraggableItem({
         styles.itemWrap,
         isDropTarget && styles.dropTarget,
         isDragging && styles.dragging,
-        { transform: [...translate.getTranslateTransform(), { scale }] },
+        { transform: [...translate.getTranslateTransform(), { scale }, { rotate: wobbleRotate }] },
       ]}
     >
-      <Animated.View style={[styles.jiggleWrap, { transform: [{ rotate: wobbleRotate }] }]}>
-        <View
-          accessible
-          accessibilityRole="button"
-          accessibilityLabel={`${memo.title || '제목 없는 메모'} 드래그하여 순서 변경`}
-          style={[StyleSheet.absoluteFill, webDragStyle]}
-          {...pan.panHandlers}
-        />
-        {children}
-      </Animated.View>
+      <View
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={`${memo.title || '제목 없는 메모'} 드래그하여 순서 변경`}
+        style={[StyleSheet.absoluteFill, webDragStyle]}
+        {...pan.panHandlers}
+      />
+      {children}
     </Animated.View>
   );
 }
@@ -341,9 +337,6 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: 'transparent',
     zIndex: 1,
-  },
-  jiggleWrap: {
-    position: 'relative',
   },
   dragging: {
     zIndex: 50,

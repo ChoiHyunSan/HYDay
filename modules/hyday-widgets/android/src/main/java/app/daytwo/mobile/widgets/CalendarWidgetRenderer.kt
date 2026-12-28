@@ -85,15 +85,25 @@ object CalendarWidgetRenderer {
     widthDp: Int,
     heightDp: Int,
   ): Bitmap {
-    val density = context.resources.displayMetrics.density.coerceIn(1.5f, 2.6f)
+    val rawDensity = context.resources.displayMetrics.density.coerceIn(1.5f, 2.5f)
     val safeW = widthDp.coerceIn(220, 440)
     val safeH = heightDp.coerceIn(120, 420)
-    val pxW = (safeW * density).toInt().coerceAtMost(1040)
-    val pxH = (safeH * density).toInt().coerceAtMost(1040)
+    // Keep Calendar grid Bitmap strictly under ~400 KB (RGB_565 = 2 bytes/px, max 200k px)
+    // so RemoteViews never hits Android's 1 MB Binder IPC limit on 3x/3.5x high-DPI phones.
+    val maxPixels = 200_000f
+    val idealPixels = safeW * safeH * rawDensity * rawDensity
+    val density = if (idealPixels > maxPixels) {
+      rawDensity * kotlin.math.sqrt(maxPixels / idealPixels)
+    } else {
+      rawDensity
+    }
+    val pxW = (safeW * density).toInt().coerceAtLeast(220)
+    val pxH = (safeH * density).toInt().coerceAtLeast(120)
     val scale = pxW.toFloat() / safeW.toFloat()
 
-    val bitmap = Bitmap.createBitmap(pxW, pxH, Bitmap.Config.ARGB_8888)
+    val bitmap = Bitmap.createBitmap(pxW, pxH, Bitmap.Config.RGB_565)
     val canvas = Canvas(bitmap)
+    canvas.drawColor(Color.WHITE)
     canvas.scale(scale, scale)
 
     val regular = WidgetAssets.regular(context)
@@ -104,14 +114,15 @@ object CalendarWidgetRenderer {
     val colW = w / 7f
 
     // 1. Capsule pink weekday banner
-    val bannerH = 20f
+    val compactGrid = h < 155f
+    val bannerH = if (compactGrid) 17f else 20f
     val bannerRect = RectF(0f, 0f, w, bannerH)
     val bannerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PINK_BAR }
     canvas.drawRoundRect(bannerRect, bannerH / 2f, bannerH / 2f, bannerPaint)
 
     val weekdayPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
       typeface = bold
-      textSize = 10.5f
+      textSize = if (compactGrid) 9.5f else 10.5f
       textAlign = Paint.Align.CENTER
     }
     val wdBaseline = bannerRect.centerY() - (weekdayPaint.descent() + weekdayPaint.ascent()) / 2f
@@ -139,31 +150,45 @@ object CalendarWidgetRenderer {
       snapshot.includeFirstDay,
     )
 
-    val gridTop = bannerH + 4f
+    val gridTop = bannerH + 3f
     val gridH = (h - gridTop).coerceAtLeast(80f)
     val rowH = gridH / weekCount.toFloat()
 
-    // Determine how many schedule/milestone bars fit comfortably per row
-    val headerRowH = 16.5f
-    val barH = if (rowH >= 52f) 11.5f else 10f
-    val barGap = 1.6f
-    val maxLanes = (((rowH - headerRowH - 2f) / (barH + barGap)).toInt()).coerceIn(1, 3)
+    // Scale row header & schedule lanes cleanly to fit any widget size (4x3 ~ 4x4+) without overlap
+    val headerRowH = minOf(16.5f, rowH * 0.56f)
+    val availForBars = (rowH - headerRowH - 1.5f).coerceAtLeast(4f)
+    val barGap = if (rowH >= 34f) 1.5f else 1.0f
+    val barH = when {
+      rowH >= 52f -> 11.5f
+      rowH >= 32f -> 9.5f
+      else -> minOf(8.5f, availForBars)
+    }
+    val maxLanes = ((availForBars / (barH + barGap)).toInt()).coerceIn(1, 3)
 
     val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
       color = GRID_DIVIDER
       strokeWidth = 0.7f
     }
     val dayPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-      textSize = if (rowH >= 48f) 10.5f else 9.8f
+      textSize = when {
+        rowH >= 48f -> 10.5f
+        rowH >= 28f -> 9.6f
+        else -> 8.8f
+      }
     }
     val barTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
       typeface = regular
-      textSize = if (barH >= 11f) 8.4f else 7.8f
+      textSize = when {
+        barH >= 11f -> 8.4f
+        barH >= 9f -> 7.4f
+        else -> 6.4f
+      }
     }
+    val showBarText = barH >= 7.2f
     val overflowPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
       typeface = bold
       color = 0xFF9E7B89.toInt()
-      textSize = 7.6f
+      textSize = 7.2f
     }
     val barBgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     val todayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = TODAY_RING }
@@ -174,11 +199,16 @@ object CalendarWidgetRenderer {
       if (week > 0) {
         canvas.drawLine(2f, rowTop, w - 2f, rowTop, dividerPaint)
       }
+      canvas.save()
+      canvas.clipRect(0f, rowTop, w, rowTop + rowH)
       val weekDates = Array(7) { col -> WidgetDateMath.plusDays(gridStart, week * 7 + col) }
       val weekStartIso = weekDates[0].toIso()
       val weekEndIso = weekDates[6].toIso()
 
       // Draw day numbers + today ring + stickers
+      val numCy = rowTop + headerRowH * 0.54f
+      val todayRadius = minOf(7.2f, headerRowH * 0.45f)
+      val stickerSize = minOf(if (rowH >= 48f) 13f else 11f, headerRowH - 2f).coerceAtLeast(8f)
       for (col in 0 until 7) {
         val cellDate = weekDates[col]
         val iso = cellDate.toIso()
@@ -198,12 +228,11 @@ object CalendarWidgetRenderer {
 
         val numStr = cellDate.day.toString()
         val cx = cellLeft + 10.5f
-        val cy = rowTop + 9f
         if (isToday) {
-          canvas.drawCircle(cx, cy, 7.2f, todayPaint)
+          canvas.drawCircle(cx, numCy, todayRadius, todayPaint)
         }
         dayPaint.textAlign = Paint.Align.CENTER
-        val baseline = cy - (dayPaint.descent() + dayPaint.ascent()) / 2f
+        val baseline = numCy - (dayPaint.descent() + dayPaint.ascent()) / 2f
         canvas.drawText(numStr, cx, baseline, dayPaint)
 
         // Draw sticker next to day number if present
@@ -211,12 +240,12 @@ object CalendarWidgetRenderer {
         if (stickerId != null) {
           val stickerBmp = WidgetAssets.sticker(context, stickerId)
           if (stickerBmp != null) {
-            val stickerSize = if (rowH >= 48f) 13f else 11.5f
+            val stickerTop = (numCy - stickerSize / 2f).coerceAtLeast(rowTop + 1f)
             val dst = RectF(
               cellLeft + colW - stickerSize - 2f,
-              rowTop + 2f,
+              stickerTop,
               cellLeft + colW - 2f,
-              rowTop + 2f + stickerSize,
+              stickerTop + stickerSize,
             )
             canvas.drawBitmap(stickerBmp, Rect(0, 0, stickerBmp.width, stickerBmp.height), dst, bitmapPaint)
           }
@@ -280,20 +309,22 @@ object CalendarWidgetRenderer {
           val barTop = rowTop + headerRowH + placedLane * (barH + barGap)
           val left = seg.startCol * colW + 1.2f
           val right = (seg.startCol + seg.span) * colW - 1.2f
-          val rect = RectF(left, barTop, right, barTop + barH)
+          val rect = RectF(left, barTop, right, minOf(barTop + barH, rowTop + rowH - 0.8f))
           barBgPaint.color = seg.fill
           if (seg.isMilestone) {
-            canvas.drawRoundRect(rect, barH / 2f, barH / 2f, barBgPaint)
+            canvas.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, barBgPaint)
           } else {
             // Rectangular tape matching CAL-02
             canvas.drawRect(rect, barBgPaint)
           }
-          barTextPaint.color = seg.ink
-          barTextPaint.typeface = if (seg.isMilestone) bold else regular
-          val availW = (right - left - 4f).coerceAtLeast(4f)
-          val ellipsized = TextUtils.ellipsize(seg.title, barTextPaint, availW, TextUtils.TruncateAt.END).toString()
-          val textY = rect.centerY() - (barTextPaint.descent() + barTextPaint.ascent()) / 2f
-          canvas.drawText(ellipsized, left + 2f, textY, barTextPaint)
+          if (showBarText && rect.height() >= 6.5f) {
+            barTextPaint.color = seg.ink
+            barTextPaint.typeface = if (seg.isMilestone) bold else regular
+            val availW = (right - left - 4f).coerceAtLeast(4f)
+            val ellipsized = TextUtils.ellipsize(seg.title, barTextPaint, availW, TextUtils.TruncateAt.END).toString()
+            val textY = rect.centerY() - (barTextPaint.descent() + barTextPaint.ascent()) / 2f
+            canvas.drawText(ellipsized, left + 2f, textY, barTextPaint)
+          }
         } else {
           for (c in seg.startCol until seg.startCol + seg.span) {
             hiddenCount[c] += 1
@@ -301,16 +332,19 @@ object CalendarWidgetRenderer {
         }
       }
 
-      // Draw subtle +N overflow count if any cell has hidden schedules
-      for (col in 0 until 7) {
-        val extra = hiddenCount[col]
-        if (extra > 0) {
-          val label = "+$extra"
-          val x = col * colW + colW - overflowPaint.measureText(label) - 2f
-          val y = rowTop + rowH - 1.5f
-          canvas.drawText(label, x, y, overflowPaint)
+      // Draw subtle +N overflow count if any cell has hidden schedules (only when row has vertical room)
+      if (rowH >= 32f) {
+        for (col in 0 until 7) {
+          val extra = hiddenCount[col]
+          if (extra > 0) {
+            val label = "+$extra"
+            val x = col * colW + colW - overflowPaint.measureText(label) - 2f
+            val y = rowTop + rowH - 1.5f
+            canvas.drawText(label, x, y, overflowPaint)
+          }
         }
       }
+      canvas.restore()
     }
 
     return bitmap
