@@ -491,3 +491,87 @@ test('native platform files never runtime-import their own extensionless stem (M
   walk(srcRoot);
   assert.deepEqual(violations, []);
 });
+
+test('native widgetBridge deduplicates snapshot writes, tolerates missing/failing native module, and clears on logout', async (t) => {
+  const sent = [];
+  let cleared = 0;
+  let mode = 'ok';
+  globalThis.__hydayWidgetMock = (name) => {
+    assert.equal(name, 'HydayWidgets');
+    if (mode === 'missing') return null;
+    if (mode === 'throwLoad') throw new Error('native unavailable');
+    return {
+      setSnapshot: async (json) => {
+        if (mode === 'throwWrite') throw new Error('write failed');
+        sent.push(json);
+      },
+      clearSnapshot: async () => {
+        if (mode === 'throwClear') throw new Error('clear failed');
+        cleared += 1;
+      },
+    };
+  };
+  const hook = registerHooks({
+    resolve(specifier, context, next) {
+      if (specifier === 'expo') {
+        return { shortCircuit: true, url: 'mock://expo' };
+      }
+      return next(specifier, context);
+    },
+    load(url, context, next) {
+      if (url === 'mock://expo') {
+        return {
+          shortCircuit: true,
+          format: 'module',
+          source: 'export const requireOptionalNativeModule = (name) => globalThis.__hydayWidgetMock(name);',
+        };
+      }
+      return next(url, context);
+    },
+  });
+  t.after(() => {
+    hook.deregister();
+    delete globalThis.__hydayWidgetMock;
+  });
+
+  const bridge = await import('../src/services/widgets/widgetBridge.native.ts');
+  bridge.resetWidgetBridgeCache();
+
+  const sample = {
+    schemaVersion: 1,
+    coupleName: '우리의 디데이',
+    firstDay: '2025-06-13',
+    includeFirstDay: true,
+    sharedBubble: '오늘도 화이팅',
+    schedules: [],
+    stickers: { '2026-12-05': 'flower' },
+    holidays: { '2026-12-25': '성탄절' },
+  };
+
+  await bridge.syncHomeWidgets(sample);
+  await bridge.syncHomeWidgets(sample); // identical payload deduplicated
+  assert.equal(sent.length, 1);
+  assert.equal(JSON.parse(sent[0]).coupleName, '우리의 디데이');
+
+  // Native write error is swallowed and does not cache the failed snapshot
+  mode = 'throwWrite';
+  await bridge.syncHomeWidgets({ ...sample, coupleName: '새 이름' });
+  mode = 'ok';
+  await bridge.syncHomeWidgets({ ...sample, coupleName: '새 이름' });
+  assert.equal(sent.length, 2);
+
+  // Clear resets dedup cache and clears native store
+  await bridge.clearHomeWidgets();
+  assert.equal(cleared, 1);
+
+  mode = 'throwClear';
+  await bridge.clearHomeWidgets();
+
+  mode = 'missing';
+  await bridge.syncHomeWidgets(sample);
+  await bridge.clearHomeWidgets();
+
+  mode = 'throwLoad';
+  await bridge.syncHomeWidgets(sample);
+  assert.equal(sent.length, 2);
+});

@@ -1,0 +1,10 @@
+<resources>
+  <string name="hyday_widget_dday_label">하이데이 디데이</string>
+  <string name="hyday_widget_dday_desc">만난 지 며칠째인지와 다음 기념일을 홈 화면에서 바로 확인해요.</string>
+  <string name="hyday_widget_calendar_label">하이데이 캘린더</string>
+  <string name="hyday_widget_calendar_desc">이번 달 커플 일정, 자동 기념일, 스티커와 디데이를 한눈에 봐요.</string>
+  <string name="hyday_widget_prev_month">이전 달</string>
+  <string name="hyday_widget_next_month">다음 달</string>
+  <string name="hyday_widget_open_calendar">하이데이 캘린더 열기</string>
+  <string name="hyday_widget_open_home">하이데이 홈 열기</string>
+</resources>

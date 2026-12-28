@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const withAndroidReleaseSigning = require('./plugins/withAndroidReleaseSigning');
+const withHydayWidgets = require('./plugins/withHydayWidgets');
 
 function computeAndroidVersionCode(version, override) {
   if (override !== undefined && override !== '') {
@@ -23,9 +24,13 @@ function computeAndroidVersionCode(version, override) {
 const appConfig = ({ config }) => {
   const versionCode = computeAndroidVersionCode(config.version, process.env.ANDROID_VERSION_CODE);
   const existingPlugins = Array.isArray(config.plugins) ? config.plugins : [];
-  const plugins = existingPlugins.includes(withAndroidReleaseSigning)
-    ? [...existingPlugins]
-    : [...existingPlugins, withAndroidReleaseSigning];
+  const plugins = [...existingPlugins];
+  if (!plugins.includes(withAndroidReleaseSigning)) {
+    plugins.push(withAndroidReleaseSigning);
+  }
+  if (!plugins.includes(withHydayWidgets)) {
+    plugins.push(withHydayWidgets);
+  }
 
   const isDemoVariant = process.env.EXPO_PUBLIC_APP_VARIANT === 'demo';
   const iosUrlScheme =

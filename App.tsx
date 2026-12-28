@@ -1,7 +1,7 @@
 import { useFonts } from 'expo-font';
 import { ArrowLeft, Calendar, CircleUserRound, Home, Image as ImageIcon, List, Search, Settings } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, BackHandler, Platform, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, BackHandler, Linking, Platform, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -26,6 +26,8 @@ import { signOutGoogle } from './src/services/auth/googleAuth';
 import { setRemoteMediaResolver } from './src/services/media/remoteMediaResolver';
 import { obtainDevicePushToken, subscribePushResponses, type PushRoute } from './src/services/push/pushNotifications';
 import { scheduleReminders } from './src/services/reminders/reminders';
+import { clearHomeWidgets, syncHomeWidgets } from './src/services/widgets/widgetBridge';
+import { buildWidgetSnapshot, parseWidgetDeepLink } from './src/services/widgets/widgetSnapshot';
 import { defaultJournalRepository } from './src/services/repository/localJournalRepository';
 import { remoteJournalRepository } from './src/services/repository/remoteJournalRepository';
 import { daysBetween, localDate, upcoming, type DaylogEntry } from './src/shared/domain/model';
@@ -60,6 +62,7 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
     daytwoApi.setUnauthorizedHandler(() => {
       pushTokenRef.current = null;
       remoteJournalRepository.reset();
+      void clearHomeWidgets();
       setSession(null);
     });
     setRemoteMediaResolver((mediaId) => remoteJournalRepository.resolveMediaSource(mediaId));
@@ -200,6 +203,51 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
   }, [data.schedules, data.firstDay, data.anniversaryReminder, today, startupPending, loading, failed]);
 
   useEffect(() => {
+    if (startupPending || loading || failed || !journalEnabled) return;
+    const snapshot = buildWidgetSnapshot(data, today);
+    void syncHomeWidgets(snapshot);
+  }, [
+    data.name,
+    data.firstDay,
+    data.includeFirstDay,
+    data.sharedBubble,
+    data.schedules,
+    data.stickers,
+    data.symbolColors,
+    today,
+    startupPending,
+    loading,
+    failed,
+    journalEnabled,
+  ]);
+
+  useEffect(() => {
+    const handleWidgetUrl = (url: string | null | undefined) => {
+      const route = parseWidgetDeepLink(url);
+      if (!route) return;
+      setHomeMenu(false);
+      setProfileMenu(false);
+      setSortMenu(false);
+      setCalendarMenu(false);
+      setMemoMenu(false);
+      setPanel(undefined);
+      setSchedule(undefined);
+      setViewing(undefined);
+      setComposing(undefined);
+      setTab(route.tab);
+      if (route.tab === 'calendar' && route.date) {
+        setCalendarFocus({ date: route.date, revision: Date.now() });
+      }
+    };
+
+    void Linking.getInitialURL()
+      .then(handleWidgetUrl)
+      .catch(() => {});
+    const sub = Linking.addEventListener('url', ({ url }) => handleWidgetUrl(url));
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
     if (Platform.OS !== 'android') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (homeMenu || profileMenu || sortMenu || calendarMenu || memoMenu) {
@@ -322,6 +370,7 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
       .catch(() => {})
       .finally(() => {
         void signOutGoogle();
+        void clearHomeWidgets();
         remoteJournalRepository.reset();
         setSession(null);
         setTab('home');

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/widget_calendar_root"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:orientation="vertical"
+  android:background="@drawable/hyday_widget_calendar_bg"
+  android:paddingTop="8dp"
+  android:paddingBottom="8dp"
+  android:paddingLeft="8dp"
+  android:paddingRight="8dp">
+
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="34dp"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingLeft="2dp"
+    android:paddingRight="2dp">
+
+    <TextView
+      android:id="@+id/btn_prev_month"
+      android:layout_width="28dp"
+      android:layout_height="32dp"
+      android:gravity="center"
+      android:text="‹"
+      android:textColor="#AD2756"
+      android:textSize="22sp"
+      android:textStyle="bold"
+      android:contentDescription="@string/hyday_widget_prev_month" />
+
+    <ImageView
+      android:id="@+id/img_month_title"
+      android:layout_width="wrap_content"
+      android:layout_height="30dp"
+      android:adjustViewBounds="true"
+      android:scaleType="fitCenter"
+      android:contentDescription="@string/hyday_widget_open_calendar" />
+
+    <TextView
+      android:id="@+id/btn_next_month"
+      android:layout_width="28dp"
+      android:layout_height="32dp"
+      android:gravity="center"
+      android:text="›"
+      android:textColor="#AD2756"
+      android:textSize="22sp"
+      android:textStyle="bold"
+      android:contentDescription="@string/hyday_widget_next_month" />
+
+    <View
+      android:layout_width="0dp"
+      android:layout_height="1dp"
+      android:layout_weight="1" />
+
+    <ImageView
+      android:id="@+id/img_dday_pill"
+      android:layout_width="wrap_content"
+      android:layout_height="26dp"
+      android:adjustViewBounds="true"
+      android:scaleType="fitCenter"
+      android:contentDescription="@string/hyday_widget_open_home" />
+  </LinearLayout>
+
+  <ImageView
+    android:id="@+id/img_calendar_grid"
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_weight="1"
+    android:layout_marginTop="4dp"
+    android:scaleType="fitXY"
+    android:contentDescription="@string/hyday_widget_open_calendar" />
+</LinearLayout>

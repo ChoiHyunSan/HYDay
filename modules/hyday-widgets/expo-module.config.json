@@ -1,0 +1,9 @@
+{
+  "platforms": ["android", "apple"],
+  "apple": {
+    "modules": ["HydayWidgetsModule"]
+  },
+  "android": {
+    "modules": ["app.daytwo.mobile.widgets.HydayWidgetsModule"]
+  }
+}

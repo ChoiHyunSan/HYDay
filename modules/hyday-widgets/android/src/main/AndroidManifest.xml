@@ -1,0 +1,38 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <receiver
+      android:name="app.daytwo.mobile.widgets.DdayWidgetProvider"
+      android:label="@string/hyday_widget_dday_label"
+      android:exported="true">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/hyday_dday_widget_info" />
+    </receiver>
+
+    <receiver
+      android:name="app.daytwo.mobile.widgets.CalendarWidgetProvider"
+      android:label="@string/hyday_widget_calendar_label"
+      android:exported="true">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/hyday_calendar_widget_info" />
+    </receiver>
+
+    <receiver
+      android:name="app.daytwo.mobile.widgets.WidgetDateChangeReceiver"
+      android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.DATE_CHANGED" />
+        <action android:name="android.intent.action.TIME_SET" />
+        <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+        <action android:name="app.daytwo.mobile.widgets.ACTION_MIDNIGHT_REFRESH" />
+      </intent-filter>
+    </receiver>
+  </application>
+</manifest>

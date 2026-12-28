@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
 
 const require = createRequire(import.meta.url);
 const appJson = require('../app.json');
 const appConfig = require('../app.config.js');
 const withAndroidReleaseSigning = require('../plugins/withAndroidReleaseSigning.js');
+const withHydayWidgets = require('../plugins/withHydayWidgets.js');
 
 test('computeAndroidVersionCode maps semver to monotonic positive integers and supports overrides', () => {
   assert.equal(appConfig.computeAndroidVersionCode('1.0.0'), 1_000_000);
@@ -36,6 +40,7 @@ test('app.config.js builds distinct production and demo Android configs with ver
     assert.equal(prod.web.favicon, './assets/favicon.png');
     assert.equal(prod.android.versionCode, 1_002_003);
     assert.ok(prod.plugins.includes(withAndroidReleaseSigning));
+    assert.ok(prod.plugins.includes(withHydayWidgets));
     assert.ok(
       prod.plugins.some(
         (p) => Array.isArray(p) && p[0] === '@react-native-google-signin/google-signin' && p[1].iosUrlScheme === 'com.googleusercontent.apps.123-abc',
@@ -58,6 +63,7 @@ test('app.config.js builds distinct production and demo Android configs with ver
     assert.equal(demo.android.googleServicesFile, undefined);
     assert.equal(demo.android.versionCode, 1_002_003);
     assert.ok(demo.plugins.includes(withAndroidReleaseSigning));
+    assert.ok(demo.plugins.includes(withHydayWidgets));
     assert.equal(
       demo.plugins.some((p) => Array.isArray(p) && p[0] === '@react-native-google-signin/google-signin'),
       false,
@@ -105,4 +111,20 @@ test('withAndroidReleaseSigning patches Expo app/build.gradle cleanly and idempo
   // Applying a second time produces identical output
   const patchedTwice = withAndroidReleaseSigning.applyReleaseSigningToAppBuildGradle(patched);
   assert.equal(patchedTwice, patched);
+});
+
+test('withHydayWidgets resolves app scheme and copies font & sticker assets cleanly', () => {
+  assert.equal(withHydayWidgets.resolveScheme({ scheme: 'hyday' }), 'hyday');
+  assert.equal(withHydayWidgets.resolveScheme({ scheme: ['hyday-demo'] }), 'hyday-demo');
+  assert.equal(withHydayWidgets.resolveScheme({}), 'hyday');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hyday-widget-plugin-'));
+  try {
+    withHydayWidgets.copyWidgetAssets(path.resolve('.'), tmpDir);
+    const stickersDir = path.join(tmpDir, 'app', 'src', 'main', 'assets', 'hyday_widgets', 'stickers');
+    assert.ok(fs.existsSync(path.join(stickersDir, 'heart.png')));
+    assert.ok(fs.existsSync(path.join(stickersDir, 'flower.png')));
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

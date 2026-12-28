@@ -22,6 +22,7 @@
 | 08 | [프로필 · 검색 · 설정](08-profile-search-settings.md) | `PROF-*`, `SRCH-*` | 이름 변경·상징 색상 6종·일정/데이로그 검색·문의하기·프로필 전환 | `shared/SymbolColorEditor.tsx`, `shared/JournalSearch.tsx`, `shared/JournalSheets.tsx` |
 | 09 | [데이터 모델 · 저장소 · API 경계](09-data-and-storage.md) | `DATA-*` | `CoupleJournal` 스키마·정규화·시드·`JournalRepository`·2단계 API 매핑 | `coupleJournal.ts`, `model.ts`, `src/services/repository/` |
 | 10 | [QA · 빌드 · CI/CD](10-qa-build-ci.md) | `OPS-*` | 테스트/커버리지·Playwright 4해상도·APK 최적화(19MB)·GitHub Actions | `package.json`, `app.config.js`, `scripts/`, `.github/workflows/` |
+| 11 | [모바일 홈 화면 위젯](11-home-widgets.md) | `WGT-*` | Android 디데이·월간 캘린더 AppWidget 2종, 자정 갱신·딥링크, iOS WidgetKit 공용 브리지 준비 | `src/services/widgets/`, `modules/hyday-widgets/`, `plugins/withHydayWidgets.js` |
 
 - 신규 기능 추가 시 템플릿: [스펙 표준 템플릿](_template.md)
 - 스펙 작성·갱신 AI 지침 스킬: `daytwo-spec-authoring` ([SKILL.md](../../.agents/skills/daytwo-spec-authoring/SKILL.md))

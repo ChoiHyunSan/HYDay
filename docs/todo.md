@@ -60,16 +60,14 @@ Stage 1(공간 `PATCH` 409 충돌 방어, 계정별 코디·기기 설정 캐시
   - Android 실기기 2대(계정 A·B)에서 4개 이벤트 백그라운드 푸시 수신·알림 탭 이동 QA
   - 추후: 설정 화면 내 푸시 수신 토글, iOS APNs `.p8` 키 연동
 
-### 6. 휴대폰 홈 화면 위젯 (Android AppWidget · iOS WidgetKit)
-- **목표**: 앱을 열지 않고도 휴대폰 바탕화면(홈 화면)에서 커플 디데이, 커플 아바타·말풍선 한마디, 즐겨찾기 메모를 바로 확인하고 탭 시 해당 화면으로 이동한다.
-- **표시 후보 위젯**:
-  - **디데이 · 커플 미니 위젯 (`2×2` / `4×2`)**: `N일째`, 커플 이름, 최신 말풍선 한마디, 합성된 커플 아바타 스냅샷 PNG
-  - **메모 · 체크리스트 위젯 (`4×2`)**: 홈 고정 메모 1~2개 미리보기 및 탭 시 메모 편집 진입
-- **구현 방향**:
-  - **공유 스냅샷 브리지**: 앱에서 디데이·말풍선·아바타·고정 메모가 갱신될 때 경량 JSON과 합성 PNG를 네이티브 공유 저장소에 기록 (Android `SharedPreferences` + 파일 캐시 / iOS App Group `UserDefaults` + 공유 컨테이너)
-  - **Android**: Expo Config Plugin + `AppWidgetProvider`(또는 Jetpack Glance)로 위젯 등록, 자정 디데이 자동 갱신(`AlarmManager` / `WorkManager`) 및 딥링크(`daytwo://home`, `daytwo://memo/<id>`) 연결
-  - **iOS**: Expo Config Plugin + WidgetKit Extension 타깃 추가, `TimelineProvider` 자정 타임라인 갱신 및 App Group 동기화
-- **완료 조건**: Android 실기기·에뮬레이터 홈 화면에 위젯 추가 후 앱 내 말풍선·디데이 변경 시 즉시 갱신되고 탭으로 앱 진입 확인 (iOS는 WidgetKit 타깃 빌드 및 시뮬레이터 확인)
+### 6. 휴대폰 홈 화면 위젯 (Android AppWidget 구현 완료 · iOS WidgetKit 준비 완료, `2026-12-28`)
+- **완료 항목**:
+  - 공용 스냅샷 계약(`src/services/widgets/widgetTypes.ts`, `widgetSnapshot.ts`) 및 플랫폼 브리지(`widgetBridge.native.ts`) 구현
+  - **Android `AppWidget` 2종**(`modules/hyday-widgets/android/`, `plugins/withHydayWidgets.js`): **하이데이 디데이(`2×2`, 리사이즈 시 말풍선 표시)** + **하이데이 캘린더(`4×3~4×4`, 월 이동 `‹/›`·일정 막대·자동 기념일·스티커·`♥ N일째` 배지)**, 기연 롱롱체 폰트·자정 자동 갱신·`hyday://home`/`hyday://calendar` 딥링크
+  - **iOS 사전 준비**(`modules/hyday-widgets/ios/`): `HydayWidgetSnapshot.swift`(`Codable`) + `HydayWidgetsModule.swift`(App Group `UserDefaults` + `WidgetCenter.shared.reloadAllTimelines()`) + Config Plugin App Group 옵션(`EXPO_ENABLE_IOS_WIDGET_APP_GROUP=1`)
+- **남은 작업**:
+  - Android 실기기에서 홈 화면 위젯 2종 추가·리사이즈·월 이동·딥링크·자정 갱신 QA
+  - 추후 iOS Apple 개발자 서명/프로비저닝 구성 시 SwiftUI WidgetKit Extension 타깃 추가(공용 `HydayWidgetSnapshot` 재사용) 및 선택적으로 메모 위젯(`4×2`) 확장
 
 ---
 

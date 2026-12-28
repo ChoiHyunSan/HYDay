@@ -1,0 +1,6 @@
+{
+  "name": "hyday-widgets",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HYDay home-screen widgets (Android AppWidget + iOS WidgetKit bridge preparation)"
+}
