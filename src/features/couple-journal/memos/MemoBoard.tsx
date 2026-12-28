@@ -1,5 +1,5 @@
 import { Check, LayoutGrid, Plus, SquarePen, Star, X } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { PullToRefresh } from '../../../shared/ui/PullToRefresh';
 import { Button, colors, fonts, ui, useLayout } from '../../../shared/ui/ui';
@@ -45,7 +45,7 @@ export function MemoSettingsPopover({
   );
 }
 
-export function MemoBoard({
+export const MemoBoard = memo(function MemoBoard({
   memos,
   categories,
   selectedCategory,
@@ -114,12 +114,21 @@ export function MemoBoard({
   }
 
   const activeCategory = selectedCategory !== '전체' && categories.includes(selectedCategory) ? selectedCategory : '전체';
-  const filtered = [...memos]
-    .filter((memo) => activeCategory === '전체' || memo.category === activeCategory)
-    .sort((a, b) => a.order - b.order);
+  const filtered = useMemo(
+    () =>
+      [...memos]
+        .filter((memo) => activeCategory === '전체' || memo.category === activeCategory)
+        .sort((a, b) => a.order - b.order),
+    [memos, activeCategory],
+  );
   const twoColumns = width >= 340;
-  const leftColumn = twoColumns ? filtered.filter((_, index) => index % 2 === 0) : filtered;
-  const rightColumn = twoColumns ? filtered.filter((_, index) => index % 2 === 1) : [];
+  const { leftColumn, rightColumn } = useMemo(
+    () => ({
+      leftColumn: twoColumns ? filtered.filter((_, index) => index % 2 === 0) : filtered,
+      rightColumn: twoColumns ? filtered.filter((_, index) => index % 2 === 1) : [],
+    }),
+    [filtered, twoColumns],
+  );
 
   function submitCategory() {
     const clean = newCategoryName.trim().slice(0, 20);
@@ -342,7 +351,7 @@ export function MemoBoard({
       )}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   root: {

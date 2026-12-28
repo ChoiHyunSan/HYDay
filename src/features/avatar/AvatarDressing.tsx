@@ -9,7 +9,7 @@ import {
   Smile,
   Trash2,
 } from 'lucide-react-native';
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Image,
   Pressable,
@@ -161,6 +161,90 @@ const StageMiniPreview = memo(function StageMiniPreview({
   );
 });
 
+const WardrobeTile = memo(function WardrobeTile({
+  section,
+  optionId,
+  label,
+  displayLabel,
+  thumb,
+  showLabel,
+  tileSize,
+  active,
+  blockedByRule,
+  disabled,
+  showHiddenBadge,
+  onSelect,
+}: {
+  section: StudioSection;
+  optionId: string | null;
+  label: string;
+  displayLabel: string;
+  thumb?: string;
+  showLabel: boolean;
+  tileSize: number;
+  active: boolean;
+  blockedByRule: boolean;
+  disabled: boolean;
+  showHiddenBadge: boolean;
+  onSelect: (section: StudioSection, partId: string | null) => void;
+}) {
+  const thumbSource = useMemo(() => (thumb ? { uri: thumb } : undefined), [thumb]);
+  const handlePress = useCallback(() => onSelect(section, optionId), [onSelect, section, optionId]);
+
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityLabel={label}
+      disabled={disabled}
+      accessibilityState={{ checked: active, disabled }}
+      aria-checked={active}
+      aria-disabled={disabled}
+      onPress={handlePress}
+      style={({ pressed }) => [
+        styles.tile,
+        { width: tileSize, height: tileSize },
+        active && styles.tileSelected,
+        blockedByRule && styles.tileDisabled,
+        pressed && !disabled && ui.pressed,
+      ]}
+    >
+      {thumbSource ? (
+        <Image
+          accessible={false}
+          source={thumbSource}
+          resizeMode="contain"
+          fadeDuration={0}
+          style={[styles.thumb, showLabel && styles.thumbWithLabel]}
+        />
+      ) : (
+        <View style={styles.noneIconWrap}>
+          <Ban size={20} color={colors.muted} />
+        </View>
+      )}
+      {showLabel && (
+        <Text numberOfLines={1} ellipsizeMode="tail" style={styles.tileLabel}>
+          {displayLabel}
+        </Text>
+      )}
+      {active && (
+        <View testID="avatar-choice-selected" style={styles.checkBadge}>
+          <Check color={colors.white} size={11} />
+        </View>
+      )}
+      {showHiddenBadge && (
+        <View testID="avatar-choice-hidden" style={styles.hiddenBadge}>
+          <Text style={styles.hiddenBadgeText}>가려짐</Text>
+        </View>
+      )}
+      {blockedByRule && (
+        <View testID="avatar-choice-disabled" style={styles.disabledBadge}>
+          <Text style={styles.disabledBadgeText}>선택 불가</Text>
+        </View>
+      )}
+    </Pressable>
+  );
+});
+
 export function AvatarDressing({
   initialSide = 'female',
   outfitSet,
@@ -252,13 +336,18 @@ export function AvatarDressing({
     setMainTab(next);
   }
 
-  function selectPart(section: StudioSection, partId: string | null) {
-    if (isPartDisabled(activeLook, section, partId)) return;
-    updateStage((current) => ({
-      ...current,
-      [side]: applyPartSelection(current[side], section, partId),
-    }));
-  }
+  const selectPart = useCallback(
+    (section: StudioSection, partId: string | null) => {
+      updateStage((current) => {
+        if (isPartDisabled(current[side], section, partId)) return current;
+        return {
+          ...current,
+          [side]: applyPartSelection(current[side], section, partId),
+        };
+      });
+    },
+    [side, updateStage],
+  );
 
   function selectBackground(value: string) {
     updateStage((current) => ({ ...current, background: value }));
@@ -590,57 +679,21 @@ export function AvatarDressing({
                           const showHiddenBadge = active && secHidden && option.id !== null;
                           const showLabel = Boolean(option.named);
                           return (
-                            <Pressable
+                            <WardrobeTile
                               key={`${sec}-${option.id ?? 'none'}`}
-                              accessibilityRole="radio"
-                              accessibilityLabel={option.id === null ? `${sectionLabel(sec)} 없음` : option.label}
+                              section={sec}
+                              optionId={option.id}
+                              label={option.id === null ? `${sectionLabel(sec)} 없음` : option.label}
+                              displayLabel={option.label}
+                              thumb={option.thumb}
+                              showLabel={showLabel}
+                              tileSize={tileSize}
+                              active={active}
+                              blockedByRule={blockedByRule}
                               disabled={disabled}
-                              accessibilityState={{ checked: active, disabled }}
-                              aria-checked={active}
-                              aria-disabled={disabled}
-                              onPress={() => selectPart(sec, option.id)}
-                              style={({ pressed }) => [
-                                styles.tile,
-                                { width: tileSize, height: tileSize },
-                                active && styles.tileSelected,
-                                blockedByRule && styles.tileDisabled,
-                                pressed && !disabled && ui.pressed,
-                              ]}
-                            >
-                              {option.thumb ? (
-                                <Image
-                                  accessible={false}
-                                  source={{ uri: option.thumb }}
-                                  resizeMode="contain"
-                                  fadeDuration={0}
-                                  style={[styles.thumb, showLabel && styles.thumbWithLabel]}
-                                />
-                              ) : (
-                                <View style={styles.noneIconWrap}>
-                                  <Ban size={20} color={colors.muted} />
-                                </View>
-                              )}
-                              {showLabel && (
-                                <Text numberOfLines={1} ellipsizeMode="tail" style={styles.tileLabel}>
-                                  {option.label}
-                                </Text>
-                              )}
-                              {active && (
-                                <View testID="avatar-choice-selected" style={styles.checkBadge}>
-                                  <Check color={colors.white} size={11} />
-                                </View>
-                              )}
-                              {showHiddenBadge && (
-                                <View testID="avatar-choice-hidden" style={styles.hiddenBadge}>
-                                  <Text style={styles.hiddenBadgeText}>가려짐</Text>
-                                </View>
-                              )}
-                              {blockedByRule && (
-                                <View testID="avatar-choice-disabled" style={styles.disabledBadge}>
-                                  <Text style={styles.disabledBadgeText}>선택 불가</Text>
-                                </View>
-                              )}
-                            </Pressable>
+                              showHiddenBadge={showHiddenBadge}
+                              onSelect={selectPart}
+                            />
                           );
                         })}
                       </View>

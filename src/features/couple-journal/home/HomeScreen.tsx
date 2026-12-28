@@ -1,8 +1,8 @@
 import {
   ArrowLeftRight, Calendar, Check, ChevronRight, EyeOff, HelpCircle, LayoutGrid, List, LogOut, Minus, PenTool, Plus, Share2, SquarePen, Type, User,
 } from 'lucide-react-native';
-import { useEffect, useRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import type { DaylogEntry } from '../../../shared/domain/model';
 import { PullToRefresh } from '../../../shared/ui/PullToRefresh';
@@ -223,7 +223,7 @@ export function HomeProfilePopover({
   );
 }
 
-export function HomeScreen({
+export const HomeScreen = memo(function HomeScreen({
   data,
   elapsed,
   activeBubble,
@@ -304,6 +304,8 @@ export function HomeScreen({
 }) {
   const scrollRef = useRef<ScrollView>(null);
   const lastDragEndRef = useRef(0);
+  const lastLoadMoreRef = useRef(0);
+  const [loadMoreTick, setLoadMoreTick] = useState(0);
 
   useEffect(() => {
     if (scrollTopTick > 0) scrollRef.current?.scrollTo({ y: 0, animated: true });
@@ -321,8 +323,13 @@ export function HomeScreen({
   }
 
   const twoWidgetCols = pinnedMemos.length > 0 && width >= 330;
-  const leftWidgets = twoWidgetCols ? pinnedMemos.filter((_, idx) => idx % 2 === 1) : [];
-  const rightWidgets = twoWidgetCols ? pinnedMemos.filter((_, idx) => idx % 2 === 0) : pinnedMemos;
+  const { leftWidgets, rightWidgets } = useMemo(
+    () => ({
+      leftWidgets: twoWidgetCols ? pinnedMemos.filter((_, idx) => idx % 2 === 1) : [],
+      rightWidgets: twoWidgetCols ? pinnedMemos.filter((_, idx) => idx % 2 === 0) : pinnedMemos,
+    }),
+    [pinnedMemos, twoWidgetCols],
+  );
 
   const renderHomeWidget = (memo: MemoNote) => (
     <MemoCard
@@ -369,7 +376,18 @@ export function HomeScreen({
       ref={scrollRef}
       scrollEnabled={!homeDragging}
       {...scrollProps}
-      onScroll={onScroll}
+      onScroll={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
+        onScroll(event);
+        if (!showFeed || feed.length <= 8) return;
+        const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+        if (contentOffset.y + layoutMeasurement.height >= contentSize.height - 600) {
+          const now = Date.now();
+          if (now - lastLoadMoreRef.current > 250) {
+            lastLoadMoreRef.current = now;
+            setLoadMoreTick((n) => n + 1);
+          }
+        }
+      }}
       contentContainerStyle={[styles.home, { paddingBottom: bottomOverlayInset + (homeEditMode ? 86 : 24) }]}
     >
       {!!homeEditMode && (
@@ -486,6 +504,7 @@ export function HomeScreen({
             columns={columns}
             randomOrder={randomOrder}
             sortMenu={sortMenu}
+            loadMoreTick={loadMoreTick}
             onToggleSortMenu={onToggleSortMenu}
             onAddRecord={onAddRecord}
             onEditEntry={onEditRecord}
@@ -511,7 +530,7 @@ export function HomeScreen({
       )}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   root: { flex: 1, position: 'relative' },

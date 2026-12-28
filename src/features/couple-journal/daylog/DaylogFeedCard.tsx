@@ -2,7 +2,7 @@ import { Asset } from 'expo-asset';
 import { setStringAsync } from 'expo-clipboard';
 import { Directory, File } from 'expo-file-system';
 import { Download, MapPin, MessageCircle, MoreHorizontal, Share2, SquarePen, Trash2 } from 'lucide-react-native';
-import { useMemo, useRef, useState, type RefObject } from 'react';
+import { memo, useMemo, useRef, useState, type RefObject } from 'react';
 import { PanResponder, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import Svg, { Polygon } from 'react-native-svg';
 import { isDemo } from '../../../config/appVariant';
@@ -80,7 +80,7 @@ function NativePhotoPager({
   );
 }
 
-export function DaylogFeedCard({
+export const DaylogFeedCard = memo(function DaylogFeedCard({
   entry,
   media,
   authorIndex,
@@ -408,7 +408,7 @@ export function DaylogFeedCard({
       )}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   photoSwipe: { touchAction: 'pan-y' } as ViewStyle & { touchAction: 'pan-y' },

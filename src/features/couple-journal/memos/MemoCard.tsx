@@ -50,6 +50,7 @@ export const MemoCard = memo(function MemoCard({
   const canResize = isEditing && Boolean(onResize);
 
   const [liveHeight, setLiveHeight] = useState<number | null>(null);
+  const lastLiveHeight = useRef<number | null>(null);
   const dragStartHeight = useRef(widgetHeights[memo.size]);
   const lastSnapped = useRef<WidgetSize>(memo.size);
   const dragged = useRef(false);
@@ -77,6 +78,7 @@ export const MemoCard = memo(function MemoCard({
           dragged.current = false;
           dragStartHeight.current = callbacks.current.baseHeight;
           lastSnapped.current = callbacks.current.size;
+          lastLiveHeight.current = callbacks.current.baseHeight;
           setLiveHeight(callbacks.current.baseHeight);
           callbacks.current.onResizeStateChange?.(true);
         },
@@ -88,9 +90,14 @@ export const MemoCard = memo(function MemoCard({
             lastSnapped.current = nextSnap;
             hapticSelection();
           }
-          setLiveHeight(nextH);
+          const quantizedH = Math.round(nextH / 2) * 2;
+          if (quantizedH !== lastLiveHeight.current) {
+            lastLiveHeight.current = quantizedH;
+            setLiveHeight(quantizedH);
+          }
         },
         onPanResponderRelease: (_, { dy }) => {
+          lastLiveHeight.current = null;
           setLiveHeight(null);
           callbacks.current.onResizeStateChange?.(false);
           if (!dragged.current) {
@@ -102,6 +109,7 @@ export const MemoCard = memo(function MemoCard({
           }
         },
         onPanResponderTerminate: () => {
+          lastLiveHeight.current = null;
           setLiveHeight(null);
           callbacks.current.onResizeStateChange?.(false);
         },

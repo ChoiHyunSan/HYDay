@@ -1,7 +1,7 @@
 import { useFonts } from 'expo-font';
 import { ArrowLeft, Calendar, CircleUserRound, Home, Image as ImageIcon, List, Search, Settings } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, BackHandler, Linking, Platform, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, BackHandler, InteractionManager, Linking, Platform, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -15,7 +15,7 @@ import { JournalModalHost, type Panel } from './src/features/couple-journal/Jour
 import { MemoBoard, MemoSettingsPopover, type WidgetEditMode } from './src/features/couple-journal/memos/MemoBoard';
 import { PhotoGallery } from './src/features/couple-journal/daylog/PhotoGallery';
 import {
-  defaultHomeLayout, defaultSymbolColors, makeSchedule,
+  defaultHomeLayout, defaultSymbolColors, getSharedOutfitSet, makeSchedule,
   type MemoNote, type PersonIndex, type Schedule, type SearchScope,
 } from './src/features/couple-journal/coupleJournal';
 import { useCoupleJournal } from './src/features/couple-journal/useCoupleJournal';
@@ -92,6 +92,17 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
   }, [startupReady]);
   const [today, setToday] = useState(localDate);
   const [tab, setTab] = useState<Tab>('home');
+  const keepAliveTabs = Platform.OS !== 'web';
+  const [visitedTabs, setVisitedTabs] = useState<Record<Tab, boolean>>({
+    home: true,
+    calendar: false,
+    memo: false,
+    photos: false,
+  });
+  useEffect(() => {
+    if (!keepAliveTabs) return;
+    setVisitedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
+  }, [keepAliveTabs, tab]);
   const [panel, setPanel] = useState<Panel>();
   const [schedule, setSchedule] = useState<Schedule>();
   const [viewing, setViewing] = useState<{ id: string; index: number; reply?: boolean }>();
@@ -116,11 +127,13 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
   const [memoCategory, setMemoCategory] = useState<string>('전체');
   const [memoEditor, setMemoEditor] = useState<{ memo?: MemoNote; category?: string; pinned?: boolean }>({});
 
+  const handleAfterErasePhoto = useCallback(() => setViewing(undefined), []);
+
   const actions = useJournalActions({
     data,
     update,
     onError: setProblem,
-    onAfterErasePhoto: () => setViewing(undefined),
+    onAfterErasePhoto: handleAfterErasePhoto,
   });
 
   const handleRefresh = useCallback(() => {
@@ -195,17 +208,39 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
 
   useEffect(() => {
     if (startupPending || loading || failed) return;
-    const events = data.anniversaryReminder ? upcoming(data.firstDay, today) : [];
-    const plans = data.schedules
-      .filter((item) => item.reminder && item.date >= today)
-      .map((item) => ({ id: item.id, title: item.title, date: item.date, time: item.allDay ? '09:00' : item.start }));
-    void scheduleReminders({ events, plans, dailyDiary: false }).catch(() => setProblem('알림을 설정할 수 없어요.'));
+    let interactionTask: ReturnType<typeof InteractionManager.runAfterInteractions> | undefined;
+    const timer = setTimeout(() => {
+      const run = () => {
+        const events = data.anniversaryReminder ? upcoming(data.firstDay, today) : [];
+        const plans = data.schedules
+          .filter((item) => item.reminder && item.date >= today)
+          .map((item) => ({ id: item.id, title: item.title, date: item.date, time: item.allDay ? '09:00' : item.start }));
+        void scheduleReminders({ events, plans, dailyDiary: false }).catch(() => setProblem('알림을 설정할 수 없어요.'));
+      };
+      if (Platform.OS === 'web') run();
+      else interactionTask = InteractionManager.runAfterInteractions(run);
+    }, 320);
+    return () => {
+      clearTimeout(timer);
+      interactionTask?.cancel();
+    };
   }, [data.schedules, data.firstDay, data.anniversaryReminder, today, startupPending, loading, failed]);
 
   useEffect(() => {
     if (startupPending || loading || failed || !journalEnabled) return;
-    const snapshot = buildWidgetSnapshot(data, today);
-    void syncHomeWidgets(snapshot);
+    let interactionTask: ReturnType<typeof InteractionManager.runAfterInteractions> | undefined;
+    const timer = setTimeout(() => {
+      const run = () => {
+        const snapshot = buildWidgetSnapshot(data, today);
+        void syncHomeWidgets(snapshot);
+      };
+      if (Platform.OS === 'web') run();
+      else interactionTask = InteractionManager.runAfterInteractions(run);
+    }, 400);
+    return () => {
+      clearTimeout(timer);
+      interactionTask?.cancel();
+    };
   }, [
     data.name,
     data.firstDay,
@@ -316,6 +351,67 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
     setPanel('memo');
   }, []);
 
+  const openRelationshipPanel = useCallback(() => setPanel('relationship'), []);
+  const openBubblePanel = useCallback(() => setPanel('bubble'), []);
+  const openWardrobePanel = useCallback(() => setPanel('wardrobe'), []);
+  const openMemoBoardTab = useCallback(() => setTab('memo'), []);
+  const handleCreateHomeMemo = useCallback(() => openMemoEditor(undefined, { pinned: true }), [openMemoEditor]);
+  const handleCreateBoardMemo = useCallback(
+    (category?: string) => openMemoEditor(undefined, { category }),
+    [openMemoEditor],
+  );
+  const handleDropReorderHomeMemo = useCallback(
+    (draggedId: string, targetId: string) =>
+      actions.dropReorderMemo(draggedId, targetId, (m) => m.pinned, 'homeOrder'),
+    [actions],
+  );
+  const handleDropReorderBoardMemo = useCallback(
+    (draggedId: string, targetId: string, category: string) =>
+      actions.dropReorderMemo(
+        draggedId,
+        targetId,
+        (m) => category === '전체' || m.category === category,
+        'order',
+      ),
+    [actions],
+  );
+  const handleResizeBoardMemo = useCallback(
+    (memoId: string, size: MemoNote['size']) => actions.setMemoSize(memoId, size, true),
+    [actions],
+  );
+  const handleDeleteBoardMemo = useCallback(
+    (memoId: string) => void actions.deleteMemo(memoId).catch(() => setProblem('메모를 삭제할 수 없어요.')),
+    [actions],
+  );
+  const handleAddRecord = useCallback(() => setComposing({}), []);
+  const handleEditRecord = useCallback((entry: DaylogEntry) => setComposing({ entry }), []);
+  const handleOpenPhoto = useCallback((entry: DaylogEntry, index: number) => setViewing({ id: entry.id, index }), []);
+  const handleAddSchedule = useCallback((date: string, endDate?: string) => {
+    setSchedule({
+      ...makeSchedule(date),
+      ...(endDate && endDate >= date ? { endDate } : {}),
+    });
+  }, []);
+  const handleSetSticker = useCallback(
+    (date: string, stickerId: string | null) => {
+      void update((old) => {
+        const nextStickers = { ...(old.stickers ?? {}) };
+        if (stickerId) nextStickers[date] = stickerId;
+        else delete nextStickers[date];
+        return { ...old, stickers: nextStickers };
+      }).catch(() => setProblem('스티커를 저장할 수 없어요.'));
+    },
+    [update],
+  );
+
+  const sharedOutfitSet = getSharedOutfitSet(data);
+  const galleryPair = useMemo(
+    () => <CouplePair data={data} fullBleed />,
+    // Only recreate the pair element when shared outfit fields actually change
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sharedOutfitSet?.male, sharedOutfitSet?.female, sharedOutfitSet?.background],
+  );
+
   const handleToggleSortMenu = useCallback((anchor?: PopoverAnchorRect) => {
     setHomeMenu(false);
     setProfileMenu(false);
@@ -374,6 +470,7 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
         remoteJournalRepository.reset();
         setSession(null);
         setTab('home');
+        setVisitedTabs({ home: true, calendar: false, memo: false, photos: false });
       });
   }, []);
 
@@ -519,122 +616,136 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
               <Notice text="저장한 기록을 불러올 수 없어요." error />
               <Button title="다시 불러오기" onPress={() => void load()} />
             </View>
-          ) : tab === 'home' ? (
-            <HomeScreen
-              data={data}
-              elapsed={elapsed}
-              activeBubble={activeBubble}
-              bubbleTailSide={bubbleTailSide}
-              pinnedMemos={pinnedMemos}
-              feed={feed}
-              symbolColors={symbolColors}
-              showFeed={homeLayout.showFeed}
-              widgetFontOffset={homeLayout.widgetFontOffset}
-              columns={columns}
-              lowLandscape={lowLandscape}
-              width={width}
-              bottomOverlayInset={bottomOverlayInset}
-              homeEditMode={homeEditMode}
-              homeDragging={homeDragging}
-              randomOrder={randomOrder}
-              sortMenu={sortMenu}
-              scrollTopTick={tab === 'home' ? scrollTopTick : 0}
-              refreshing={refreshing}
-              onRefresh={handleRefresh}
-              onSetHomeEditMode={setHomeEditMode}
-              onSetHomeDragging={setHomeDragging}
-              onOpenRelationship={() => setPanel('relationship')}
-              onOpenBubble={() => setPanel('bubble')}
-              onOpenWardrobe={() => setPanel('wardrobe')}
-              onOpenMemoBoard={() => setTab('memo')}
-              onOpenMemoEditor={openMemoEditor}
-              onCreateMemo={() => openMemoEditor(undefined, { pinned: true })}
-              onToggleMemoItem={actions.toggleMemoItem}
-              onSetMemoSize={actions.setMemoSize}
-              onToggleMemoPin={actions.toggleMemoPin}
-              onDropReorderMemo={(draggedId, targetId) =>
-                actions.dropReorderMemo(draggedId, targetId, (m) => m.pinned, 'homeOrder')
-              }
-              onToggleSortMenu={handleToggleSortMenu}
-              onAddRecord={() => setComposing({})}
-              onEditRecord={(entry) => setComposing({ entry })}
-              onEraseRecord={actions.erasePhoto}
-              onSaveComment={actions.saveComment}
-              onDeleteComment={actions.deleteComment}
-            />
-          ) : tab === 'calendar' ? (
-            <CoupleCalendar
-              key={calendarFocus?.revision ?? 0}
-              today={today}
-              initialDate={calendarFocus?.date}
-              firstDay={data.firstDay}
-              includeFirstDay={data.includeFirstDay}
-              schedules={data.schedules}
-              stickers={data.stickers}
-              palette={symbolColors}
-              bottomOverlayInset={bottomOverlayInset}
-              edit={setSchedule}
-              add={(date, endDate) =>
-                setSchedule({
-                  ...makeSchedule(date),
-                  ...(endDate && endDate >= date ? { endDate } : {}),
-                })
-              }
-              onSetSticker={(date, stickerId) => {
-                void update((old) => {
-                  const nextStickers = { ...(old.stickers ?? {}) };
-                  if (stickerId) nextStickers[date] = stickerId;
-                  else delete nextStickers[date];
-                  return { ...old, stickers: nextStickers };
-                }).catch(() => setProblem('스티커를 저장할 수 없어요.'));
-              }}
-            />
-          ) : tab === 'photos' ? (
-            <PhotoGallery
-              records={photoRecords}
-              media={data.media}
-              pair={<CouplePair data={data} fullBleed />}
-              tab={photoTab}
-              setTab={setPhotoTab}
-              bottomOverlayInset={bottomOverlayInset}
-              dress={() => setPanel('wardrobe')}
-              open={(entry, index) => setViewing({ id: entry.id, index })}
-              add={() => setComposing({})}
-              scrollTopTick={tab === 'photos' ? scrollTopTick : 0}
-              refreshing={refreshing}
-              onRefresh={handleRefresh}
-            />
           ) : (
-            <MemoBoard
-              memos={data.memos}
-              categories={data.memoCategories ?? []}
-              selectedCategory={memoCategory}
-              setSelectedCategory={setMemoCategory}
-              editMode={memoEditMode}
-              setEditMode={setMemoEditMode}
-              widgetFontOffset={homeLayout.widgetFontOffset}
-              bottomOverlayInset={bottomOverlayInset}
-              scrollTopTick={tab === 'memo' ? scrollTopTick : 0}
-              refreshing={refreshing}
-              onRefresh={handleRefresh}
-              onAddCategory={actions.addMemoCategory}
-              onDeleteCategory={actions.deleteMemoCategory}
-              onOpenMemo={openMemoEditor}
-              onCreateMemo={(category) => openMemoEditor(undefined, { category })}
-              onToggleItem={actions.toggleMemoItem}
-              onToggleCollapse={actions.toggleMemoCollapse}
-              onDropReorder={(draggedId, targetId, category) =>
-                actions.dropReorderMemo(
-                  draggedId,
-                  targetId,
-                  (m) => category === '전체' || m.category === category,
-                  'order',
-                )
-              }
-              onResize={(memoId, size) => actions.setMemoSize(memoId, size, true)}
-              onTogglePin={actions.toggleMemoPin}
-              onDeleteMemo={(memoId) => void actions.deleteMemo(memoId).catch(() => setProblem('메모를 삭제할 수 없어요.'))}
-            />
+            <>
+              {(tab === 'home' || (keepAliveTabs && visitedTabs.home)) && (
+                <View
+                  style={[styles.tabPane, tab !== 'home' && styles.tabPaneHidden]}
+                  pointerEvents={tab === 'home' ? 'auto' : 'none'}
+                  accessibilityElementsHidden={tab !== 'home'}
+                  importantForAccessibility={tab === 'home' ? 'auto' : 'no-hide-descendants'}
+                >
+                  <HomeScreen
+                    data={data}
+                    elapsed={elapsed}
+                    activeBubble={activeBubble}
+                    bubbleTailSide={bubbleTailSide}
+                    pinnedMemos={pinnedMemos}
+                    feed={feed}
+                    symbolColors={symbolColors}
+                    showFeed={homeLayout.showFeed}
+                    widgetFontOffset={homeLayout.widgetFontOffset}
+                    columns={columns}
+                    lowLandscape={lowLandscape}
+                    width={width}
+                    bottomOverlayInset={bottomOverlayInset}
+                    homeEditMode={homeEditMode}
+                    homeDragging={homeDragging}
+                    randomOrder={randomOrder}
+                    sortMenu={sortMenu}
+                    scrollTopTick={tab === 'home' ? scrollTopTick : 0}
+                    refreshing={refreshing}
+                    onRefresh={handleRefresh}
+                    onSetHomeEditMode={setHomeEditMode}
+                    onSetHomeDragging={setHomeDragging}
+                    onOpenRelationship={openRelationshipPanel}
+                    onOpenBubble={openBubblePanel}
+                    onOpenWardrobe={openWardrobePanel}
+                    onOpenMemoBoard={openMemoBoardTab}
+                    onOpenMemoEditor={openMemoEditor}
+                    onCreateMemo={handleCreateHomeMemo}
+                    onToggleMemoItem={actions.toggleMemoItem}
+                    onSetMemoSize={actions.setMemoSize}
+                    onToggleMemoPin={actions.toggleMemoPin}
+                    onDropReorderMemo={handleDropReorderHomeMemo}
+                    onToggleSortMenu={handleToggleSortMenu}
+                    onAddRecord={handleAddRecord}
+                    onEditRecord={handleEditRecord}
+                    onEraseRecord={actions.erasePhoto}
+                    onSaveComment={actions.saveComment}
+                    onDeleteComment={actions.deleteComment}
+                  />
+                </View>
+              )}
+              {(tab === 'calendar' || (keepAliveTabs && visitedTabs.calendar)) && (
+                <View
+                  style={[styles.tabPane, tab !== 'calendar' && styles.tabPaneHidden]}
+                  pointerEvents={tab === 'calendar' ? 'auto' : 'none'}
+                  accessibilityElementsHidden={tab !== 'calendar'}
+                  importantForAccessibility={tab === 'calendar' ? 'auto' : 'no-hide-descendants'}
+                >
+                  <CoupleCalendar
+                    key={calendarFocus?.revision ?? 0}
+                    today={today}
+                    initialDate={calendarFocus?.date}
+                    firstDay={data.firstDay}
+                    includeFirstDay={data.includeFirstDay}
+                    schedules={data.schedules}
+                    stickers={data.stickers}
+                    palette={symbolColors}
+                    bottomOverlayInset={bottomOverlayInset}
+                    edit={setSchedule}
+                    add={handleAddSchedule}
+                    onSetSticker={handleSetSticker}
+                  />
+                </View>
+              )}
+              {(tab === 'photos' || (keepAliveTabs && visitedTabs.photos)) && (
+                <View
+                  style={[styles.tabPane, tab !== 'photos' && styles.tabPaneHidden]}
+                  pointerEvents={tab === 'photos' ? 'auto' : 'none'}
+                  accessibilityElementsHidden={tab !== 'photos'}
+                  importantForAccessibility={tab === 'photos' ? 'auto' : 'no-hide-descendants'}
+                >
+                  <PhotoGallery
+                    records={photoRecords}
+                    media={data.media}
+                    pair={galleryPair}
+                    tab={photoTab}
+                    setTab={setPhotoTab}
+                    bottomOverlayInset={bottomOverlayInset}
+                    dress={openWardrobePanel}
+                    open={handleOpenPhoto}
+                    add={handleAddRecord}
+                    scrollTopTick={tab === 'photos' ? scrollTopTick : 0}
+                    refreshing={refreshing}
+                    onRefresh={handleRefresh}
+                  />
+                </View>
+              )}
+              {(tab === 'memo' || (keepAliveTabs && visitedTabs.memo)) && (
+                <View
+                  style={[styles.tabPane, tab !== 'memo' && styles.tabPaneHidden]}
+                  pointerEvents={tab === 'memo' ? 'auto' : 'none'}
+                  accessibilityElementsHidden={tab !== 'memo'}
+                  importantForAccessibility={tab === 'memo' ? 'auto' : 'no-hide-descendants'}
+                >
+                  <MemoBoard
+                    memos={data.memos}
+                    categories={data.memoCategories ?? []}
+                    selectedCategory={memoCategory}
+                    setSelectedCategory={setMemoCategory}
+                    editMode={memoEditMode}
+                    setEditMode={setMemoEditMode}
+                    widgetFontOffset={homeLayout.widgetFontOffset}
+                    bottomOverlayInset={bottomOverlayInset}
+                    scrollTopTick={tab === 'memo' ? scrollTopTick : 0}
+                    refreshing={refreshing}
+                    onRefresh={handleRefresh}
+                    onAddCategory={actions.addMemoCategory}
+                    onDeleteCategory={actions.deleteMemoCategory}
+                    onOpenMemo={openMemoEditor}
+                    onCreateMemo={handleCreateBoardMemo}
+                    onToggleItem={actions.toggleMemoItem}
+                    onToggleCollapse={actions.toggleMemoCollapse}
+                    onDropReorder={handleDropReorderBoardMemo}
+                    onResize={handleResizeBoardMemo}
+                    onTogglePin={actions.toggleMemoPin}
+                    onDeleteMemo={handleDeleteBoardMemo}
+                  />
+                </View>
+              )}
+            </>
           )}
         </View>
 
@@ -906,6 +1017,8 @@ const styles = StyleSheet.create({
   roomyTop: { paddingVertical: 12 },
   compactTop: { paddingVertical: 6 },
   body: { flex: 1, minHeight: 0, zIndex: 0 },
+  tabPane: { flex: 1, minHeight: 0 },
+  tabPaneHidden: { display: 'none' },
   popoverLayer: {
     position: 'absolute',
     left: 0,

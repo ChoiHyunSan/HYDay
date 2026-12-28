@@ -75,14 +75,19 @@ export const PhotoMedia = memo(function PhotoMedia({
       ? source
       : undefined;
   const uri = activeSource?.uri;
+  const headers = activeSource?.headers;
+  const imageSource = useMemo(
+    () => (sample ?? (uri ? { uri, ...(headers ? { headers } : {}) } : undefined)),
+    [sample, uri, headers],
+  );
   const showEmptyIcon = !id || failed;
   return (
     <View style={[styles.media, portrait && styles.mediaPortrait, frame3x4 && styles.mediaFrame3x4]}>
-      {(uri || sample) && !failed && (uri && video && view ? (
+      {imageSource && !failed && (uri && video && view ? (
         <Movie uri={uri} />
       ) : (
         <Image
-          source={sample ?? { uri, ...(activeSource?.headers ? { headers: activeSource.headers } : {}) }}
+          source={imageSource}
           accessibilityLabel="기록 사진"
           resizeMode={(view && !fill) || frame3x4 ? 'contain' : 'cover'}
           resizeMethod="resize"

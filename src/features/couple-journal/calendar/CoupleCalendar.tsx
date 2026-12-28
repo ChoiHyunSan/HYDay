@@ -1,7 +1,7 @@
 import {
   ArrowLeftRight, Calendar, ChevronDown, ChevronLeft, ChevronRight, Heart, PenTool, Plus, SmilePlus, X,
 } from 'lucide-react-native';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { defaultSymbolColors, scheduleTone, type PersonIndex, type Schedule, type SymbolColors } from '../coupleJournal';
 import { MenuOption, popoverStyles } from '../shared/MenuOption';
@@ -86,7 +86,7 @@ export function CalendarSettingsPopover({
   );
 }
 
-export function CoupleCalendar({
+export const CoupleCalendar = memo(function CoupleCalendar({
   today,
   initialDate,
   firstDay = '',
@@ -164,9 +164,42 @@ export function CoupleCalendar({
         .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start)),
     [schedules, selected],
   );
+  const holidaysByDate = useMemo(() => {
+    const map = new Map<string, string>();
+    const years = new Set<number>();
+    for (const date of visibleDays) years.add(Number(date.slice(0, 4)));
+    years.add(Number(selected.slice(0, 4)));
+    for (const y of years) {
+      for (const [k, v] of koreanHolidays(y)) map.set(k, v);
+    }
+    return map;
+  }, [visibleDays, selected]);
+
+  const schedulesByDate = useMemo(() => {
+    const map = new Map<string, Schedule[]>();
+    if (!visibleDays.length) return map;
+    const first = visibleDays[0];
+    const last = visibleDays[visibleDays.length - 1];
+    const monthSchedules = schedules.filter((item) => item.date <= last && item.endDate >= first);
+    for (const date of visibleDays) {
+      const items = monthSchedules.filter((item) => item.date <= date && date <= item.endDate);
+      if (items.length) map.set(date, items);
+    }
+    return map;
+  }, [schedules, visibleDays]);
+
+  const weekRows = useMemo(
+    () =>
+      Array.from({ length: weeks }, (_, index) => {
+        const dates = days.slice(index * 7, index * 7 + 7);
+        return { dates, tapes: weekTapes(dates, schedules) };
+      }),
+    [days, weeks, schedules],
+  );
+
   const selectedMilestones = useMemo(() => milestonesByDate.get(selected) ?? [], [milestonesByDate, selected]);
   const selectedSticker = stickerById(stickers[selected]);
-  const holidayName = (date: string) => koreanHolidays(Number(date.slice(0, 4))).get(date);
+  const holidayName = (date: string) => holidaysByDate.get(date);
 
   useEffect(() => {
     if (showAgenda && entries.length === 0 && selectedMilestones.length === 0) {
@@ -186,7 +219,7 @@ export function CoupleCalendar({
     }
   }
 
-  const measureWeeksBox = () => {
+  const measureWeeksBox = useCallback(() => {
     const node = weeksBoxRef.current;
     if (!node || typeof node.measureInWindow !== 'function') return;
     node.measureInWindow((left, top, w, h) => {
@@ -194,7 +227,7 @@ export function CoupleCalendar({
         weeksRectRef.current = { left, top, width: w, height: h };
       }
     });
-  };
+  }, []);
 
   const dragContextRef = useRef({ compressed, visibleDays, weeks, add });
   dragContextRef.current = { compressed, visibleDays, weeks, add };
@@ -359,9 +392,7 @@ export function CoupleCalendar({
         style={!compressed ? webGridDragStyle : undefined}
         {...(!compressed ? rangeDrag.panHandlers : undefined)}
       >
-      {Array.from({ length: weeks }, (_, index) => {
-        const dates = days.slice(index * 7, index * 7 + 7);
-        const tapes = weekTapes(dates, schedules);
+      {weekRows.map(({ dates, tapes }) => {
         const visibleLanes = Math.max(1, Math.min(3, Math.floor((dayHeight - 32) / tapeHeight)));
         const overflow = tapes.filter(({ lane }) => lane >= visibleLanes);
         const dayDotsByCol = compressed
@@ -382,7 +413,7 @@ export function CoupleCalendar({
               const isDragEnd = Boolean(orderedDragRange && date === orderedDragRange.end);
               const active = (highlighted && date === selected && !orderedDragRange) || isDragStart || isDragEnd;
               const isToday = date === today;
-              const items = schedules.filter((item) => item.date <= date && date <= item.endDate);
+              const items = schedulesByDate.get(date) ?? [];
               const dayMilestones = milestonesByDate.get(date) ?? [];
               const hasItems = items.length > 0 || dayMilestones.length > 0;
               const sticker = stickerById(stickers[date]);
@@ -662,8 +693,8 @@ export function CoupleCalendar({
       ) : (
         <ScrollView
           scrollEnabled={!dragRange}
-          onScroll={measureWeeksBox}
-          scrollEventThrottle={64}
+          onScrollEndDrag={measureWeeksBox}
+          onMomentumScrollEnd={measureWeeksBox}
           contentContainerStyle={[styles.page, columns && showAgenda && styles.columns, { paddingBottom: bottomOverlayInset + 80 }]}
         >
           {grid}
@@ -758,7 +789,7 @@ export function CoupleCalendar({
       )}
     </View>
   );
-}
+});
 
 const webDragStyle = Platform.OS === 'web'
   ? ({ touchAction: 'none', userSelect: 'none', cursor: 'ns-resize' } as unknown as ViewStyle)

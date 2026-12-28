@@ -107,6 +107,22 @@ export const CouplePair = memo(function CouplePair({
       })}
     </View>
   );
+}, (prev, next) => {
+  if (
+    prev.small !== next.small ||
+    prev.fullBleed !== next.fullBleed ||
+    prev.inColumn !== next.inColumn
+  ) {
+    return false;
+  }
+  const prevSet = getSharedOutfitSet(prev.data);
+  const nextSet = getSharedOutfitSet(next.data);
+  if (prevSet === nextSet) return true;
+  return (
+    prevSet?.background === nextSet?.background &&
+    prevSet?.male === nextSet?.male &&
+    prevSet?.female === nextSet?.female
+  );
 });
 
 const styles = StyleSheet.create({

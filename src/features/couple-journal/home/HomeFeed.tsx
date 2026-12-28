@@ -1,14 +1,16 @@
 import { ChevronDown, Clock, Plus, Shuffle } from 'lucide-react-native';
-import { useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { DaylogEntry } from '../../../shared/domain/model';
 import { colors, fonts, IconButton, Notice, touchTarget, ui } from '../../../shared/ui/ui';
-import { symbolPalette, type CoupleJournal, type PersonIndex, type SymbolColors } from '../coupleJournal';
+import { symbolPalette, type CoupleJournal, type PersonIndex, type PhotoComment, type SymbolColors } from '../coupleJournal';
 import { DaylogFeedCard } from '../daylog/DaylogFeedCard';
 import { CommentsSheet, DeleteEntryModal } from '../daylog/PhotoDetail';
 import { MenuOption, popoverStyles } from '../shared/MenuOption';
 
 const indexName = (index: PersonIndex) => (index === 0 ? '파트너' : '나');
+const EMPTY_COMMENTS: PhotoComment[] = [];
+const HOME_FEED_PAGE_SIZE = 8;
 
 export type PopoverAnchorRect = {
   x: number;
@@ -56,13 +58,14 @@ export function HomeSortPopover({
   );
 }
 
-export function HomeFeed({
+export const HomeFeed = memo(function HomeFeed({
   data,
   feed,
   symbolColors,
   columns,
   randomOrder,
   sortMenu,
+  loadMoreTick = 0,
   onToggleSortMenu,
   onAddRecord,
   onEditEntry,
@@ -76,6 +79,7 @@ export function HomeFeed({
   columns: boolean;
   randomOrder?: string[];
   sortMenu: boolean;
+  loadMoreTick?: number;
   onToggleSortMenu: (anchor?: PopoverAnchorRect) => void;
   onAddRecord: () => void;
   onEditEntry: (entry: DaylogEntry) => void;
@@ -88,7 +92,24 @@ export function HomeFeed({
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(HOME_FEED_PAGE_SIZE);
   const sortTriggerRef = useRef<View>(null);
+
+  useEffect(() => {
+    setVisibleCount(HOME_FEED_PAGE_SIZE);
+  }, [randomOrder]);
+
+  useEffect(() => {
+    if (loadMoreTick > 0) {
+      setVisibleCount((prev) => (prev >= feed.length ? prev : Math.min(feed.length, prev + HOME_FEED_PAGE_SIZE)));
+    }
+  }, [loadMoreTick, feed.length]);
+
+  const visibleFeed = useMemo(
+    () => (feed.length <= visibleCount ? feed : feed.slice(0, visibleCount)),
+    [feed, visibleCount],
+  );
+  const remainingCount = Math.max(0, feed.length - visibleFeed.length);
 
   function handleToggleSortMenu() {
     if (sortMenu) {
@@ -154,7 +175,7 @@ export function HomeFeed({
       )}
 
       <View style={!columns && styles.fullBleedFeed}>
-        {feed.map((recent) => {
+        {visibleFeed.map((recent) => {
           const authorIndex = data.authors[recent.id] ?? 0;
           const authorName = data.names[authorIndex] || indexName(authorIndex);
           const tone = symbolPalette[symbolColors[authorIndex]] ?? symbolPalette[0];
@@ -167,18 +188,28 @@ export function HomeFeed({
                 authorName={authorName}
                 tone={tone}
                 symbolColors={symbolColors}
-                comments={data.comments[recent.id] ?? []}
+                comments={data.comments[recent.id] ?? EMPTY_COMMENTS}
                 names={data.names}
                 active={data.active}
                 initialIndex={0}
                 onOpenComments={setCommentsEntryId}
-                onEditEntry={(target) => onEditEntry(target)}
+                onEditEntry={onEditEntry}
                 onDeleteEntry={setDeletingEntry}
                 onFeedback={setFeedback}
               />
             </View>
           );
         })}
+        {remainingCount > 0 && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`데이로그 ${remainingCount}개 더 보기`}
+            onPress={() => setVisibleCount((prev) => Math.min(feed.length, prev + HOME_FEED_PAGE_SIZE))}
+            style={({ pressed }) => [styles.loadMoreBtn, pressed && ui.pressed]}
+          >
+            <Text style={styles.loadMoreText}>이전 기록 더 보기 ({remainingCount})</Text>
+          </Pressable>
+        )}
       </View>
 
       {!feed.length && (
@@ -216,7 +247,7 @@ export function HomeFeed({
       )}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   feed: { borderTopWidth: 1, borderColor: colors.line, marginTop: 22, paddingTop: 6 },
@@ -241,5 +272,20 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     paddingVertical: 9,
     paddingHorizontal: 24,
+  },
+  loadMoreBtn: {
+    alignSelf: 'center',
+    marginTop: 14,
+    marginBottom: 4,
+    minHeight: touchTarget,
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+    borderRadius: 18,
+    backgroundColor: colors.tabs,
+  },
+  loadMoreText: {
+    fontFamily: fonts.strong,
+    fontSize: 13,
+    color: colors.active,
   },
 });
