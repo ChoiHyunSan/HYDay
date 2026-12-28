@@ -192,6 +192,7 @@ object WidgetSnapshotStore {
   const val PREFS_NAME = "hyday_widget_snapshot"
   const val KEY_SNAPSHOT_JSON = "snapshot_json"
   private const val KEY_MONTH_OFFSET_PREFIX = "calendar_month_offset_"
+  private const val KEY_SELECTED_DATE_PREFIX = "calendar_selected_date_"
 
   fun saveRaw(context: Context, json: String) {
     context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -278,10 +279,25 @@ object WidgetSnapshotStore {
       .apply()
   }
 
+  fun getSelectedDate(context: Context, appWidgetId: Int): String? =
+    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+      .getString("$KEY_SELECTED_DATE_PREFIX$appWidgetId", null)
+
+  fun setSelectedDate(context: Context, appWidgetId: Int, iso: String?) {
+    val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+    if (iso == null) {
+      editor.remove("$KEY_SELECTED_DATE_PREFIX$appWidgetId")
+    } else {
+      editor.putString("$KEY_SELECTED_DATE_PREFIX$appWidgetId", iso)
+    }
+    editor.apply()
+  }
+
   fun removeMonthOffset(context: Context, appWidgetId: Int) {
     context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
       .edit()
       .remove("$KEY_MONTH_OFFSET_PREFIX$appWidgetId")
+      .remove("$KEY_SELECTED_DATE_PREFIX$appWidgetId")
       .apply()
   }
 

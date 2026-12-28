@@ -115,7 +115,11 @@ export function CoupleCalendar({
   const [selected, setSelected] = useState(initialDate ?? today);
   const [highlighted, setHighlighted] = useState(Boolean(initialDate));
   const [showAgenda, setShowAgenda] = useState(() =>
-    Boolean(initialDate && schedules.some((item) => item.date <= initialDate && initialDate <= item.endDate)),
+    Boolean(
+      initialDate &&
+        (schedules.some((item) => item.date <= initialDate && initialDate <= item.endDate) ||
+          milestonesForRange(firstDay, initialDate, initialDate, includeFirstDay).length > 0),
+    ),
   );
   const [picking, setPicking] = useState(false);
   const [pickingSticker, setPickingSticker] = useState(false);

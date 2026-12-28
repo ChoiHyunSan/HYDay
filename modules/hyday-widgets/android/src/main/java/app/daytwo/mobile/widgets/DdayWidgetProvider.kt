@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
+import android.view.View
 import android.widget.RemoteViews
 
 class DdayWidgetProvider : AppWidgetProvider() {
@@ -39,18 +40,34 @@ class DdayWidgetProvider : AppWidgetProvider() {
     }
 
     fun updateWidget(context: Context, manager: AppWidgetManager, appWidgetId: Int) {
-      val options = manager.getAppWidgetOptions(appWidgetId)
-      val widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 150).coerceAtLeast(110)
-      val heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 140).coerceAtLeast(72)
       val snapshot = WidgetSnapshotStore.load(context)
       val today = WidgetDateMath.today()
-      val bitmap = DdayWidgetRenderer.render(context, snapshot, today, widthDp, heightDp)
+      val ddayText = WidgetDateMath.ddayDisplayText(snapshot.firstDay, today, snapshot.includeFirstDay)
+      val startDate = WidgetDateMath.parse(snapshot.firstDay)
+      val nextBadge = WidgetDateMath.nextMilestone(snapshot.firstDay, today, snapshot.includeFirstDay)
 
       val views = RemoteViews(context.packageName, R.layout.widget_dday)
-      views.setImageViewBitmap(R.id.img_dday_canvas, bitmap)
+      views.setTextViewText(R.id.txt_dday_couple_name, snapshot.coupleName)
+      views.setTextViewText(R.id.txt_dday_hero, ddayText.ifEmpty { "디데이 설정" })
+      views.setTextViewText(
+        R.id.txt_dday_start_date,
+        startDate?.let { String.format("%02d.%02d.%02d~", it.year % 100, it.month, it.day) } ?: "날짜 설정",
+      )
+
+      if (nextBadge != null) {
+        val pillText = if (nextBadge.daysUntil == 0) {
+          "오늘 ${nextBadge.title}"
+        } else {
+          "${nextBadge.title} D-${nextBadge.daysUntil}"
+        }
+        views.setTextViewText(R.id.txt_dday_milestone, pillText)
+        views.setViewVisibility(R.id.txt_dday_milestone, View.VISIBLE)
+      } else {
+        views.setViewVisibility(R.id.txt_dday_milestone, View.GONE)
+      }
+
       val openHome = WidgetSnapshotStore.deepLinkPendingIntent(context, "home", 4100 + appWidgetId)
       views.setOnClickPendingIntent(R.id.widget_dday_root, openHome)
-      views.setOnClickPendingIntent(R.id.img_dday_canvas, openHome)
       manager.updateAppWidget(appWidgetId, views)
     }
   }

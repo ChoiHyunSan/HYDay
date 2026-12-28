@@ -7,44 +7,49 @@
   android:background="@drawable/hyday_widget_calendar_bg"
   android:paddingTop="8dp"
   android:paddingBottom="8dp"
-  android:paddingLeft="8dp"
-  android:paddingRight="8dp">
+  android:paddingLeft="9dp"
+  android:paddingRight="9dp">
 
+  <!-- Header: ‹ 2026년 12월 › + ♥ N일째 -->
   <LinearLayout
     android:layout_width="match_parent"
-    android:layout_height="34dp"
+    android:layout_height="28dp"
     android:orientation="horizontal"
-    android:gravity="center_vertical"
-    android:paddingLeft="2dp"
-    android:paddingRight="2dp">
+    android:gravity="center_vertical">
 
     <TextView
       android:id="@+id/btn_prev_month"
       android:layout_width="28dp"
-      android:layout_height="32dp"
+      android:layout_height="28dp"
       android:gravity="center"
       android:text="‹"
       android:textColor="#AD2756"
-      android:textSize="22sp"
+      android:textSize="20sp"
       android:textStyle="bold"
       android:contentDescription="@string/hyday_widget_prev_month" />
 
-    <ImageView
-      android:id="@+id/img_month_title"
+    <TextView
+      android:id="@+id/txt_month_title"
       android:layout_width="wrap_content"
-      android:layout_height="30dp"
-      android:adjustViewBounds="true"
-      android:scaleType="fitCenter"
+      android:layout_height="28dp"
+      android:gravity="center_vertical"
+      android:paddingLeft="4dp"
+      android:paddingRight="4dp"
+      android:text="2026년 12월"
+      android:textColor="#AD2756"
+      android:textSize="16sp"
+      android:textStyle="bold"
+      android:maxLines="1"
       android:contentDescription="@string/hyday_widget_open_calendar" />
 
     <TextView
       android:id="@+id/btn_next_month"
       android:layout_width="28dp"
-      android:layout_height="32dp"
+      android:layout_height="28dp"
       android:gravity="center"
       android:text="›"
       android:textColor="#AD2756"
-      android:textSize="22sp"
+      android:textSize="20sp"
       android:textStyle="bold"
       android:contentDescription="@string/hyday_widget_next_month" />
 
@@ -53,21 +58,163 @@
       android:layout_height="1dp"
       android:layout_weight="1" />
 
-    <ImageView
-      android:id="@+id/img_dday_pill"
+    <TextView
+      android:id="@+id/txt_dday_pill"
       android:layout_width="wrap_content"
-      android:layout_height="26dp"
-      android:adjustViewBounds="true"
-      android:scaleType="fitCenter"
+      android:layout_height="wrap_content"
+      android:background="@drawable/hyday_widget_pill_bg"
+      android:paddingLeft="9dp"
+      android:paddingRight="9dp"
+      android:paddingTop="4dp"
+      android:paddingBottom="4dp"
+      android:text="♥ 하이데이"
+      android:textColor="#AD2756"
+      android:textSize="11sp"
+      android:textStyle="bold"
+      android:maxLines="1"
       android:contentDescription="@string/hyday_widget_open_home" />
   </LinearLayout>
 
-  <ImageView
-    android:id="@+id/img_calendar_grid"
+  <!-- Capsule pink weekday banner -->
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="4dp"
+    android:layout_marginBottom="3dp"
+    android:orientation="horizontal"
+    android:background="@drawable/hyday_widget_pill_bg"
+    android:paddingTop="3dp"
+    android:paddingBottom="3dp">
+
+    <TextView
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:gravity="center"
+      android:text="일"
+      android:textColor="#D94A4A"
+      android:textSize="10.5sp"
+      android:textStyle="bold" />
+
+    <TextView
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:gravity="center"
+      android:text="월"
+      android:textColor="#2B2227"
+      android:textSize="10.5sp"
+      android:textStyle="bold" />
+
+    <TextView
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:gravity="center"
+      android:text="화"
+      android:textColor="#2B2227"
+      android:textSize="10.5sp"
+      android:textStyle="bold" />
+
+    <TextView
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:gravity="center"
+      android:text="수"
+      android:textColor="#2B2227"
+      android:textSize="10.5sp"
+      android:textStyle="bold" />
+
+    <TextView
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:gravity="center"
+      android:text="목"
+      android:textColor="#2B2227"
+      android:textSize="10.5sp"
+      android:textStyle="bold" />
+
+    <TextView
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:gravity="center"
+      android:text="금"
+      android:textColor="#2B2227"
+      android:textSize="10.5sp"
+      android:textStyle="bold" />
+
+    <TextView
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:gravity="center"
+      android:text="토"
+      android:textColor="#145FBE"
+      android:textSize="10.5sp"
+      android:textStyle="bold" />
+  </LinearLayout>
+
+  <!-- Native clickable 5~6 week rows container -->
+  <LinearLayout
+    android:id="@+id/calendar_weeks_container"
     android:layout_width="match_parent"
     android:layout_height="0dp"
     android:layout_weight="1"
+    android:orientation="vertical" />
+
+  <!-- Interactive Selected-Day Agenda Bar -->
+  <LinearLayout
+    android:id="@+id/calendar_agenda_bar"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
     android:layout_marginTop="4dp"
-    android:scaleType="fitXY"
-    android:contentDescription="@string/hyday_widget_open_calendar" />
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:background="@drawable/hyday_widget_agenda_bg"
+    android:paddingLeft="10dp"
+    android:paddingRight="10dp"
+    android:paddingTop="5dp"
+    android:paddingBottom="5dp"
+    android:contentDescription="@string/hyday_widget_open_calendar">
+
+    <TextView
+      android:id="@+id/txt_agenda_date"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:text="오늘"
+      android:textColor="#AD2756"
+      android:textSize="11sp"
+      android:textStyle="bold"
+      android:maxLines="1" />
+
+    <FrameLayout
+      android:layout_width="1dp"
+      android:layout_height="11dp"
+      android:layout_marginLeft="7dp"
+      android:layout_marginRight="7dp"
+      android:background="@drawable/hyday_widget_divider" />
+
+    <TextView
+      android:id="@+id/txt_agenda_summary"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:text="날짜를 눌러 일정을 확인해요"
+      android:textColor="#2B2227"
+      android:textSize="11sp"
+      android:maxLines="1"
+      android:ellipsize="end" />
+
+    <TextView
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:paddingLeft="4dp"
+      android:text="›"
+      android:textColor="#C4A5B3"
+      android:textSize="14sp"
+      android:textStyle="bold" />
+  </LinearLayout>
 </LinearLayout>
