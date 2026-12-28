@@ -5,7 +5,8 @@ export type MemoOwner = PersonIndex | 2;
 export type WidgetSize = 'sm' | 'md' | 'lg';
 export type SearchScope = 'calendar' | 'photos';
 
-export const scheduleOwners = ['내 일정', '파트너 일정', '공통 일정'] as const;
+export const scheduleOwners = ['내 일정', '파트너 일정', '공통 일정', '기타'] as const;
+export const defaultOtherScheduleColor = 3;
 
 export const symbolPalette = [
   { label: '분홍색', fill: '#FFDFED', ink: '#AD2756' },
@@ -104,8 +105,24 @@ export type Schedule = {
   note: string;
   location?: string;
   reminder: boolean;
-  owner: 0 | 1 | 2;
+  owner: 0 | 1 | 2 | 3;
+  color?: number;
+  items?: MemoCheckItem[];
 };
+
+export function scheduleTone(
+  schedule: Pick<Schedule, 'owner' | 'color'>,
+  palette: SymbolColors = defaultSymbolColors,
+) {
+  if (schedule.owner === 3) {
+    const idx =
+      typeof schedule.color === 'number' && Number.isInteger(schedule.color) && schedule.color >= 0 && schedule.color < symbolPalette.length
+        ? schedule.color
+        : defaultOtherScheduleColor;
+    return symbolPalette[idx] ?? symbolPalette[defaultOtherScheduleColor];
+  }
+  return symbolPalette[palette[schedule.owner]] ?? symbolPalette[0];
+}
 
 export type PhotoComment = {
   id: string;
@@ -159,6 +176,7 @@ export type CoupleJournal = {
   searchHistory: Partial<Record<SearchScope, string[]>>;
   homeLayout: HomeLayout;
   schedules: Schedule[];
+  stickers: Record<string, string>;
 };
 
 export const bubbleMaxLength = 20;
@@ -188,6 +206,7 @@ export const emptyCoupleJournal: CoupleJournal = {
   searchHistory: {},
   homeLayout: { ...defaultHomeLayout },
   schedules: [],
+  stickers: {},
 };
 
 export function makeSchedule(date: string): Schedule {
@@ -203,6 +222,8 @@ export function makeSchedule(date: string): Schedule {
     location: '',
     reminder: false,
     owner: 2,
+    color: defaultOtherScheduleColor,
+    items: [],
   };
 }
 
@@ -440,7 +461,49 @@ export function normalizeJournal(raw: Partial<CoupleJournal> | null | undefined)
       showFeed: raw.homeLayout?.showFeed ?? true,
       widgetFontOffset: normalizeWidgetFontOffset(raw.homeLayout?.widgetFontOffset),
     },
-    schedules: Array.isArray(raw.schedules) ? raw.schedules : [],
+    schedules: Array.isArray(raw.schedules)
+      ? raw.schedules.map((item, index): Schedule => {
+          const owner: Schedule['owner'] =
+            item.owner === 0 || item.owner === 1 || item.owner === 2 || item.owner === 3 ? item.owner : 2;
+          const color =
+            typeof item.color === 'number' && Number.isInteger(item.color) && item.color >= 0 && item.color < symbolPalette.length
+              ? item.color
+              : owner === 3
+                ? defaultOtherScheduleColor
+                : undefined;
+          const items = Array.isArray(item.items)
+            ? item.items.map((check, i) => ({
+                id: String(check.id || `sched-item-${i}`),
+                text: String(check.text ?? ''),
+                done: Boolean(check.done),
+              }))
+            : [];
+          return {
+            id: String(item.id || `schedule-${index}`),
+            title: String(item.title ?? ''),
+            date: String(item.date ?? localDate()),
+            endDate: String(item.endDate || item.date || localDate()),
+            start: String(item.start ?? '18:00'),
+            end: String(item.end ?? '19:00'),
+            allDay: Boolean(item.allDay),
+            note: String(item.note ?? ''),
+            location: typeof item.location === 'string' ? item.location : '',
+            reminder: Boolean(item.reminder),
+            owner,
+            ...(color !== undefined ? { color } : {}),
+            items,
+          };
+        })
+      : [],
+    stickers:
+      raw.stickers && typeof raw.stickers === 'object'
+        ? Object.fromEntries(
+            Object.entries(raw.stickers).filter(
+              ([date, stickerId]) =>
+                /^\d{4}-\d{2}-\d{2}$/.test(date) && typeof stickerId === 'string' && stickerId.trim().length > 0,
+            ),
+          )
+        : {},
   };
 }
 
@@ -643,9 +706,13 @@ export function seedCoupleJournal(today = localDate()): CoupleJournal {
     schedules: [
       { ...makeSchedule(plusDays(today, -4)), id: 'schedule-ikseon', title: '익선동 데이트💗', owner: 2, allDay: true, location: '익선동', note: '우사기랑 같이 익선동 카페에 들르기' },
       { ...makeSchedule(today), id: 'schedule-sinchon', title: '신촌 데이트', owner: 2, allDay: false, start: '18:00', end: '21:00', location: '신촌' },
-      { ...makeSchedule(plusDays(today, 1)), id: 'schedule-osaka', endDate: plusDays(today, 4), title: '일본 오사카 여행', owner: 2, allDay: true, location: '오사카' },
+      { ...makeSchedule(plusDays(today, 1)), id: 'schedule-osaka', endDate: plusDays(today, 4), title: '일본 오사카 여행', owner: 2, allDay: true, location: '오사카', items: [{ id: 'os-1', text: '여권 챙기기', done: true }, { id: 'os-2', text: '유니버셜 티켓 출력', done: false }] },
       { ...makeSchedule(plusDays(today, 2)), id: 'schedule-dinner', title: '회식', owner: 0, allDay: false, start: '19:00', end: '21:30' },
       { ...makeSchedule(plusDays(today, 6)), id: 'schedule-party', title: '크리스마스 파티', owner: 1, allDay: true },
     ],
+    stickers: {
+      [today]: 'heart',
+      [plusDays(today, -4)]: 'flower',
+    },
   };
 }

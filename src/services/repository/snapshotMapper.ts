@@ -206,6 +206,8 @@ export function snapshotToJournal(
       location: s.location,
       reminder: Boolean(prefs.scheduleReminders?.[s.id]),
       owner: s.owner,
+      ...(typeof s.color === 'number' ? { color: s.color } : {}),
+      items: s.items ?? [],
     };
   });
 
@@ -279,6 +281,7 @@ export function snapshotToJournal(
     searchHistory: prefs.searchHistory ?? {},
     homeLayout: prefs.homeLayout ?? defaultHomeLayout,
     schedules,
+    stickers: snapshot.stickers ?? {},
   });
 
   return {

@@ -91,7 +91,9 @@ export type ApiSchedule = {
   allDay: boolean;
   note: string;
   location: string;
-  owner: 0 | 1 | 2;
+  owner: 0 | 1 | 2 | 3;
+  color?: number | null;
+  items?: ApiMemoItem[];
   version: number;
 };
 
@@ -137,6 +139,7 @@ export type ApiSnapshot = {
   memoCategories: string[];
   memos: ApiMemo[];
   schedules: ApiSchedule[];
+  stickers?: Record<string, string>;
   daylogs: ApiDaylog[];
   comments: Record<string, ApiComment[]>;
   media: Record<string, string>;
@@ -480,6 +483,15 @@ export class DayTwoApiClient {
     return this.requestVoid(
       `/v1/spaces/${encodeURIComponent(spaceId)}/schedules/${encodeURIComponent(id)}`,
       { method: 'DELETE' },
+    );
+  }
+
+  // --- Calendar Stickers ---
+
+  putSticker(spaceId: string, date: string, stickerId: string | null): Promise<{ date: string; stickerId: string | null }> {
+    return this.requestJson(
+      `/v1/spaces/${encodeURIComponent(spaceId)}/stickers/${encodeURIComponent(date)}`,
+      { method: 'PUT', body: { stickerId } },
     );
   }
 

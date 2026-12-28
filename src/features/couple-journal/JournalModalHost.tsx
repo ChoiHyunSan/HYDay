@@ -229,7 +229,7 @@ export function JournalModalHost({
                   .map((item) => ({
                     ...item,
                     category: relativeOwner(item.owner),
-                    color: symbolColors[item.owner],
+                    color: item.owner === 3 ? (item.color ?? 3) : symbolColors[item.owner],
                     open: () => {
                       setSearchScope(undefined);
                       onFocusCalendarDate(item.date);

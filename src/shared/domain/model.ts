@@ -117,6 +117,52 @@ export function upcoming(start: string, today: string, includeFirstDay = true) {
     .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
 }
 
+export function milestonesForRange(
+  start: string,
+  rangeStart: string,
+  rangeEnd: string,
+  includeFirstDay = true,
+): Occasion[] {
+  if (!start || !validDate(start) || !validDate(rangeStart) || !validDate(rangeEnd) || rangeEnd < rangeStart) {
+    return [];
+  }
+  const offset = includeFirstDay ? 1 : 0;
+  const entries: Occasion[] = [];
+
+  if (start >= rangeStart && start <= rangeEnd) {
+    entries.push({ id: 'first-day', title: '처음 만난 날', date: start });
+  }
+
+  const day50 = plusDays(start, 50 - offset);
+  if (day50 >= rangeStart && day50 <= rangeEnd) {
+    entries.push({ id: 'days-50', title: '50일', date: day50 });
+  }
+
+  const minCount = daysBetween(start, rangeStart) + offset;
+  const maxCount = daysBetween(start, rangeEnd) + offset;
+  const firstK = Math.max(1, Math.ceil(minCount / 100));
+  const lastK = Math.floor(maxCount / 100);
+  for (let k = firstK; k <= lastK; k++) {
+    const days = k * 100;
+    const date = plusDays(start, days - offset);
+    if (date >= rangeStart && date <= rangeEnd) {
+      entries.push({ id: `days-${days}`, title: `${days}일`, date });
+    }
+  }
+
+  const startYear = Number(start.slice(0, 4));
+  const yStart = Math.max(startYear + 1, Number(rangeStart.slice(0, 4)));
+  const yEnd = Number(rangeEnd.slice(0, 4));
+  for (let y = yStart; y <= yEnd; y++) {
+    const date = anniversaryIn(start, y);
+    if (date >= rangeStart && date <= rangeEnd) {
+      entries.push({ id: `year-${y}`, title: `${y - startYear}주년`, date });
+    }
+  }
+
+  return entries.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+}
+
 export function makeDaylogDraft(today: string): Omit<DaylogEntry, 'id' | 'version'> {
   return { date: today, note: '', location: '', media: [] };
 }

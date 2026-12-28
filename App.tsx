@@ -259,7 +259,7 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
 
   const relativeOwner = useCallback(
     (owner: Schedule['owner']): Schedule['owner'] =>
-      owner === 2 || data.active === 0 ? owner : owner === 0 ? 1 : 0,
+      owner === 2 || owner === 3 || data.active === 0 ? owner : owner === 0 ? 1 : 0,
     [data.active],
   );
 
@@ -518,11 +518,22 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
               key={calendarFocus?.revision ?? 0}
               today={today}
               initialDate={calendarFocus?.date}
+              firstDay={data.firstDay}
+              includeFirstDay={data.includeFirstDay}
               schedules={data.schedules}
+              stickers={data.stickers}
               palette={symbolColors}
               bottomOverlayInset={bottomOverlayInset}
               edit={setSchedule}
               add={(date) => setSchedule(makeSchedule(date))}
+              onSetSticker={(date, stickerId) => {
+                void update((old) => {
+                  const nextStickers = { ...(old.stickers ?? {}) };
+                  if (stickerId) nextStickers[date] = stickerId;
+                  else delete nextStickers[date];
+                  return { ...old, stickers: nextStickers };
+                }).catch(() => setProblem('스티커를 저장할 수 없어요.'));
+              }}
             />
           ) : tab === 'photos' ? (
             <PhotoGallery

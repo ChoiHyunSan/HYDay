@@ -178,9 +178,11 @@ test('snapshotMapper round-trips outfitSet and merges local prefs onto server sn
       schedules: [
         {
           id: 's1', title: '데이트', date: '2026-12-12', endDate: '2026-12-13', start: '18:00', end: '21:00',
-          allDay: false, note: '메모', location: '신촌', owner: 2, version: 3,
+          allDay: false, note: '메모', location: '신촌', owner: 3, color: 5,
+          items: [{ id: 'si-1', text: '예약 확인', done: true }], version: 3,
         },
       ],
+      stickers: { '2026-12-12': 'cake' },
       daylogs: [
         {
           id: 'd1', authorSlot: 1, title: '구제목', date: '2026-12-11', note: '본문', location: '서울',
@@ -212,6 +214,10 @@ test('snapshotMapper round-trips outfitSet and merges local prefs onto server sn
   assert.equal(journal.memos[0].homeOrder, 3);
   assert.equal(journal.memos[0].collapsed, true);
   assert.equal(journal.schedules[0].reminder, true);
+  assert.equal(journal.schedules[0].owner, 3);
+  assert.equal(journal.schedules[0].color, 5);
+  assert.equal(journal.schedules[0].items?.[0].text, '예약 확인');
+  assert.deepEqual(journal.stickers, { '2026-12-12': 'cake' });
   assert.equal(journal.records[0].note, '구제목\n본문');
   assert.deepEqual(journal.records[0].media, ['media-1']);
   assert.equal(journal.authors.d1, 1);
@@ -302,6 +308,11 @@ test('RemoteJournalRepository auto-creates space, syncs diffs + media upload, ba
       const body = JSON.parse(init.body);
       return new Response(JSON.stringify({ ...body, id: 'srv-sched-1', version: 1 }), { status: 201 });
     }
+    if (method === 'PUT' && path.startsWith('/v1/spaces/sp-99/stickers/')) {
+      const date = path.split('/').pop();
+      const body = JSON.parse(init.body);
+      return new Response(JSON.stringify({ date, stickerId: body.stickerId }), { status: 200 });
+    }
     if (method === 'POST' && path === '/v1/spaces/sp-99/media/upload-url') {
       return new Response(JSON.stringify({
         mediaId: 'srv-media-1', uploadUrl: '/v1/spaces/sp-99/media/srv-media-1/upload', expiresIn: 300,
@@ -388,9 +399,11 @@ test('RemoteJournalRepository auto-creates space, syncs diffs + media upload, ba
     schedules: [
       {
         id: 'local-sched', title: '데이트', date: '2026-12-12', endDate: '2026-12-12',
-        start: '18:00', end: '20:00', allDay: false, note: '', location: '', reminder: true, owner: 2,
+        start: '18:00', end: '20:00', allDay: false, note: '', location: '', reminder: true, owner: 3, color: 4,
+        items: [{ id: 'si-1', text: '꽃다발', done: false }],
       },
     ],
+    stickers: { '2026-12-12': 'heart' },
     records: [
       { id: 'local-log', version: 1, date: '2026-12-12', note: '첫 기록', location: '서울', media: ['temp-img'] },
     ],
@@ -402,6 +415,7 @@ test('RemoteJournalRepository auto-creates space, syncs diffs + media upload, ba
   // Reconciled server IDs replace temporary local IDs
   assert.equal(saved.memos[0].id, 'srv-memo-1');
   assert.equal(saved.schedules[0].id, 'srv-sched-1');
+  assert.ok(routesHit.includes('PUT /v1/spaces/sp-99/stickers/2026-12-12'));
   assert.equal(saved.records[0].id, 'srv-log-1');
   assert.deepEqual(saved.records[0].media, ['srv-media-1']);
   assert.equal(saved.comments['srv-log-1'][0].id, 'srv-c-1');

@@ -3,9 +3,9 @@
 | 항목 | 내용 |
 | --- | --- |
 | **문서 ID** | `CAL` |
-| **관련 코드** | `src/features/couple-journal/calendar/CoupleCalendar.tsx`, `src/features/couple-journal/calendar/ScheduleEditor.tsx`, `src/features/couple-journal/calendar/CoupleDatePicker.tsx`, `src/shared/domain/holidays.ts` |
+| **관련 코드** | `src/features/couple-journal/calendar/CoupleCalendar.tsx`, `src/features/couple-journal/calendar/ScheduleEditor.tsx`, `src/features/couple-journal/calendar/CoupleDatePicker.tsx`, `src/features/couple-journal/calendar/calendarStickers.ts`, `src/shared/domain/holidays.ts`, `src/shared/domain/model.ts` |
 | **디자인 기준** | Figma v4/v5 `캘린더 1`, `캘린더 2` / [01-design-system.md](01-design-system.md) |
-| **최종 갱신** | `2026-12-19` |
+| **최종 갱신** | `2026-12-28` |
 
 ---
 
@@ -20,12 +20,12 @@
 
 | ID | 영역 | 규칙 | 비고 / 제약 |
 | --- | --- | --- | --- |
-| `CAL-01` | 월간 그리드 · 공휴일 | 상단 `YYYY년` + `< N월 ▾ >` 헤더, 완전 캡슐형(`borderRadius: 999`) 연분홍(`#FFE5F0`) 일~토 요일 배너, 4~6주 가변 높이 셀. 한국 공휴일(`koreanHolidays`)·일요일 빨간색, 토요일 파란색, 오늘 원형 링 표시. | `N월 ▾` 탭 시 `CoupleDatePicker`(월 선택 모드) 열기. |
-| `CAL-02` | 다일 일정 직각 테이프 | 높이 `14px`, **모서리 라운딩 없음(`borderRadius: 0`)**. 주 단위 레인 자동 배치(최대 3레인, 초과 시 `+N`). 주 경계(이전/다음 주 연속)를 포함한 모든 세그먼트 양 끝에 동일한 `1.5px` 여백을 적용해 다일 연속 테이프와 단발 일정 테이프의 좌우 끝선이 정확히 일치하도록 유지(같은 주 내부 날짜 사이는 빈틈없이 연속). | 색상은 `symbolPalette[palette[item.owner]]` (`fill`/`ink`) 사용. |
+| `CAL-01` | 월간 그리드 · 1줄 연월 · 공휴일 · 자동 기념일 · 스티커 | 상단 `‹ YYYY년 M월 ∨ ›` **한 줄** 헤더(기존 `28px`·`#AD2756` 유지), 완전 캡슐형(`borderRadius: 999`) 연분홍(`#FFE5F0`) 일~토 요일 배너, 4~6주 가변 높이 셀. 한국 공휴일(`koreanHolidays`)·일요일 빨간색, 토요일 파란색, 오늘 원형 링 표시. 커플 `firstDay`(`includeFirstDay` 반영) 기준 `처음 만난 날`·`50일`·`100일` 단위(`100일, 200일, 300일...`)·매년 `N주년`을 자동 계산해 셀에 핑크 `♥ N일` 배지로 표시하고 아젠다 시트 상단에 읽기 전용 행으로 함께 노출한다. 날짜별 스티커(`calendarStickers.ts`, 임시 PNG 8종, 1일 1개, `assets/stickers/*.png`)를 날짜 숫자 옆에 표시하며 우하단 스티커 플로팅 버튼·아젠다 헤더 스티커 버튼으로 추가/변경/제거한다. | `YYYY년 M월 ∨` 탭 시 `CoupleDatePicker`(월 선택 모드) 열기. 스티커는 `calendar_stickers` 테이블로 커플 공용 동기화. |
+| `CAL-02` | 다일 일정 직각 테이프 | 높이 `14px`, **모서리 라운딩 없음(`borderRadius: 0`)**. 주 단위 레인 자동 배치(최대 3레인, 초과 시 `+N`). 주 경계(이전/다음 주 연속)를 포함한 모든 세그먼트 양 끝에 동일한 `1.5px` 여백을 적용해 다일 연속 테이프와 단발 일정 테이프의 좌우 끝선이 정확히 일치하도록 유지(같은 주 내부 날짜 사이는 빈틈없이 연속). | 색상은 `scheduleTone(item, symbolColors)` 사용(`owner: 0\|1\|2`는 상징색, `owner: 3` 기타 일정은 직접 선택한 `color` 팔레트 인덱스). |
 | `CAL-03` | `캘린더 6` 압축 뷰 · 드래그 복구 아젠다 시트 | **일정이 있는 날짜**를 탭하면 상단 캘린더가 압축되며 모든 일정(단일·다일 연속 모두)이 날짜 아래 **균일한 색 점(`7×7`, 하루 최대 3개)**으로 표시되고, 하단 탭 바 위로 드래그 핸들이 달린 일정 시트(`YYYY년 M월 D일 요일` + 각 일정 `색 원 · 제목 · >`)가 올라온다. 시트 핸들을 아래로 끌어내리거나(진동 없음) 일정이 없는 날짜를 탭하면 일반 캘린더로 원상복구된다. **일정이 없는 날짜**는 첫 탭 시 압축 없이 선택만 되며, 재탭 또는 `+` FAB로 일정 추가 시트를 연다. | 일정 행 탭 시 `ScheduleEditor` 편집 열기. 넓은 화면(`columns`)에서는 우측 패널로 표시. |
 | `CAL-04` | 일정 편집 헤더 · 제목 | Figma `캘린더 2` 1:1 구성: 좌측 `X` 닫기, 우측 `Check` 저장, 제목 입력(최대 100자). | 빈 제목 저장 차단. |
 | `CAL-05` | 종일 · 날짜 · 시간 선택 | `종일` 스위치, `시작일(YY.M.D(요)) · 오전/오후 시간` → `종료일 · 시간`. 시간 탭 시 인라인 12시간제 피커(오전/오후, 1~12시, `00/10/15/20/30/40/45/50분`) 펼침. | 시작일 변경 시 종료일이 시작일보다 앞서면 종료일 자동 동기화. |
-| `CAL-06` | 메모 · 장소 · 알림 · 소유자 | 메모(최대 1000자), 장소, 알림 토글(권한 확인 포함; 시간 일정=시작 시각, 종일=시작일 `09:00`), 소유자 3칩(`내 일정` · `파트너 일정` · `공통 일정` + 상징색 점). | 소유자는 현재 `active` 기준 상대 인덱스(`relativeOwner`)로 표시·저장. |
+| `CAL-06` | 메모 · 장소 · 알림 · 소유자(기타 색상) · 체크리스트 | 메모(최대 1000자), 장소, 알림 토글(권한 확인 포함; 시간 일정=시작 시각, 종일=시작일 `09:00`), 소유자 2×2 4칩(`내 일정` · `파트너 일정` · `공통 일정` · `기타`). `기타`(`owner: 3`) 선택 시 `상징 색상 변경`(`SymbolColorEditor`)과 동일한 6색 원형 이중 링 팔레트를 펼쳐 일정 색상을 직접 선택한다. 편집 화면 하단에 일정용 `체크리스트` 섹션(`items[]`, 항목 추가·완료 토글·엔터 연속 입력·삭제)을 제공한다(캘린더 아젠다 시트에는 체크리스트 요약 미표시). | 소유자 `0/1/2`는 현재 `active` 기준 상대 인덱스(`relativeOwner`), `3(기타)`은 양쪽 파트너 모두 생성·수정·삭제 가능. |
 | `CAL-07` | 상단 검색 · 홈 스타일 설정 팝오버 | 캘린더 상단 우측 `Search` → `일정 검색`([08-profile-search-settings.md](08-profile-search-settings.md)), `Settings` → 홈 화면 설정과 동일한 흰 배경 컴팩트 팝오버(`CalendarSettingsPopover`: `디데이 설정` · `상징 색상 변경` · `프로필 전환`). | 우하단 `+` FAB로 현재 선택일 일정 추가. |
 
 ---
@@ -58,7 +58,7 @@
 
 ## 5. 연관 데이터
 
-- [09-data-and-storage.md](09-data-and-storage.md): `Schedule`, `symbolColors`
+- [09-data-and-storage.md](09-data-and-storage.md): `Schedule`, `stickers`, `symbolColors`, `firstDay`, `includeFirstDay`
 
 ---
 
@@ -71,3 +71,4 @@
 | `2026-12-12` | `CAL-03`, `CAL-07` | `library-6.fig` `캘린더 6` 압축 캘린더(색 점·둥근 막대)+드래그 복구 하단 일정 시트 및 홈 스타일 톱니바퀴 설정 팝오버 반영 |
 | `2026-12-12` | `CAL-03` | 압축 캘린더 다일 일정 포함 전체 `7×7` 색 점 통일 및 시트 내리기 진동 제거 |
 | `2026-12-19` | `CAL-01` | 일~토 분홍 요일 배너를 완전 캡슐형(`borderRadius: 999`)으로 변경 |
+| `2026-12-28` | `CAL-01`, `CAL-02`, `CAL-06` | 연·월 1줄 헤더(`‹ YYYY년 M월 ∨ ›`), 날짜별 임시 PNG 스티커 8종(서버 동기화), `firstDay` 기준 50일/100일 단위/주년 자동 기념일 표시, 일정 편집 하단 체크리스트·`기타`(`owner: 3`)·상징색 동일 6색 원형 팔레트 선택 추가 |

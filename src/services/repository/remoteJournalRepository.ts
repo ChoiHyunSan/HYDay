@@ -171,6 +171,12 @@ function scheduleToApiInput(item: Schedule): ApiScheduleInput {
     note: item.note,
     location: item.location ?? '',
     owner: item.owner,
+    color: item.owner === 3 ? (item.color ?? 3) : null,
+    items: (item.items ?? []).map((check) => ({
+      id: check.id,
+      text: check.text.slice(0, 300),
+      done: Boolean(check.done),
+    })),
   };
 }
 
@@ -478,6 +484,17 @@ export class RemoteJournalRepository implements JournalRepository {
           const version = versions.scheduleVersions.get(item.id) ?? 1;
           const updated = await this.api.patchSchedule(spaceId, item.id, { ...scheduleToApiInput(item), version });
           versions.scheduleVersions.set(updated.id, updated.version);
+          remoteMutated = true;
+        }
+      }
+
+      // 6b. Calendar Stickers
+      const prevStickers = prev.stickers ?? {};
+      const nextStickers = next.stickers ?? {};
+      const stickerDates = new Set([...Object.keys(prevStickers), ...Object.keys(nextStickers)]);
+      for (const date of stickerDates) {
+        if (prevStickers[date] !== nextStickers[date]) {
+          await this.api.putSticker(spaceId, date, nextStickers[date] ?? null);
           remoteMutated = true;
         }
       }

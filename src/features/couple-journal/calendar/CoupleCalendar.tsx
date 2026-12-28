@@ -1,14 +1,15 @@
 import {
-  ArrowLeftRight, Calendar, ChevronDown, ChevronLeft, ChevronRight, PenTool, Plus, X,
+  ArrowLeftRight, Calendar, ChevronDown, ChevronLeft, ChevronRight, Heart, PenTool, Plus, SmilePlus, X,
 } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
-import { defaultSymbolColors, symbolPalette, type PersonIndex, type Schedule, type SymbolColors } from '../coupleJournal';
+import { Animated, Image, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { defaultSymbolColors, scheduleTone, type PersonIndex, type Schedule, type SymbolColors } from '../coupleJournal';
 import { MenuOption, popoverStyles } from '../shared/MenuOption';
 import { koreanHolidays, weekdayOf } from '../../../shared/domain/holidays';
-import { calendarMonth, shiftMonth, timeLabel } from '../../../shared/domain/model';
+import { calendarMonth, milestonesForRange, shiftMonth, shortDateLabel, timeLabel, type Occasion } from '../../../shared/domain/model';
 import { hapticLight, hapticMedium } from '../../../shared/ui/haptics';
-import { colors, fonts, IconButton, touchTarget, ui, useLayout } from '../../../shared/ui/ui';
+import { Button, colors, fonts, IconButton, Sheet, touchTarget, ui, useLayout } from '../../../shared/ui/ui';
+import { calendarStickers, stickerById } from './calendarStickers';
 import { CoupleDatePicker, firstCalendarDate as firstDate, lastCalendarDate as lastDate } from './CoupleDatePicker';
 
 const week = ['일', '월', '화', '수', '목', '금', '토'];
@@ -88,19 +89,27 @@ export function CalendarSettingsPopover({
 export function CoupleCalendar({
   today,
   initialDate,
+  firstDay = '',
+  includeFirstDay = true,
   schedules,
+  stickers = {},
   palette = defaultSymbolColors,
   bottomOverlayInset,
   add,
   edit,
+  onSetSticker,
 }: {
   today: string;
   initialDate?: string;
+  firstDay?: string;
+  includeFirstDay?: boolean;
   schedules: Schedule[];
+  stickers?: Record<string, string>;
   palette?: SymbolColors;
   bottomOverlayInset: number;
   add: (date: string) => void;
   edit: (item: Schedule) => void;
+  onSetSticker?: (date: string, stickerId: string | null) => void;
 }) {
   const { columns, height, width } = useLayout();
   const [selected, setSelected] = useState(initialDate ?? today);
@@ -109,20 +118,33 @@ export function CoupleCalendar({
     Boolean(initialDate && schedules.some((item) => item.date <= initialDate && initialDate <= item.endDate)),
   );
   const [picking, setPicking] = useState(false);
+  const [pickingSticker, setPickingSticker] = useState(false);
   const sheetDragY = useRef(new Animated.Value(0)).current;
   const current = selected.slice(0, 7) + '-01';
   const year = Number(current.slice(0, 4));
   const month = Number(current.slice(5, 7));
   const days = useMemo(() => calendarMonth(current), [current]);
   const weeks = Math.ceil((weekdayOf(current) + new Date(Date.UTC(year, month, 0)).getUTCDate()) / 7);
+  const visibleDays = useMemo(() => days.slice(0, weeks * 7), [days, weeks]);
+  const milestonesByDate = useMemo(() => {
+    const map = new Map<string, Occasion[]>();
+    if (!visibleDays.length) return map;
+    const list = milestonesForRange(firstDay, visibleDays[0], visibleDays[visibleDays.length - 1], includeFirstDay);
+    for (const m of list) {
+      const existing = map.get(m.date) ?? [];
+      existing.push(m);
+      map.set(m.date, existing);
+    }
+    return map;
+  }, [firstDay, visibleDays, includeFirstDay]);
   const referenceScale = Math.min(1.05, width / 412);
   const titleInset = height >= 700 ? 12 : 6;
   const compressed = showAgenda && !columns;
   const fullDayHeight = Math.max(
     touchTarget,
-    Math.min((columns ? 72 : 106) * referenceScale, (height - (columns ? 128 : 300) * referenceScale - titleInset) / weeks),
+    Math.min((columns ? 72 : 106) * referenceScale, (height - (columns ? 128 : 284) * referenceScale - titleInset) / weeks),
   );
-  const compactDayHeight = Math.max(46, Math.min(54, Math.floor((height * 0.44 - 118) / weeks)));
+  const compactDayHeight = Math.max(46, Math.min(54, Math.floor((height * 0.44 - 102) / weeks)));
   const dayHeight = compressed ? compactDayHeight : fullDayHeight;
   const previous = shiftMonth(current, -1);
   const next = shiftMonth(current, 1);
@@ -133,13 +155,15 @@ export function CoupleCalendar({
         .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start.localeCompare(b.start)),
     [schedules, selected],
   );
+  const selectedMilestones = useMemo(() => milestonesByDate.get(selected) ?? [], [milestonesByDate, selected]);
+  const selectedSticker = stickerById(stickers[selected]);
   const holidayName = (date: string) => koreanHolidays(Number(date.slice(0, 4))).get(date);
 
   useEffect(() => {
-    if (showAgenda && entries.length === 0) {
+    if (showAgenda && entries.length === 0 && selectedMilestones.length === 0) {
       setShowAgenda(false);
     }
-  }, [showAgenda, entries.length]);
+  }, [showAgenda, entries.length, selectedMilestones.length]);
 
   useEffect(() => {
     if (showAgenda) sheetDragY.setValue(0);
@@ -213,7 +237,6 @@ export function CoupleCalendar({
 
   const grid = (
     <View style={[columns && ui.grow, compressed && styles.compressedGrid]} {...monthSwipe.panHandlers}>
-      <Text style={styles.year}>{year}년</Text>
       <View style={[styles.monthLine, compressed ? styles.monthHeaderCompact : styles.monthHeader, { paddingTop: compressed ? 2 : titleInset }]} testID="calendar-month-header">
         <IconButton icon={ChevronLeft} label="이전 달" disabled={previous < firstDate} onPress={() => showMonth(previous)} />
         <Pressable
@@ -224,6 +247,8 @@ export function CoupleCalendar({
         >
           <View style={styles.monthTitle} testID="calendar-month-title">
             <View style={styles.monthValue}>
+              <Text style={[styles.month, styles.number]}>{year}</Text>
+              <Text style={styles.month}>년 </Text>
               <Text style={[styles.month, styles.number]}>{month}</Text>
               <Text style={styles.month}>월</Text>
             </View>
@@ -247,7 +272,10 @@ export function CoupleCalendar({
         const visibleLanes = Math.max(1, Math.min(3, Math.floor((dayHeight - 32) / tapeHeight)));
         const overflow = tapes.filter(({ lane }) => lane >= visibleLanes);
         const dayDotsByCol = compressed
-          ? dates.map((_, col) => tapes.filter(({ start, end }) => col >= start && col <= end))
+          ? dates.map((d, col) => ({
+              tapes: tapes.filter(({ start, end }) => col >= start && col <= end),
+              hasMilestone: (milestonesByDate.get(d)?.length ?? 0) > 0,
+            }))
           : [];
         return (
           <View key={dates[0]} style={[styles.week, !compressed && styles.weekLine]}>
@@ -257,13 +285,15 @@ export function CoupleCalendar({
               const active = highlighted && date === selected;
               const isToday = date === today;
               const items = schedules.filter((item) => item.date <= date && date <= item.endDate);
-              const hasItems = items.length > 0;
+              const dayMilestones = milestonesByDate.get(date) ?? [];
+              const hasItems = items.length > 0 || dayMilestones.length > 0;
+              const sticker = stickerById(stickers[date]);
               return (
                 <Pressable
                   key={date}
                   accessibilityRole="button"
                   accessibilityLabel={date}
-                  accessibilityHint={[holiday, ...items.map((item) => item.title)].filter(Boolean).join(', ')}
+                  accessibilityHint={[holiday, ...dayMilestones.map((m) => m.title), ...items.map((item) => item.title)].filter(Boolean).join(', ')}
                   accessibilityState={{ selected: active, disabled }}
                   disabled={disabled}
                   onPress={() => {
@@ -289,26 +319,43 @@ export function CoupleCalendar({
                   delayLongPress={450}
                   style={({ pressed }) => [styles.day, { minHeight: dayHeight }, pressed && ui.pressed]}
                 >
-                  <View style={[styles.dayNumber, isToday && !active && styles.dayToday, active && styles.daySelected]}>
-                    <Text
-                      style={[
-                        styles.dayText,
-                        !date.startsWith(current.slice(0, 7)) && styles.outside,
-                        (holiday || weekday === 0) && styles.holiday,
-                        !holiday && weekday === 6 && styles.saturday,
-                        active && styles.daySelectedText,
-                      ]}
-                    >
-                      {Number(date.slice(8))}
-                    </Text>
+                  <View style={styles.dayTopRow}>
+                    <View style={[styles.dayNumber, isToday && !active && styles.dayToday, active && styles.daySelected]}>
+                      <Text
+                        style={[
+                          styles.dayText,
+                          !date.startsWith(current.slice(0, 7)) && styles.outside,
+                          (holiday || weekday === 0) && styles.holiday,
+                          !holiday && weekday === 6 && styles.saturday,
+                          active && styles.daySelectedText,
+                        ]}
+                      >
+                        {Number(date.slice(8))}
+                      </Text>
+                    </View>
+                    {sticker && (
+                      <Image
+                        testID={`calendar-sticker-${date}`}
+                        source={sticker.source}
+                        resizeMode="contain"
+                        style={styles.cellSticker}
+                      />
+                    )}
                   </View>
+                  {!compressed && dayMilestones.length > 0 && (
+                    <View pointerEvents="none" testID={`calendar-milestone-${date}`} style={styles.milestonePill}>
+                      <Text numberOfLines={1} ellipsizeMode="tail" style={styles.milestonePillText}>
+                        ♥ {dayMilestones[0].title}
+                      </Text>
+                    </View>
+                  )}
                 </Pressable>
               );
             })}
             {compressed ? (
               <View pointerEvents="none" style={styles.compactMarkers} testID="calendar-compact-markers">
-                {dayDotsByCol.map((colItems, col) => {
-                  if (!colItems.length) return null;
+                {dayDotsByCol.map(({ tapes: colItems, hasMilestone }, col) => {
+                  if (!colItems.length && !hasMilestone) return null;
                   return (
                     <View
                       key={col}
@@ -320,8 +367,11 @@ export function CoupleCalendar({
                         },
                       ]}
                     >
-                      {colItems.slice(0, 3).map(({ item }) => {
-                        const tone = symbolPalette[palette[item.owner]] ?? symbolPalette[0];
+                      {hasMilestone && (
+                        <View style={[styles.compactDot, styles.milestoneDot]} />
+                      )}
+                      {colItems.slice(0, hasMilestone ? 2 : 3).map(({ item }) => {
+                        const tone = scheduleTone(item, palette);
                         return (
                           <View
                             key={item.id}
@@ -340,42 +390,45 @@ export function CoupleCalendar({
               <View pointerEvents="box-none" style={styles.tapes}>
                 {tapes
                   .filter(({ lane }) => lane < visibleLanes)
-                  .map(({ item, start, end, lane }) => (
-                    <View
-                      key={item.id}
-                      pointerEvents="box-none"
-                      style={[
-                        styles.tapeSlot,
-                        {
-                          left: `${(start * 100) / 7}%`,
-                          width: `${((end - start + 1) * 100) / 7}%`,
-                          top: lane * tapeHeight,
-                          paddingLeft: 1.5,
-                          paddingRight: 1.5,
-                        },
-                      ]}
-                    >
-                      <Pressable
-                        testID="schedule-tape"
-                        accessibilityRole="button"
-                        accessibilityLabel={`${item.title} 일정 열기`}
-                        onPress={() => edit(item)}
-                        style={({ pressed }) => [
-                          styles.tape,
-                          { backgroundColor: symbolPalette[palette[item.owner]]?.fill },
-                          pressed && ui.dim,
+                  .map(({ item, start, end, lane }) => {
+                    const tone = scheduleTone(item, palette);
+                    return (
+                      <View
+                        key={item.id}
+                        pointerEvents="box-none"
+                        style={[
+                          styles.tapeSlot,
+                          {
+                            left: `${(start * 100) / 7}%`,
+                            width: `${((end - start + 1) * 100) / 7}%`,
+                            top: lane * tapeHeight,
+                            paddingLeft: 1.5,
+                            paddingRight: 1.5,
+                          },
                         ]}
                       >
-                        <Text
-                          numberOfLines={1}
-                          ellipsizeMode="tail"
-                          style={[styles.mark, { color: symbolPalette[palette[item.owner]]?.ink }]}
+                        <Pressable
+                          testID="schedule-tape"
+                          accessibilityRole="button"
+                          accessibilityLabel={`${item.title} 일정 열기`}
+                          onPress={() => edit(item)}
+                          style={({ pressed }) => [
+                            styles.tape,
+                            { backgroundColor: tone.fill },
+                            pressed && ui.dim,
+                          ]}
                         >
-                          {item.title}
-                        </Text>
-                      </Pressable>
-                    </View>
-                  ))}
+                          <Text
+                            numberOfLines={1}
+                            ellipsizeMode="tail"
+                            style={[styles.mark, { color: tone.ink }]}
+                          >
+                            {item.title}
+                          </Text>
+                        </Pressable>
+                      </View>
+                    );
+                  })}
                 {overflow.length > 0 && dayHeight >= 96 && (
                   <Text pointerEvents="none" style={[styles.overflow, { top: visibleLanes * tapeHeight }]}>
                     +{overflow.length}
@@ -402,10 +455,40 @@ export function CoupleCalendar({
             </Text>
           )}
         </View>
+        {onSetSticker && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="날짜 스티커 선택"
+            onPress={() => setPickingSticker(true)}
+            style={({ pressed }) => [styles.agendaStickerBtn, pressed && ui.pressed]}
+          >
+            {selectedSticker ? (
+              <Image source={selectedSticker.source} resizeMode="contain" style={styles.agendaStickerIcon} />
+            ) : (
+              <SmilePlus size={16} color={colors.primary} strokeWidth={1.9} />
+            )}
+            <Text style={styles.agendaStickerText}>{selectedSticker ? '스티커' : '스티커'}</Text>
+          </Pressable>
+        )}
         {columns && <IconButton label="선택일 일정 닫기" icon={X} onPress={dismissAgenda} />}
       </View>
+      {selectedMilestones.map((milestone) => (
+        <View key={milestone.id} testID={`agenda-milestone-${milestone.id}`} style={styles.agendaRow}>
+          <View style={styles.milestoneAgendaBadge}>
+            <Heart size={11} color={colors.primary} fill={colors.primary} />
+          </View>
+          <View style={ui.grow}>
+            <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.agendaTitle, styles.milestoneAgendaTitle]}>
+              {milestone.title}
+            </Text>
+            <Text numberOfLines={1} style={styles.agendaSub}>
+              자동 기념일
+            </Text>
+          </View>
+        </View>
+      ))}
       {entries.map((item) => {
-        const tone = symbolPalette[palette[item.owner]] ?? symbolPalette[0];
+        const tone = scheduleTone(item, palette);
         const subtitle = !item.allDay
           ? `${timeLabel(item.start)} – ${timeLabel(item.end)}${item.location ? ` · ${item.location}` : ''}`
           : item.location || '';
@@ -471,6 +554,21 @@ export function CoupleCalendar({
           )}
         </ScrollView>
       )}
+      {onSetSticker && (
+        <Pressable
+          testID="calendar-sticker-fab"
+          accessibilityRole="button"
+          accessibilityLabel="스티커 추가"
+          onPress={() => setPickingSticker(true)}
+          style={({ pressed }) => [styles.stickerFab, { bottom: bottomOverlayInset + 74 }, pressed && ui.pressed]}
+        >
+          {selectedSticker ? (
+            <Image source={selectedSticker.source} resizeMode="contain" style={styles.stickerFabImg} />
+          ) : (
+            <SmilePlus size={20} color={colors.primary} strokeWidth={1.9} />
+          )}
+        </Pressable>
+      )}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="일정 추가"
@@ -490,6 +588,55 @@ export function CoupleCalendar({
             setPicking(false);
           }}
         />
+      )}
+      {pickingSticker && onSetSticker && (
+        <Sheet
+          title={`${shortDateLabel(selected)} 스티커`}
+          close={() => setPickingSticker(false)}
+          headerLeftIcon={X}
+          footer={
+            selectedSticker ? (
+              <Button
+                title="스티커 지우기"
+                variant="outline"
+                onPress={() => {
+                  onSetSticker(selected, null);
+                  setPickingSticker(false);
+                }}
+              />
+            ) : undefined
+          }
+        >
+          <View style={styles.stickerGrid} testID="calendar-sticker-picker">
+            {calendarStickers.map((item) => {
+              const active = stickers[selected] === item.id;
+              return (
+                <Pressable
+                  key={item.id}
+                  accessibilityRole="radio"
+                  accessibilityLabel={`${item.label} 스티커`}
+                  accessibilityState={{ checked: active }}
+                  aria-checked={active}
+                  onPress={() => {
+                    hapticLight();
+                    onSetSticker(selected, item.id);
+                    setPickingSticker(false);
+                  }}
+                  style={({ pressed }) => [
+                    styles.stickerChoice,
+                    active && styles.stickerChoiceActive,
+                    pressed && ui.pressed,
+                  ]}
+                >
+                  <Image source={item.source} resizeMode="contain" style={styles.stickerChoiceImg} />
+                  <Text style={[styles.stickerChoiceLabel, active && styles.stickerChoiceLabelActive]}>
+                    {item.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </Sheet>
       )}
     </View>
   );
@@ -523,7 +670,44 @@ const styles = StyleSheet.create({
   saturday: { color: '#145FBE' },
   outside: { color: '#B8B0B4' },
   day: { flex: 1, minHeight: touchTarget, minWidth: 0, paddingVertical: 2, alignItems: 'center' },
+  dayTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 1 },
+  cellSticker: { width: 15, height: 15 },
+  milestonePill: {
+    marginTop: 1,
+    maxWidth: '94%',
+    paddingHorizontal: 3,
+    paddingVertical: 1,
+    borderRadius: 4,
+    backgroundColor: '#FFE5F0',
+  },
+  milestonePillText: {
+    fontFamily: fonts.strong,
+    fontSize: 8.5,
+    lineHeight: 11,
+    color: colors.primary,
+    textAlign: 'center',
+  },
+  milestoneDot: {
+    backgroundColor: '#FFDFED',
+    borderColor: colors.primary,
+  },
   dayText: { fontFamily: fonts.strong, fontSize: 13, lineHeight: 18, color: colors.ink },
+  stickerFab: {
+    position: 'absolute',
+    right: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.white,
+    borderWidth: 1.5,
+    borderColor: '#E9B7C9',
+    justifyContent: 'center',
+    alignItems: 'center',
+    boxShadow: '0px 3px 10px rgba(179, 40, 89, 0.16)',
+    elevation: 5,
+    zIndex: 20,
+  },
+  stickerFabImg: { width: 24, height: 24 },
   add: {
     position: 'absolute', right: 18, width: 48, height: 48, borderRadius: 24,
     backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center',
@@ -616,5 +800,70 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.muted,
     marginTop: 2,
+  },
+  agendaStickerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E9C4D5',
+    backgroundColor: '#FFF5F9',
+    marginRight: 4,
+  },
+  agendaStickerIcon: { width: 16, height: 16 },
+  agendaStickerText: {
+    fontFamily: fonts.strong,
+    fontSize: 12,
+    color: colors.primary,
+  },
+  milestoneAgendaBadge: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#FFE6F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  milestoneAgendaTitle: {
+    color: colors.primary,
+  },
+  stickerGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+  },
+  stickerChoice: {
+    width: '22%',
+    minWidth: 64,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.white,
+  },
+  stickerChoiceActive: {
+    borderColor: colors.primary,
+    backgroundColor: '#FFF0F6',
+    borderWidth: 1.5,
+  },
+  stickerChoiceImg: { width: 36, height: 36 },
+  stickerChoiceLabel: {
+    fontFamily: fonts.body,
+    fontSize: 11.5,
+    color: colors.subInk,
+  },
+  stickerChoiceLabelActive: {
+    fontFamily: fonts.strong,
+    color: colors.primary,
   },
 });

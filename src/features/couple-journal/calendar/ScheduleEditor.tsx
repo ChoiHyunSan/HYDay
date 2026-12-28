@@ -1,12 +1,20 @@
 import { randomUUID } from 'expo-crypto';
-import { Bell, Check, ChevronRight, Clipboard, Clock, HelpCircle, Trash2, Users, X } from 'lucide-react-native';
-import { useState } from 'react';
+import { Bell, Check, ChevronRight, Clipboard, Clock, HelpCircle, Plus, SquareCheck, Trash2, Users, X } from 'lucide-react-native';
+import { useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { defaultSymbolColors, scheduleOwners, symbolPalette, type Schedule, type SymbolColors } from '../coupleJournal';
+import {
+  defaultOtherScheduleColor,
+  defaultSymbolColors,
+  scheduleOwners,
+  symbolPalette,
+  type MemoCheckItem,
+  type Schedule,
+  type SymbolColors,
+} from '../coupleJournal';
 import { CoupleDatePicker } from './CoupleDatePicker';
 import { weekdayOf } from '../../../shared/domain/holidays';
 import { shortDateLabel, timeLabel, validDate } from '../../../shared/domain/model';
-import { Button, colors, fonts, IconButton, Notice, Sheet, ui } from '../../../shared/ui/ui';
+import { Button, colors, fonts, IconButton, Notice, Sheet, touchTarget, ui } from '../../../shared/ui/ui';
 
 const validTime = (value: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
@@ -40,16 +48,52 @@ export function ScheduleEditor({
   erase: (id: string) => Promise<void>;
   close: () => void;
 }) {
-  const [draft, setDraft] = useState(item);
+  const [draft, setDraft] = useState<Schedule>(() => ({
+    ...item,
+    color: item.color ?? defaultOtherScheduleColor,
+    items: item.items ?? [],
+  }));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const [confirm, setConfirm] = useState(false);
   const [pickingDate, setPickingDate] = useState<'date' | 'endDate'>();
   const [pickingTime, setPickingTime] = useState<'start' | 'end'>();
+  const itemRefs = useRef<Record<string, TextInput | null>>({});
 
   function set<K extends keyof Schedule>(key: K, value: Schedule[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
     setProblem('');
+  }
+
+  function focusCheckItem(id: string) {
+    requestAnimationFrame(() => itemRefs.current[id]?.focus());
+  }
+
+  function addCheckItem(afterIndex?: number) {
+    const id = randomUUID();
+    setDraft((current) => {
+      const next = [...(current.items ?? [])];
+      const entry: MemoCheckItem = { id, text: '', done: false };
+      if (afterIndex === undefined) next.push(entry);
+      else next.splice(afterIndex + 1, 0, entry);
+      return { ...current, items: next };
+    });
+    focusCheckItem(id);
+  }
+
+  function updateCheckItem(id: string, patch: Partial<MemoCheckItem>) {
+    setDraft((current) => ({
+      ...current,
+      items: (current.items ?? []).map((entry) => (entry.id === id ? { ...entry, ...patch } : entry)),
+    }));
+  }
+
+  function removeCheckItem(id: string, focusPreviousId?: string) {
+    setDraft((current) => ({
+      ...current,
+      items: (current.items ?? []).filter((entry) => entry.id !== id),
+    }));
+    if (focusPreviousId) focusCheckItem(focusPreviousId);
   }
 
   async function complete(action: () => Promise<void>) {
@@ -81,12 +125,17 @@ export function ScheduleEditor({
       setProblem('시작 시간과 종료 시간을 확인해 주세요.');
       return;
     }
+    const cleanItems = (draft.items ?? [])
+      .map((entry) => ({ ...entry, text: entry.text.trim() }))
+      .filter((entry) => entry.text.length > 0);
     void complete(() =>
       save({
         ...draft,
         id: item.id || randomUUID(),
         title,
         note: draft.note.trim(),
+        color: draft.owner === 3 ? (draft.color ?? defaultOtherScheduleColor) : undefined,
+        items: cleanItems,
       }),
     );
   }
@@ -329,7 +378,10 @@ export function ScheduleEditor({
         <View style={styles.ownerOptions}>
           {scheduleOwners.map((owner, index) => {
             const selected = index === draft.owner;
-            const tone = symbolPalette[palette[index]] ?? symbolPalette[0];
+            const tone =
+              index === 3
+                ? (symbolPalette[draft.color ?? defaultOtherScheduleColor] ?? symbolPalette[defaultOtherScheduleColor])
+                : (symbolPalette[palette[index]] ?? symbolPalette[0]);
             return (
               <Pressable
                 key={owner}
@@ -350,10 +402,112 @@ export function ScheduleEditor({
             );
           })}
         </View>
-        <View style={styles.colorTip}>
-          <HelpCircle size={15} color={colors.subInk} strokeWidth={1.8} />
-          <Text style={styles.colorTipText}>색상은 [내 프로필]에서 변경 가능해요.</Text>
+        {draft.owner === 3 ? (
+          <View style={styles.otherColorBox} testID="other-schedule-color-picker">
+            <Text style={styles.otherColorTitle}>기타 일정 색상</Text>
+            <View style={styles.paletteRow}>
+              {symbolPalette.map(({ label, fill, ink }, colorIndex) => {
+                const selected = (draft.color ?? defaultOtherScheduleColor) === colorIndex;
+                return (
+                  <View key={label} style={styles.swatchCol}>
+                    <Pressable
+                      accessibilityRole="radio"
+                      accessibilityLabel={`기타 ${label}`}
+                      accessibilityState={{ checked: selected }}
+                      aria-checked={selected}
+                      onPress={() => set('color', colorIndex)}
+                      style={styles.swatchTarget}
+                    >
+                      <View style={[styles.swatchRing, selected && styles.swatchRingSelected]}>
+                        <View
+                          style={[
+                            styles.swatch,
+                            { backgroundColor: fill, borderColor: selected ? colors.primary : ink },
+                          ]}
+                        >
+                          {selected && <Check size={16} color={colors.primary} strokeWidth={2.5} />}
+                        </View>
+                      </View>
+                    </Pressable>
+                    <Text style={styles.swatchLabel}>{label}</Text>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        ) : (
+          <View style={styles.colorTip}>
+            <HelpCircle size={15} color={colors.subInk} strokeWidth={1.8} />
+            <Text style={styles.colorTipText}>색상은 [내 프로필]에서 변경 가능해요.</Text>
+          </View>
+        )}
+      </View>
+
+      <View style={styles.divider} />
+
+      <View style={styles.checklistSection} testID="schedule-checklist-section">
+        <View style={styles.rowBetween}>
+          <View style={styles.rowLabel}>
+            <SquareCheck size={16} color={colors.subInk} strokeWidth={1.8} />
+            <Text style={styles.labelText}>체크리스트</Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="일정 체크 항목 추가"
+            onPress={() => addCheckItem()}
+            style={({ pressed }) => [styles.addCheckBtn, pressed && ui.pressed]}
+          >
+            <Plus size={14} color={colors.primary} strokeWidth={2.2} />
+            <Text style={styles.addCheckText}>항목 추가</Text>
+          </Pressable>
         </View>
+        {(draft.items ?? []).length > 0 && (
+          <View style={styles.checkList}>
+            {(draft.items ?? []).map((entry, idx) => (
+              <View key={entry.id} style={styles.checkRow}>
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityLabel={entry.text || `체크 항목 ${idx + 1}`}
+                  accessibilityState={{ checked: entry.done }}
+                  aria-checked={entry.done}
+                  onPress={() => updateCheckItem(entry.id, { done: !entry.done })}
+                  style={styles.checkToggle}
+                >
+                  <View style={[styles.checkCircle, entry.done && styles.checkCircleDone]}>
+                    {entry.done && <Check size={11} color={colors.white} strokeWidth={2.6} />}
+                  </View>
+                </Pressable>
+                <TextInput
+                  ref={(node) => { itemRefs.current[entry.id] = node; }}
+                  accessibilityLabel={`일정 체크 항목 ${idx + 1}`}
+                  placeholder="할 일을 입력하세요."
+                  placeholderTextColor="#B5ABB0"
+                  value={entry.text}
+                  maxLength={300}
+                  returnKeyType="next"
+                  onChangeText={(value) => updateCheckItem(entry.id, { text: value })}
+                  onSubmitEditing={() => addCheckItem(idx)}
+                  onKeyPress={({ nativeEvent }) => {
+                    if (nativeEvent.key === 'Backspace' && entry.text.length === 0) {
+                      const prevId = idx > 0 ? draft.items?.[idx - 1]?.id : undefined;
+                      removeCheckItem(entry.id, prevId);
+                    }
+                  }}
+                  style={[styles.checkInput, entry.done && styles.checkInputDone]}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`일정 체크 항목 ${idx + 1} 삭제`}
+                  hitSlop={6}
+                  onPress={() => removeCheckItem(entry.id)}
+                  style={styles.checkRemoveBtn}
+                >
+                  <X size={14} color={colors.muted} />
+                </Pressable>
+              </View>
+            ))}
+          </View>
+        )}
       </View>
 
       {!!item.id && (
@@ -545,17 +699,18 @@ const styles = StyleSheet.create({
   },
   ownerOptions: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
   },
   ownerBtn: {
-    flex: 1,
+    width: '48%',
     minWidth: 0,
     height: 38,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
-    paddingHorizontal: 6,
+    gap: 6,
+    paddingHorizontal: 8,
     borderRadius: 19,
     borderWidth: 1,
     borderColor: '#7B7B7B',
@@ -594,6 +749,117 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.subInk,
     letterSpacing: -0.15,
+  },
+  otherColorBox: {
+    gap: 8,
+    paddingTop: 4,
+  },
+  otherColorTitle: {
+    fontFamily: fonts.strong,
+    fontSize: 13,
+    color: colors.subInk,
+  },
+  paletteRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 4,
+  },
+  swatchCol: { alignItems: 'center', width: touchTarget },
+  swatchTarget: { width: touchTarget, height: touchTarget, alignItems: 'center', justifyContent: 'center' },
+  swatchRing: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+  },
+  swatchRingSelected: {
+    borderColor: colors.primary,
+  },
+  swatch: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  swatchLabel: {
+    fontFamily: fonts.body,
+    fontSize: 10.5,
+    color: colors.muted,
+  },
+  checklistSection: {
+    gap: 8,
+    paddingHorizontal: 2,
+  },
+  addCheckBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E9C4D5',
+    backgroundColor: '#FFF5F9',
+  },
+  addCheckText: {
+    fontFamily: fonts.strong,
+    fontSize: 12,
+    color: colors.primary,
+  },
+  checkList: {
+    gap: 6,
+  },
+  checkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 36,
+    paddingHorizontal: 4,
+  },
+  checkToggle: {
+    width: 24,
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkCircle: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1.4,
+    borderColor: '#B5ABB0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.white,
+  },
+  checkCircleDone: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
+  },
+  checkInput: {
+    flex: 1,
+    minWidth: 0,
+    fontFamily: fonts.body,
+    fontSize: 14,
+    color: colors.ink,
+    paddingVertical: 4,
+  },
+  checkInputDone: {
+    color: colors.muted,
+    textDecorationLine: 'line-through',
+  },
+  checkRemoveBtn: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   deleteCard: {
     alignItems: 'center',

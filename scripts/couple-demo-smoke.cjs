@@ -249,7 +249,7 @@ async function verify(browser, viewport, capture) {
     };
 
     await button('홈 설정').click();
-    await text('메모 위젯의 순서를 변경해요.').waitFor();
+    await text('순서·크기 조절 및 위젯을 삭제해요.').waitFor();
     await assertPopoverStacking();
     await shot('02-home-settings');
     await button('위젯 글자 크게').click();
@@ -258,15 +258,17 @@ async function verify(browser, viewport, capture) {
     assert.ok(movieTitleLargerSize > movieTitleBeforeSize, `Widget font size should grow live (before=${movieTitleBeforeSize}, after=${movieTitleLargerSize})`);
     await page.getByTestId('widget-font-size-value').click();
     await text('기본 (0)').waitFor();
-    await page.getByText('순서 변경', { exact: true }).click();
+    await page.getByText('위젯 편집', { exact: true }).click();
     await page.getByTestId('edit-mode-confirm').waitFor();
-    await shot('02b-home-drag-mode');
+    await page.getByTestId('delete-widget-memo-movies').waitFor();
+    await page.getByTestId('resize-border-memo-sauce').waitFor();
+    await shot('02b-home-edit-mode');
     const quickMemoDuring = await button('빠른 메모').boundingBox();
     assert.ok(quickMemoBefore && quickMemoDuring);
-    assert.ok(Math.abs(quickMemoDuring.width - quickMemoBefore.width) < 4, '빠른 메모 width should stay stable in reorder mode');
+    assert.ok(Math.abs(quickMemoDuring.width - quickMemoBefore.width) < 4, '빠른 메모 width should stay stable in unified edit mode');
     const firstDrag = page.getByTestId('draggable-memo-memo-movies');
     const secondDrag = page.getByTestId('draggable-memo-memo-sauce');
-    await secondDrag.scrollIntoViewIfNeeded();
+    await secondDrag.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     const firstBox = await firstDrag.boundingBox();
     const secondBox = await secondDrag.boundingBox();
     assert.ok(firstBox && secondBox);
@@ -282,29 +284,22 @@ async function verify(browser, viewport, capture) {
         assert.ok(Math.abs(secondAfter.x - firstBox.x) < 12, 'Dragged memo should swap columns cleanly on Home');
       }
     }
-    await page.getByTestId('edit-mode-confirm').click();
-
-    // Home resize mode check (border drag snaps 46 / 100 / 154)
-    await button('홈 설정').click();
-    await page.getByText('크기 변경', { exact: true }).click();
-    await page.getByTestId('edit-mode-confirm').waitFor();
-    await shot('02c-home-resize-mode');
+    // Corner resize handle drag inside the same unified edit mode (snaps 46 / 100 / 154)
     const homeResizeHandle = page.getByTestId('resize-border-memo-sauce');
     await homeResizeHandle.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     const hrBefore = await homeResizeHandle.boundingBox();
     assert.ok(hrBefore);
     const homeDragDy = hrBefore.y + 65 > viewport.height - 96 ? -65 : 65;
-    const hrDragX = hrBefore.x + Math.min(28, hrBefore.width * 0.25);
-    await page.mouse.move(hrDragX, hrBefore.y + hrBefore.height / 2);
+    await page.mouse.move(hrBefore.x + hrBefore.width / 2, hrBefore.y + hrBefore.height / 2);
     await page.mouse.down();
-    await page.mouse.move(hrDragX, hrBefore.y + hrBefore.height / 2 + homeDragDy, { steps: 8 });
+    await page.mouse.move(hrBefore.x + hrBefore.width / 2, hrBefore.y + hrBefore.height / 2 + homeDragDy, { steps: 8 });
     await page.mouse.up();
     await page.waitForTimeout(100);
     const hrAfter = await homeResizeHandle.boundingBox();
-    assert.ok(hrAfter && Math.abs(hrAfter.y - hrBefore.y) > 30, 'Home widget bottom border drag should resize height');
+    assert.ok(hrAfter && Math.abs(hrAfter.y - hrBefore.y) > 30, 'Home widget bottom-right corner handle drag should resize height');
     await page.getByTestId('edit-mode-confirm').click();
 
-    // Long-press unlocks both rearranging and resizing without switching modes.
+    // Long-press enters unified jiggle edit mode (drag + corner resize + delete button all active at once)
     const sauceTitle = page.getByTestId('memo-title-memo-sauce');
     await sauceTitle.scrollIntoViewIfNeeded();
     const sauceBox = await sauceTitle.boundingBox();
@@ -315,9 +310,10 @@ async function verify(browser, viewport, capture) {
     await page.mouse.up();
     await page.getByTestId('edit-mode-confirm').waitFor();
     await firstDrag.waitFor();
+    await page.getByTestId('delete-widget-memo-sauce').waitFor();
     await homeResizeHandle.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     const combinedHomeBefore = await secondDrag.boundingBox();
-    await homeResizeHandle.click();
+    await homeResizeHandle.click({ force: true });
     const combinedHomeAfter = await secondDrag.boundingBox();
     assert.ok(combinedHomeBefore && combinedHomeAfter && combinedHomeBefore.height !== combinedHomeAfter.height);
     await page.getByTestId('edit-mode-confirm').click();
@@ -442,7 +438,7 @@ async function verify(browser, viewport, capture) {
 
     // Open gear menu -> 홈탭 설정 shows stars & bottom-center confirm button
     await button('메모 위젯 설정').click();
-    await text('위젯 순서를 바꿔보세요.').waitFor();
+    await text('순서·크기 조절 및 위젯을 삭제해요.').waitFor();
     await assertPopoverStacking();
     await shot('06-memo-board-menu');
     await page.getByText('홈탭 설정', { exact: true }).click();
@@ -472,12 +468,13 @@ async function verify(browser, viewport, capture) {
     await page.getByTestId('edit-mode-confirm').click();
     assert.equal(await button('주말 메모 홈에 표시').count(), 0, 'Stars must hide after exiting 홈탭 설정');
 
+    // Unified Memo Board widget edit mode (reorder + corner resize + delete badge simultaneously)
     await button('메모 위젯 설정').click();
-    await page.getByText('순서 변경', { exact: true }).click();
+    await page.getByText('위젯 편집', { exact: true }).click();
     await page.getByTestId('edit-mode-confirm').waitFor();
     const boardDragA = page.getByTestId('draggable-memo-memo-movies');
     const boardDragB = page.getByTestId('draggable-memo-memo-sauce');
-    await boardDragB.scrollIntoViewIfNeeded();
+    await boardDragB.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     const baBox = await boardDragA.boundingBox();
     const bbBox = await boardDragB.boundingBox();
     assert.ok(baBox && bbBox);
@@ -487,23 +484,18 @@ async function verify(browser, viewport, capture) {
       await page.mouse.move(baBox.x + baBox.width / 2, baBox.y + baBox.height / 2, { steps: 10 });
       await page.mouse.up();
     }
-    await page.getByTestId('edit-mode-confirm').click();
-
-    await button('메모 위젯 설정').click();
-    await page.getByText('크기 변경', { exact: true }).click();
-    const borderHandle = page.getByLabel('주말 메모 하단 테두리 크기 조절', { exact: true });
-    await borderHandle.scrollIntoViewIfNeeded();
+    const borderHandle = page.getByLabel('주말 메모 크기 조절', { exact: true });
+    await borderHandle.evaluate((el) => el.scrollIntoView({ block: 'start' }));
     const hBox = await borderHandle.boundingBox();
     assert.ok(hBox);
     const boardDragDy = hBox.y + 65 > viewport.height - 64 ? -65 : 65;
-    const bDragX = hBox.x + Math.min(28, hBox.width * 0.25);
-    await page.mouse.move(bDragX, hBox.y + hBox.height / 2);
+    await page.mouse.move(hBox.x + hBox.width / 2, hBox.y + hBox.height / 2);
     await page.mouse.down();
-    await page.mouse.move(bDragX, hBox.y + hBox.height / 2 + boardDragDy, { steps: 8 });
+    await page.mouse.move(hBox.x + hBox.width / 2, hBox.y + hBox.height / 2 + boardDragDy, { steps: 8 });
     await page.mouse.up();
     await page.waitForTimeout(100);
     const hBoxAfter = await borderHandle.boundingBox();
-    assert.ok(hBoxAfter && Math.abs(hBoxAfter.y - hBox.y) > 30, 'Memo board widget bottom border drag should resize height');
+    assert.ok(hBoxAfter && Math.abs(hBoxAfter.y - hBox.y) > 30, 'Memo board widget bottom-right corner drag should resize height');
     await page.getByTestId('edit-mode-confirm').click();
 
     const weekendTitle = button('주말 메모 메모 열기');
@@ -544,9 +536,12 @@ async function verify(browser, viewport, capture) {
       assert.equal(await dialog.count(), 0);
     }
 
-    // Calendar & Schedule Editor & Settings & Search (verify Dec 13 multi-day tape aligns flush with single-day tape)
+    // Calendar: single-line "2026년 12월", auto milestone "♥ 200일" on Dec 29, date stickers, & ScheduleEditor (기타 + color + checklist)
     await tab('캘린더').click();
     await button('연도와 월 선택').waitFor();
+    assert.match(await page.getByTestId('calendar-month-title').textContent(), /2026년\s*12월/);
+    await page.getByTestId('calendar-milestone-2026-12-29').waitFor();
+    await page.getByTestId('calendar-sticker-2026-12-09').waitFor();
     const osakaWeek2 = page.getByRole('button', { name: '일본 오사카 여행 일정 열기', exact: true }).last();
     const dinnerTape = page.getByRole('button', { name: '회식 일정 열기', exact: true }).first();
     if (await dinnerTape.count() > 0 && await osakaWeek2.count() > 0) {
@@ -578,13 +573,23 @@ async function verify(browser, viewport, capture) {
     } else {
       await button('선택일 일정 닫기').click();
     }
-    // Tapping an empty date selects without compressing
+    // Tapping an empty date selects without compressing; add a sticker to 2026-12-08
     await button('2026-12-08').click({ position: { x: 12, y: 12 } });
     assert.equal(await page.getByTestId('calendar-agenda-sheet').count(), 0);
+    await page.getByTestId('calendar-sticker-fab').click();
+    await dialog.getByTestId('calendar-sticker-picker').waitFor();
+    await dialog.getByRole('radio', { name: '케이크 스티커', exact: true }).click();
+    await page.getByTestId('calendar-sticker-2026-12-08').waitFor();
+    // Add an '기타' schedule with custom palette color + checklist items
     await button('일정 추가').click();
     const schedBox = await dialog.boundingBox();
     assert.ok(schedBox && schedBox.height >= 240, 'ScheduleEditor sheet should not collapse');
     await field('일정 이름').fill('검증용 저녁 약속');
+    await dialog.getByRole('button', { name: '기타', exact: true }).click();
+    await dialog.getByTestId('other-schedule-color-picker').waitFor();
+    await dialog.getByRole('radio', { name: '기타 하늘색', exact: true }).click();
+    await dialog.getByRole('button', { name: '일정 체크 항목 추가', exact: true }).click();
+    await dialog.getByRole('textbox', { name: '일정 체크 항목 1', exact: true }).fill('식당 예약 확인');
     await shot('08-schedule-editor');
     await dialog.getByRole('button', { name: '일정 저장', exact: true }).click();
 
@@ -669,27 +674,33 @@ async function verify(browser, viewport, capture) {
     assert.equal(await dialog.getByRole('button', { name: '현산 데이로그 보기', exact: true }).count(), 0);
     await close();
 
-    // Avatar Dressing from Home (v7 pink theme: [남자][여자][배경] 3 pills + 머리/얼굴/의상 3 tabs, hidden badges/dots, bald+headset rule, backgrounds)
+    // Avatar Dressing: toolbar 5 icons removed, top 코디 저장 + 코디 보관함 sheet, vertical scroll sub-sections with dividers
     await tab('홈').click();
     await button('아바타 꾸미기').click();
     const mannequin = page.getByTestId('mannequin');
     await mannequin.waitFor({ state: 'visible' });
+    for (const removed of ['되돌리기', '다시하기', '랜덤', '초기화', '사진으로 보기']) {
+      assert.equal(await dialog.getByRole('button', { name: removed, exact: true }).count(), 0, `${removed} toolbar icon must be removed`);
+    }
+    await dialog.getByTestId('wardrobe-section-bang').waitFor();
+    await dialog.getByTestId('wardrobe-section-side').waitFor();
     await shot('14-avatar-dressing');
     await dialog.getByRole('radio', { name: '앞머리 5', exact: true }).click();
-    // Non-destructive full outfit check + orange dot & hidden badge + auto-unhide (no hidden status banner)
+    // Non-destructive full outfit check inside vertical-scroll 의상 sections (no sub-tabs)
     await dialog.getByRole('tab', { name: '의상', exact: true }).click();
-    await dialog.getByRole('tab', { name: '전신', exact: true }).click();
+    await dialog.getByTestId('wardrobe-section-top').waitFor();
+    await dialog.getByTestId('wardrobe-section-outfit').waitFor();
+    await dialog.getByRole('radio', { name: '공주 드레스', exact: true }).scrollIntoViewIfNeeded();
     await dialog.getByRole('radio', { name: '공주 드레스', exact: true }).click();
-    assert.equal(await dialog.getByTestId('wardrobe-hidden-status').count(), 0);
     await dialog.getByTestId('hidden-dot-top').waitFor();
-    await dialog.getByRole('tab', { name: '상의', exact: true }).click();
-    await dialog.getByTestId('avatar-choice-hidden').waitFor();
+    await dialog.getByTestId('avatar-choice-hidden').first().waitFor();
+    await dialog.getByRole('radio', { name: '상의 2', exact: true }).scrollIntoViewIfNeeded();
     await dialog.getByRole('radio', { name: '상의 2', exact: true }).click();
     assert.equal(await dialog.getByTestId('hidden-dot-top').count(), 0);
-    // Male kit edit + unified accessory (hat/special hair moved into accessory, single-select, auto-unhide on hair pick)
+    // Male kit edit + unified accessory in vertical scroll
     await dialog.getByRole('button', { name: '남자', exact: true }).click();
     await dialog.getByRole('tab', { name: '의상', exact: true }).click();
-    await dialog.getByRole('tab', { name: '악세사리', exact: true }).click();
+    await dialog.getByRole('radio', { name: '대머리', exact: true }).scrollIntoViewIfNeeded();
     await dialog.getByRole('radio', { name: '대머리', exact: true }).click();
     await dialog.getByTestId('hidden-dot-hair').waitFor();
     await dialog.getByRole('radio', { name: '헤드셋', exact: true }).click();
@@ -697,7 +708,6 @@ async function verify(browser, viewport, capture) {
     await dialog.getByRole('radio', { name: '군인 베레모', exact: true }).click();
     await dialog.getByTestId('hidden-dot-hair').waitFor();
     await dialog.getByRole('tab', { name: '머리', exact: true }).click();
-    await dialog.getByRole('tab', { name: '앞머리', exact: true }).click();
     await dialog.getByRole('radio', { name: '앞머리 3', exact: true }).click();
     assert.equal(await dialog.getByTestId('hidden-dot-hair').count(), 0);
     // Background picker (없음 + 사과나무 언덕 + 우주 + 교실 + 겨울 + 고양이)
@@ -714,6 +724,14 @@ async function verify(browser, viewport, capture) {
       assert.equal(await image.evaluate(async (node) => { await node.decode(); return node.naturalWidth; }), expectedW);
     }
     await shot('14b-avatar-backgrounds');
+    // Save preset via top 코디 저장 & verify separate 코디 보관함 sheet
+    await dialog.getByTestId('save-outfit-preset').click();
+    await dialog.getByTestId('open-outfit-closet').click();
+    const closetDialog = page.getByRole('dialog').last();
+    await closetDialog.getByTestId('outfit-closet-sheet').waitFor();
+    await closetDialog.getByTestId('saved-outfit-0').waitFor();
+    await shot('14c-outfit-closet');
+    await closetDialog.getByRole('button', { name: '닫기', exact: true }).click();
     await button('코디 저장하기').click();
     await page.waitForTimeout(150);
     await shot('01b-home-custom-outfit');

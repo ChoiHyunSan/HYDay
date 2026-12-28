@@ -13,13 +13,13 @@ registerHooks({
 
 import {
   anniversaryIn, calendarMonth, dateInput, dateLabel, dateTime,
-  daysBetween, localDate, makeDaylogDraft, plusDays,
+  daysBetween, localDate, makeDaylogDraft, milestonesForRange, plusDays,
   shiftMonth, shortDateLabel, timeLabel, upcoming, validDate,
 } from '../src/shared/domain/model.ts';
 const {
-  bubbleMaxLength, clampWidgetHeight, defaultHomeLayout, defaultSymbolColors, emptyCoupleJournal,
+  bubbleMaxLength, clampWidgetHeight, defaultHomeLayout, defaultOtherScheduleColor, defaultSymbolColors, emptyCoupleJournal,
   makeMemoDraft, makeSchedule, moveMemoToTarget, nextWidgetSize, normalizeJournal, normalizeWidgetFontOffset, reorderMemo,
-  seedCoupleJournal, snapWidgetSize, widgetHeights, widgetMaxHeight, widgetMinHeight,
+  scheduleTone, seedCoupleJournal, snapWidgetSize, symbolPalette, widgetHeights, widgetMaxHeight, widgetMinHeight,
 } = await import('../src/features/couple-journal/coupleJournal.ts');
 import { assetMime, assetName, mediaMax } from '../src/services/media/media-types.ts';
 import { koreanHolidays, weekdayOf } from '../src/shared/domain/holidays.ts';
@@ -92,6 +92,19 @@ test('upcoming milestones calculate 100-day intervals and annual anniversaries',
   assert.deepEqual(upcoming('', today), []);
   assert.deepEqual(upcoming('bad date', today), []);
   assert.equal(upcoming('2024-12-03', today).find(({ id }) => id.startsWith('year'))?.date, '2027-12-03');
+
+  // Calendar range milestone calculation (firstDay, 50일, 100일 multiples, annual anniversaries)
+  const dec2026 = milestonesForRange('2026-06-13', '2026-11-29', '2027-01-09', true);
+  assert.deepEqual(dec2026, [{ id: 'days-200', title: '200일', date: '2026-12-29' }]);
+  const firstTwoMonths = milestonesForRange('2026-06-13', '2026-06-01', '2026-08-31', true);
+  assert.deepEqual(firstTwoMonths, [
+    { id: 'first-day', title: '처음 만난 날', date: '2026-06-13' },
+    { id: 'days-50', title: '50일', date: '2026-08-01' },
+  ]);
+  const oneYear = milestonesForRange('2026-06-13', '2027-06-01', '2027-06-30', false);
+  assert.equal(oneYear.some((m) => m.title === '1주년' && m.date === '2027-06-13'), true);
+  assert.deepEqual(milestonesForRange('', '2026-12-01', '2026-12-31'), []);
+  assert.deepEqual(milestonesForRange('2026-06-13', '2026-12-31', '2026-12-01'), []);
 });
 
 test('DayTwo journal normalization, widget ordering, sizing, and seeding stay consistent', () => {
@@ -154,7 +167,11 @@ test('DayTwo journal normalization, widget ordering, sizing, and seeding stay co
     media: { img1: 'image/png' },
     memoCategories: ['요리', ' 전체 ', '여행', '요리', ''],
     searchHistory: { calendar: ['여행'] },
-    schedules: [],
+    schedules: [
+      { id: 's1', title: '기타 일정', date: '2026-12-10', endDate: '2026-12-10', start: '10:00', end: '11:00', allDay: false, note: '', reminder: false, owner: 3, color: 5, items: [{ id: 'i1', text: '준비물', done: true }] },
+      { id: '', title: undefined, date: undefined, endDate: undefined, owner: 9, items: [{ id: '', text: undefined, done: false }] },
+    ],
+    stickers: { '2026-12-10': 'cake', 'bad-date': 'heart', '2026-12-11': '' },
     memos: [
       { id: 'm1', title: '제목', body: '내용', owner: 0, pinned: true, size: 'lg', order: 3, background: '#FFFBEE', textColor: '#AA4141', checklist: true, items: [{ id: 'i1', text: '할 일', done: true }], images: ['img1'], fontSize: 17 },
       { id: '', title: undefined, body: undefined, owner: 9, pinned: false, size: 'sm', order: undefined, background: '#000', textColor: '#123', checklist: false, items: undefined, images: [123] },
@@ -199,6 +216,14 @@ test('DayTwo journal normalization, widget ordering, sizing, and seeding stay co
   assert.equal(normalizeWidgetFontOffset(-0.6), -1);
   assert.deepEqual(normalizeJournal({}).symbolColors, defaultSymbolColors);
   assert.equal(normalizeJournal({ homeLayout: { showFeed: true, widgetFontOffset: 2 } }).homeLayout.widgetFontOffset, 2);
+  assert.equal(normalized.schedules[0].owner, 3);
+  assert.equal(normalized.schedules[0].color, 5);
+  assert.equal(normalized.schedules[0].items?.[0].text, '준비물');
+  assert.equal(normalized.schedules[1].owner, 2);
+  assert.deepEqual(normalized.stickers, { '2026-12-10': 'cake' });
+  assert.equal(scheduleTone({ owner: 3, color: 5 }), symbolPalette[5]);
+  assert.equal(scheduleTone({ owner: 3 }), symbolPalette[defaultOtherScheduleColor]);
+  assert.equal(scheduleTone({ owner: 2 }, [1, 0, 2]), symbolPalette[2]);
 });
 
 test('media type detection accepts library formats and rejects oversized or unknown files', () => {

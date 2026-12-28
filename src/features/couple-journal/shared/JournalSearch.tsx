@@ -37,7 +37,7 @@ export function JournalSearch({
 }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<number>();
-  const categories = scope === 'calendar' ? ['나', '파트너', '함께'] : ['나', '파트너'];
+  const categories = scope === 'calendar' ? ['나', '파트너', '함께', '기타'] : ['나', '파트너'];
   const words = query.trim().toLocaleLowerCase('ko').split(/\s+/).filter(Boolean);
   const matches = words.length
     ? items.filter(
