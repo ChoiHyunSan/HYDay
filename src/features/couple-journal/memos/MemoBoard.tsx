@@ -1,4 +1,4 @@
-import { Check, Crop, LayoutGrid, Plus, SquarePen, Star, Trash2, X } from 'lucide-react-native';
+import { Check, LayoutGrid, Plus, SquarePen, Star, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { PullToRefresh } from '../../../shared/ui/PullToRefresh';
@@ -27,24 +27,10 @@ export function MemoSettingsPopover({
           <Text style={popoverStyles.title}>설정</Text>
           <MenuOption
             icon={LayoutGrid}
-            title="순서 변경"
-            detail="위젯 순서를 바꿔보세요."
-            active={editMode === 'reorder'}
-            onPress={() => onSelectMode('reorder')}
-          />
-          <MenuOption
-            icon={Trash2}
-            title="위젯 삭제"
-            detail="원하지 않는 위젯을 삭제하세요."
-            active={editMode === 'delete'}
-            onPress={() => onSelectMode('delete')}
-          />
-          <MenuOption
-            icon={Crop}
-            title="크기 변경"
-            detail="위젯 크기를 조절해요."
-            active={editMode === 'resize'}
-            onPress={() => onSelectMode('resize')}
+            title="위젯 편집"
+            detail="순서·크기 조절 및 위젯을 삭제해요."
+            active={editMode === 'edit'}
+            onPress={() => onSelectMode('edit')}
           />
           <MenuOption
             icon={Star}
@@ -163,7 +149,7 @@ export function MemoBoard({
         onResizeStateChange={handleDragState}
         onTogglePin={() => onTogglePin(memo.id)}
         onDelete={() => setConfirmDelete(memo)}
-        onLongPress={() => setEditMode('reorder')}
+        onLongPress={() => setEditMode('edit')}
       />
     );
   }
@@ -313,7 +299,7 @@ export function MemoBoard({
               onPress={() => onCreateMemo(activeCategory === '전체' ? undefined : activeCategory)}
             />
           </View>
-        ) : editMode === 'reorder' ? (
+        ) : editMode === 'edit' ? (
           <DraggableWidgetGrid
             items={filtered}
             twoColumns={twoColumns}

@@ -1,7 +1,6 @@
-import { GripHorizontal } from 'lucide-react-native';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { Animated, PanResponder, Platform, StyleSheet, View, type LayoutRectangle, type ViewStyle } from 'react-native';
-import { colors } from '../../../shared/ui/ui';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Animated, Easing, PanResponder, Platform, StyleSheet, View, type LayoutRectangle, type ViewStyle } from 'react-native';
+import { colors, useReducedMotion } from '../../../shared/ui/ui';
 import { widgetVerticalGap, type MemoNote } from '../coupleJournal';
 
 type Rect = { x: number; y: number; width: number; height: number };
@@ -102,12 +101,13 @@ export function DraggableWidgetGrid({
     return bestId;
   }
 
-  function renderDraggable(memo: MemoNote, col: 'left' | 'right') {
+  function renderDraggable(memo: MemoNote, col: 'left' | 'right', orderIdx: number) {
     const isDragging = draggingId === memo.id;
     return (
       <DraggableItem
         key={memo.id}
         memo={memo}
+        index={orderIdx}
         isDragging={isDragging}
         isDropTarget={hoverId === memo.id && draggingId !== memo.id}
         onMeasure={(rect) => {
@@ -149,7 +149,7 @@ export function DraggableWidgetGrid({
         }}
       >
         {topLeftSlot}
-        {leftItems.map((memo) => renderDraggable(memo, 'left'))}
+        {leftItems.map((memo, idx) => renderDraggable(memo, 'left', idx))}
       </View>
     );
   }
@@ -166,7 +166,7 @@ export function DraggableWidgetGrid({
         }}
       >
         {topLeftSlot}
-        {leftItems.map((memo) => renderDraggable(memo, 'left'))}
+        {leftItems.map((memo, idx) => renderDraggable(memo, 'left', idx * 2))}
       </View>
       <View
         style={[styles.col, rightHasDragging && styles.colRaised]}
@@ -174,7 +174,7 @@ export function DraggableWidgetGrid({
           colOffsets.current.right = { x: nativeEvent.layout.x, y: nativeEvent.layout.y };
         }}
       >
-        {rightItems.map((memo) => renderDraggable(memo, 'right'))}
+        {rightItems.map((memo, idx) => renderDraggable(memo, 'right', idx * 2 + 1))}
       </View>
     </View>
   );
@@ -182,6 +182,7 @@ export function DraggableWidgetGrid({
 
 function DraggableItem({
   memo,
+  index,
   isDragging,
   isDropTarget,
   onMeasure,
@@ -191,6 +192,7 @@ function DraggableItem({
   children,
 }: {
   memo: MemoNote;
+  index: number;
   isDragging: boolean;
   isDropTarget: boolean;
   onMeasure: (layout: LayoutRectangle) => void;
@@ -199,10 +201,56 @@ function DraggableItem({
   onEnd: () => void;
   children: ReactNode;
 }) {
+  const reducedMotion = useReducedMotion();
   const translate = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
   const scale = useRef(new Animated.Value(1)).current;
+  const wobble = useRef(new Animated.Value(0)).current;
   const callbacks = useRef({ onStart, onMove, onEnd });
   callbacks.current = { onStart, onMove, onEnd };
+
+  useEffect(() => {
+    if (reducedMotion || isDragging) {
+      wobble.stopAnimation();
+      wobble.setValue(0);
+      return;
+    }
+    const dir = index % 2 === 0 ? 1 : -1;
+    const duration = 125 + (index % 3) * 14;
+    const initialDelay = (index % 4) * 38;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(wobble, {
+          toValue: dir,
+          duration,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: Platform.OS !== 'web',
+        }),
+        Animated.timing(wobble, {
+          toValue: -dir,
+          duration: duration * 2,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: Platform.OS !== 'web',
+        }),
+        Animated.timing(wobble, {
+          toValue: 0,
+          duration,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: Platform.OS !== 'web',
+        }),
+      ]),
+    );
+    const timer = setTimeout(() => loop.start(), initialDelay);
+    return () => {
+      clearTimeout(timer);
+      loop.stop();
+      wobble.setValue(0);
+    };
+  }, [index, isDragging, reducedMotion, wobble]);
+
+  const wobbleRotate = wobble.interpolate({
+    inputRange: [-1, 1],
+    outputRange: ['-1.15deg', '1.15deg'],
+  });
 
   const pan = useMemo(
     () =>
@@ -250,17 +298,16 @@ function DraggableItem({
         { transform: [...translate.getTranslateTransform(), { scale }] },
       ]}
     >
-      <View
-        accessible
-        accessibilityRole="button"
-        accessibilityLabel={`${memo.title || '제목 없는 메모'} 드래그하여 순서 변경`}
-        style={[StyleSheet.absoluteFill, webDragStyle]}
-        {...pan.panHandlers}
-      />
-      {children}
-      <View pointerEvents="none" style={[styles.gripBadge, isDragging && styles.gripBadgeActive]}>
-        <GripHorizontal size={13} color={isDragging ? colors.white : colors.primary} strokeWidth={2} />
-      </View>
+      <Animated.View style={[styles.jiggleWrap, { transform: [{ rotate: wobbleRotate }] }]}>
+        <View
+          accessible
+          accessibilityRole="button"
+          accessibilityLabel={`${memo.title || '제목 없는 메모'} 드래그하여 순서 변경`}
+          style={[StyleSheet.absoluteFill, webDragStyle]}
+          {...pan.panHandlers}
+        />
+        {children}
+      </Animated.View>
     </Animated.View>
   );
 }
@@ -295,6 +342,9 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
     zIndex: 1,
   },
+  jiggleWrap: {
+    position: 'relative',
+  },
   dragging: {
     zIndex: 50,
     elevation: 10,
@@ -305,19 +355,5 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
     borderStyle: 'dashed',
     backgroundColor: '#FFF3F8',
-  },
-  gripBadge: {
-    position: 'absolute',
-    top: 6,
-    right: 6,
-    width: 22,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: '#FFE8F1EE',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  gripBadgeActive: {
-    backgroundColor: colors.primary,
   },
 });

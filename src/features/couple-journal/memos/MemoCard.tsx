@@ -1,8 +1,9 @@
 import {
-  Check, ChevronDown, ChevronLeft, Image as ImageIcon, Star, Trash2,
+  Check, ChevronDown, ChevronLeft, Image as ImageIcon, Star, X,
 } from 'lucide-react-native';
 import { memo, useMemo, useRef, useState } from 'react';
 import { PanResponder, Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { hapticLight, hapticMedium, hapticSelection } from '../../../shared/ui/haptics';
 import { colors, fonts, ui } from '../../../shared/ui/ui';
 import {
@@ -10,7 +11,7 @@ import {
   type MemoNote, type WidgetFontSizeOffset, type WidgetSize,
 } from '../coupleJournal';
 
-export type WidgetEditMode = 'reorder' | 'resize' | 'delete' | 'pin' | null;
+export type WidgetEditMode = 'edit' | 'pin' | null;
 
 const sizeLabels: Record<WidgetSize, string> = { sm: '소', md: '중', lg: '대' };
 
@@ -45,7 +46,8 @@ export const MemoCard = memo(function MemoCard({
   const hasTitle = Boolean(memo.title.trim());
   const canCollapse = !isHome && hasTitle && Boolean(onToggleCollapse);
   const isCollapsed = canCollapse && Boolean(memo.collapsed);
-  const canResize = (editMode === 'resize' || editMode === 'reorder') && Boolean(onResize);
+  const isEditing = editMode === 'edit';
+  const canResize = isEditing && Boolean(onResize);
 
   const [liveHeight, setLiveHeight] = useState<number | null>(null);
   const dragStartHeight = useRef(widgetHeights[memo.size]);
@@ -114,8 +116,8 @@ export const MemoCard = memo(function MemoCard({
   );
 
   const canShowStar = !isHome && editMode === 'pin' && Boolean(onTogglePin);
-  const showDeleteChip = editMode === 'delete' && Boolean(onDelete);
-  const hasFooterControl = canShowStar || showDeleteChip;
+  const showCornerDelete = isEditing && Boolean(onDelete);
+  const hasFooterControl = canShowStar;
   const showInlineControl = isSingleRow && hasFooterControl;
   const showFooterRow = !isSingleRow && (hasFooterControl || memo.images.length > 0);
   const showHeaderRow = hasTitle;
@@ -165,13 +167,11 @@ export const MemoCard = memo(function MemoCard({
     onTogglePin();
   }
 
-  const cardTapAction = canShowStar ? handlePinToggle : showDeleteChip ? onDelete : onOpen;
+  const cardTapAction = canShowStar ? handlePinToggle : onOpen;
   const memoLabel = hasTitle ? memo.title : '제목 없는 메모';
   const cardActionLabel = canShowStar
     ? `${memoLabel} 즐겨찾기 전환`
-    : showDeleteChip
-      ? `${memoLabel} 위젯 ${isHome ? '숨기기' : '삭제하기'}`
-      : hasTitle ? `${memoLabel} 메모 열기` : `${memoLabel} 열기`;
+    : hasTitle ? `${memoLabel} 메모 열기` : `${memoLabel} 열기`;
 
   const starButtonNode = canShowStar ? (
     <Pressable
@@ -194,27 +194,13 @@ export const MemoCard = memo(function MemoCard({
     </Pressable>
   ) : null;
 
-  const editChipNode = showDeleteChip ? (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={isHome ? `${memo.title || '메모'} 위젯 숨기기` : `${memo.title || '메모'} 삭제`}
-      onPress={onDelete}
-      style={[styles.editChip, styles.editChipDanger]}
-    >
-      <Trash2 size={12} color={colors.danger} strokeWidth={1.8} />
-      <Text style={[styles.editChipText, styles.editChipDangerText]}>
-        {isHome ? '제거' : '삭제'}
-      </Text>
-    </Pressable>
-  ) : null;
-
-  const inlineControlNode = showInlineControl ? (starButtonNode ?? editChipNode) : null;
+  const inlineControlNode = showInlineControl ? starButtonNode : null;
 
   return (
-    <View style={styles.cardOuter} collapsable={false} pointerEvents={canResize ? 'box-none' : undefined}>
+    <View style={styles.cardOuter} collapsable={false} pointerEvents={isEditing ? 'box-none' : undefined}>
       <View
         collapsable={false}
-        pointerEvents={canResize || editMode === 'reorder' ? 'none' : undefined}
+        pointerEvents={isEditing ? 'none' : undefined}
         style={[
           styles.card,
           showFooterRow && styles.cardWithFooter,
@@ -224,7 +210,7 @@ export const MemoCard = memo(function MemoCard({
           liveHeight !== null && styles.cardResizing,
         ]}
       >
-        {!canResize && editMode !== 'reorder' && (
+        {!isEditing && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={cardActionLabel}
@@ -367,30 +353,56 @@ export const MemoCard = memo(function MemoCard({
               ) : (
                 <View />
               )}
-              {starButtonNode ?? editChipNode}
+              {starButtonNode}
             </View>
           )}
         </View>
 
-        {canResize && (
-          <View pointerEvents="none" style={[styles.sizeBadge, liveHeight !== null && styles.sizeBadgeActive]}>
-            <Text style={[styles.sizeBadgeText, liveHeight !== null && styles.sizeBadgeTextActive]}>
+        {canResize && liveHeight !== null && (
+          <View pointerEvents="none" style={[styles.sizeBadge, styles.sizeBadgeActive]}>
+            <Text style={[styles.sizeBadgeText, styles.sizeBadgeTextActive]}>
               {sizeLabels[previewSize]}
             </Text>
           </View>
         )}
       </View>
 
+      {showCornerDelete && (
+        <Pressable
+          testID={`delete-widget-${memo.id}`}
+          accessibilityRole="button"
+          accessibilityLabel={isHome ? `${memo.title || '메모'} 위젯 숨기기` : `${memo.title || '메모'} 삭제`}
+          hitSlop={8}
+          onPress={() => {
+            hapticLight();
+            onDelete?.();
+          }}
+          style={({ pressed }) => [styles.cornerDeleteBtn, pressed && ui.pressed]}
+        >
+          <X size={12} color={colors.white} strokeWidth={2.6} />
+        </Pressable>
+      )}
+
       {canResize && (
         <View
           testID={`resize-border-${memo.id}`}
           accessible
           accessibilityRole="adjustable"
-          accessibilityLabel={`${memo.title || '메모'} 하단 테두리 크기 조절`}
+          accessibilityLabel={`${memo.title || '메모'} 크기 조절`}
           {...resizePan.panHandlers}
-          style={[styles.borderHandleZone, editMode === 'reorder' && styles.reorderResizeHandle, webResizeStyle]}
+          style={[styles.cornerResizeZone, webResizeStyle]}
         >
-          <View style={[styles.borderHandlePill, liveHeight !== null && styles.borderHandlePillActive]} />
+          <View style={[styles.cornerResizeBadge, liveHeight !== null && styles.cornerResizeBadgeActive]}>
+            <Svg width={14} height={14} viewBox="0 0 14 14" accessible={false}>
+              <Path
+                d="M11 4.5 C11 8.5 8.5 11 4.5 11"
+                stroke={liveHeight !== null ? colors.white : colors.primary}
+                strokeWidth={2.2}
+                strokeLinecap="round"
+                fill="none"
+              />
+            </Svg>
+          </View>
         </View>
       )}
     </View>
@@ -398,7 +410,7 @@ export const MemoCard = memo(function MemoCard({
 });
 
 const webResizeStyle = Platform.OS === 'web'
-  ? ({ touchAction: 'none', userSelect: 'none', cursor: 'ns-resize' } as unknown as ViewStyle)
+  ? ({ touchAction: 'none', userSelect: 'none', cursor: 'nwse-resize' } as unknown as ViewStyle)
   : undefined;
 
 const styles = StyleSheet.create({
@@ -600,7 +612,7 @@ const styles = StyleSheet.create({
   },
   sizeBadge: {
     position: 'absolute',
-    right: 10,
+    right: 30,
     bottom: 8,
     paddingHorizontal: 6,
     paddingVertical: 1.5,
@@ -618,26 +630,48 @@ const styles = StyleSheet.create({
   sizeBadgeTextActive: {
     color: colors.white,
   },
-  borderHandleZone: {
+  cornerDeleteBtn: {
     position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 30,
+    top: -7,
+    left: -7,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#D9436A',
+    borderWidth: 1.5,
+    borderColor: colors.white,
     alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 35,
+    elevation: 8,
+    boxShadow: '0px 2px 6px rgba(130, 32, 62, 0.28)',
+  },
+  cornerResizeZone: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 34,
+    height: 34,
+    alignItems: 'flex-end',
     justifyContent: 'flex-end',
-    paddingBottom: 5,
-    zIndex: 20,
+    paddingRight: 4,
+    paddingBottom: 4,
+    zIndex: 35,
+    elevation: 8,
   },
-  reorderResizeHandle: { height: 20 },
-  borderHandlePill: {
-    width: 40,
-    height: 4,
-    borderRadius: 2,
+  cornerResizeBadge: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#FFF0F6F2',
+    borderWidth: 1,
+    borderColor: '#E9B7C9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cornerResizeBadgeActive: {
     backgroundColor: colors.primary,
-  },
-  borderHandlePillActive: {
-    width: 56,
-    height: 5,
+    borderColor: colors.primary,
+    transform: [{ scale: 1.12 }],
   },
 });

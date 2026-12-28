@@ -1,5 +1,5 @@
 import {
-  ArrowLeftRight, Calendar, Check, ChevronRight, Crop, EyeOff, HelpCircle, LayoutGrid, List, LogOut, Minus, PenTool, Plus, Share2, SquarePen, Trash2, Type, User,
+  ArrowLeftRight, Calendar, Check, ChevronRight, EyeOff, HelpCircle, LayoutGrid, List, LogOut, Minus, PenTool, Plus, Share2, SquarePen, Type, User,
 } from 'lucide-react-native';
 import { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -58,24 +58,10 @@ export function HomeSettingsPopover({
           <Text style={popoverStyles.title}>설정</Text>
           <MenuOption
             icon={LayoutGrid}
-            title="순서 변경"
-            detail="메모 위젯의 순서를 변경해요."
-            active={homeEditMode === 'reorder'}
-            onPress={() => onToggleEditMode('reorder')}
-          />
-          <MenuOption
-            icon={Trash2}
-            title="위젯 삭제"
-            detail="선택한 위젯을 삭제해요."
-            active={homeEditMode === 'delete'}
-            onPress={() => onToggleEditMode('delete')}
-          />
-          <MenuOption
-            icon={Crop}
-            title="크기 변경"
-            detail="위젯 크기를 원하는 대로 조절해요."
-            active={homeEditMode === 'resize'}
-            onPress={() => onToggleEditMode('resize')}
+            title="위젯 편집"
+            detail="순서·크기 조절 및 위젯을 삭제해요."
+            active={homeEditMode === 'edit'}
+            onPress={() => onToggleEditMode('edit')}
           />
           <MenuOption
             icon={EyeOff}
@@ -350,7 +336,7 @@ export function HomeScreen({
       onResize={(nextSize) => onSetMemoSize(memo.id, nextSize)}
       onResizeStateChange={handleDragState}
       onDelete={() => onToggleMemoPin(memo.id)}
-      onLongPress={() => onSetHomeEditMode('reorder')}
+      onLongPress={() => onSetHomeEditMode('edit')}
     />
   );
 
@@ -454,7 +440,7 @@ export function HomeScreen({
             </View>
           </View>
 
-          {homeEditMode === 'reorder' && pinnedMemos.length > 0 ? (
+          {homeEditMode === 'edit' && pinnedMemos.length > 0 ? (
             <View style={styles.widgetWrap}>
               <DraggableWidgetGrid
                 items={pinnedMemos}
