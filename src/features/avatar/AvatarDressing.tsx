@@ -1,26 +1,17 @@
 import {
+  Archive,
   Ban,
   BookmarkPlus,
-  Camera,
   Check,
-  Download,
   Image as ImageIcon,
-  Redo2,
-  RotateCcw,
   Scissors,
   Shirt,
-  Shuffle,
   Smile,
   Trash2,
-  Undo2,
-  X,
 } from 'lucide-react-native';
-import { createElement, memo, useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
-  FlatList,
   Image,
-  Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -28,7 +19,6 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import type Svg from 'react-native-svg';
 import type { AvatarKit, AvatarLook, StudioAvatarLook } from '../../shared/domain/model';
 import {
   DEFAULT_AVATAR_BACKGROUND,
@@ -41,9 +31,7 @@ import {
   illustratedBackgrounds,
   isIllustratedBackground,
 } from './avatarBackgrounds';
-import { renderCoupleStagePngDataUri, saveCoupleStagePng } from './avatarPng';
 import {
-  CoupleStageExportSvg,
   STAGE_CREAM_BG,
   StudioAvatar,
   applyPartSelection,
@@ -52,7 +40,6 @@ import {
   isPartDisabled,
   isRequiredSection,
   mainCategories,
-  randomizeStudioLook,
   resolveStudioLook,
   sectionLabel,
   studioDefault,
@@ -72,7 +59,7 @@ import {
   saveSavedOutfitEntry,
   type SavedCoupleOutfit,
 } from './savedOutfitsStore';
-import { Button, colors, fonts, Notice, Sheet, ui, useLayout } from '../../shared/ui/ui';
+import { colors, fonts, Notice, Sheet, ui, useLayout } from '../../shared/ui/ui';
 
 export type CoupleOutfitDraft = {
   male: StudioAvatarLook;
@@ -82,30 +69,12 @@ export type CoupleOutfitDraft = {
 
 type StageSnapshot = CoupleOutfitDraft;
 
-type Draft = StageSnapshot & {
-  past: StageSnapshot[];
-  future: StageSnapshot[];
-  listRevision: number;
-};
-
-type OpeningOption = {
-  key: string;
-  id: string | null;
-  listHeight?: number;
-  contentHeight?: number;
-  frame?: { y: number; height: number };
-  positioned?: boolean;
-};
-
-const MAX_HISTORY = 80;
-const optionPadding = 6;
+const optionPadding = 8;
 const PINK = colors.primary;
 const PINK_PILL = '#FFE6F0';
 const PINK_TAB = '#FFF3F8';
 const PINK_BORDER_SOFT = '#E9C4D5';
 const AMBER = '#F59E0B';
-const AMBER_SOFT = '#FEF3C7';
-const AMBER_INK = '#92400E';
 
 const mainCategoryIcons = {
   hair: Scissors,
@@ -125,15 +94,6 @@ function resolveSet(saved?: {
   };
 }
 
-function initialDraft(saved?: {
-  male?: AvatarLook;
-  female?: AvatarLook;
-  background?: string;
-}): Draft {
-  const base = resolveSet(saved);
-  return { ...base, past: [], future: [], listRevision: 0 };
-}
-
 function sameLook(left: StudioAvatarLook, right: StudioAvatarLook): boolean {
   return (
     studioKit(left) === studioKit(right) &&
@@ -149,24 +109,17 @@ function sameStage(left: StageSnapshot, right: StageSnapshot): boolean {
   );
 }
 
-const savedPreviewWidth = 118;
-const savedPreviewGap = 8;
-const savedPreviewPitch = savedPreviewWidth + savedPreviewGap;
-
-function SavedPreviewSeparator() {
-  return <View style={styles.savedSeparator} />;
-}
-
 const StageMiniPreview = memo(function StageMiniPreview({
   male,
   female,
   background,
+  width,
 }: {
   male: StudioAvatarLook;
   female: StudioAvatarLook;
   background: string;
+  width: number;
 }) {
-  const width = savedPreviewWidth;
   const height = Math.round(width / STAGE_ASPECT_RATIO);
   const charW = width * STAGE_CHAR_WIDTH_RATIO;
   const charH = charW * (studioHeight / studioWidth);
@@ -224,27 +177,17 @@ export function AvatarDressing({
   const { fontScale } = useWindowDimensions();
   const largeChoices = fontScale >= 1.4;
 
-  const [draft, setDraft] = useState<Draft>(() => initialDraft(outfitSet));
+  const [draft, setDraft] = useState<StageSnapshot>(() => resolveSet(outfitSet));
   const [side, setSide] = useState<AvatarKit>(initialSide);
   const [mainTab, setMainTab] = useState<MainCategory>('hair');
   const [lastPartTab, setLastPartTab] = useState<Exclude<MainCategory, 'background'>>('hair');
-  const [subByTab, setSubByTab] = useState<Record<Exclude<MainCategory, 'background'>, StudioSection>>({
-    hair: 'bang',
-    face: 'eye',
-    clothes: 'top',
-  });
+  const [closetOpen, setClosetOpen] = useState(false);
   const [savedOutfits, setSavedOutfits] = useState<SavedCoupleOutfit[]>([]);
   const [loadingSavedOutfits, setLoadingSavedOutfits] = useState(true);
   const [writingSavedOutfit, setWritingSavedOutfit] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const [preparingNativeExport, setPreparingNativeExport] = useState(false);
-  const [photoPreviewUri, setPhotoPreviewUri] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; error: boolean }>();
 
-  const exportSvgRef = useRef<Svg>(null);
-  const optionList = useRef<ScrollView>(null);
-  const openingOption = useRef<OpeningOption>(undefined);
   const savedOutfitWrite = useRef(false);
 
   useEffect(() => {
@@ -255,7 +198,7 @@ export function AvatarDressing({
     void loadSavedOutfits(undefined, showOutfits)
       .then(showOutfits)
       .catch(() => {
-        if (active) setMessage({ text: '저장한 코디를 불러올 수 없어요.', error: true });
+        if (active) setMessage({ text: '코디 보관함을 불러올 수 없어요.', error: true });
       })
       .finally(() => {
         if (active) setLoadingSavedOutfits(false);
@@ -265,124 +208,19 @@ export function AvatarDressing({
     };
   }, []);
 
-  const actionsDisabled = busy || exporting;
+  const actionsDisabled = busy;
   const savedOutfitActionsDisabled = loadingSavedOutfits || writingSavedOutfit;
   const activeLook = draft[side];
   const hiddenSections = getHiddenSections(activeLook);
   const subSections = subSectionsFor(mainTab, side);
-  const activeSection: StudioSection =
-    mainTab === 'background'
-      ? 'bang'
-      : subSections.includes(subByTab[mainTab])
-        ? subByTab[mainTab]
-        : subSections[0] ?? 'bang';
 
-  const commitStage = useCallback(
-    (updater: (current: StageSnapshot) => StageSnapshot, revealSelection = false) => {
-      setMessage(undefined);
-      setDraft((current) => {
-        const snapshot: StageSnapshot = {
-          male: current.male,
-          female: current.female,
-          background: current.background,
-        };
-        const next = updater(snapshot);
-        const listRevision = current.listRevision + Number(revealSelection);
-        if (sameStage(next, snapshot)) {
-          return listRevision === current.listRevision ? current : { ...current, listRevision };
-        }
-        return {
-          ...next,
-          past: [...current.past.slice(-(MAX_HISTORY - 1)), snapshot],
-          future: [],
-          listRevision,
-        };
-      });
-    },
-    [],
-  );
-
-  const undo = useCallback(() => {
+  const updateStage = useCallback((updater: (current: StageSnapshot) => StageSnapshot) => {
     setMessage(undefined);
     setDraft((current) => {
-      const previous = current.past.at(-1);
-      if (!previous) return current;
-      const present: StageSnapshot = {
-        male: current.male,
-        female: current.female,
-        background: current.background,
-      };
-      return {
-        ...previous,
-        past: current.past.slice(0, -1),
-        future: [present, ...current.future.slice(0, MAX_HISTORY - 1)],
-        listRevision: current.listRevision + 1,
-      };
+      const next = updater(current);
+      return sameStage(next, current) ? current : next;
     });
   }, []);
-
-  const redo = useCallback(() => {
-    setMessage(undefined);
-    setDraft((current) => {
-      const next = current.future[0];
-      if (!next) return current;
-      const present: StageSnapshot = {
-        male: current.male,
-        female: current.female,
-        background: current.background,
-      };
-      return {
-        ...next,
-        past: [...current.past.slice(-(MAX_HISTORY - 1)), present],
-        future: current.future.slice(1),
-        listRevision: current.listRevision + 1,
-      };
-    });
-  }, []);
-
-  // Web keyboard shortcuts: Ctrl/Cmd+Z (undo), Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y (redo)
-  useEffect(() => {
-    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey)) return;
-      const key = event.key.toLowerCase();
-      if (key === 'z') {
-        event.preventDefault();
-        if (event.shiftKey) redo();
-        else undo();
-      } else if (key === 'y') {
-        event.preventDefault();
-        redo();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [undo, redo]);
-
-  // Capture offscreen native SVG once mounted
-  useEffect(() => {
-    if (!preparingNativeExport) return;
-    const frame = requestAnimationFrame(() => {
-      const svg = exportSvgRef.current;
-      if (!svg) {
-        setPreparingNativeExport(false);
-        setExporting(false);
-        setMessage({ text: '사진을 생성할 수 없어요. 다시 시도해 주세요.', error: true });
-        return;
-      }
-      void renderCoupleStagePngDataUri(
-        { male: draft.male, female: draft.female, background: draft.background },
-        svg,
-      )
-        .then((uri) => setPhotoPreviewUri(uri))
-        .catch(() => setMessage({ text: '사진을 생성할 수 없어요. 다시 시도해 주세요.', error: true }))
-        .finally(() => {
-          setPreparingNativeExport(false);
-          setExporting(false);
-        });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [preparingNativeExport, draft.male, draft.female, draft.background]);
 
   const shortPortrait = !columns && height < 620;
   const maxStageWidth = columns
@@ -400,42 +238,13 @@ export function AvatarDressing({
   const stageBgColor =
     !hasIllustratedBg && draft.background !== 'transparent' ? draft.background : STAGE_CREAM_BG;
 
-  const listKey = `${side}:${mainTab}:${activeSection}:${draft.listRevision}`;
-  const currentPartId = activeLook.studio[activeSection] ?? null;
-  if (openingOption.current?.key !== listKey) {
-    openingOption.current = { key: listKey, id: currentPartId };
-  }
-  const initialOption = openingOption.current;
-
-  const requiredSection = isRequiredSection(side, activeSection);
-  const sectionOptions = mainTab === 'background' ? [] : studioParts(activeLook)[activeSection];
-  const choices = requiredSection
-    ? sectionOptions
-    : [{ id: null as string | null, label: '없음', thumb: undefined as string | undefined, named: true }, ...sectionOptions];
-
   const baseline = resolveSet(outfitSet);
   const lookDirty = !sameStage(draft, baseline);
-  const ruleHint = mainTab === 'background' ? undefined : getSectionRuleHint(activeSection);
-
-  function showOpeningOption(option: OpeningOption | undefined) {
-    if (!option || option.positioned || !option.listHeight || !option.contentHeight || !option.frame) return;
-    option.positioned = true;
-    requestAnimationFrame(() => {
-      if (openingOption.current !== option || !option.listHeight || !option.frame) return;
-      const { y, height: frameHeight } = option.frame;
-      if (y + frameHeight + optionPadding * 2 > option.listHeight) {
-        optionList.current?.scrollTo({ y, animated: false });
-      }
-    });
-  }
 
   function selectKit(next: AvatarKit) {
     if (mainTab === 'background') setMainTab(lastPartTab);
     if (next === side) return;
     setSide(next);
-    if (next === 'female' && subByTab.hair === 'hat') {
-      setSubByTab((prev) => ({ ...prev, hair: 'bang' }));
-    }
   }
 
   function selectPartTab(next: Exclude<MainCategory, 'background'>) {
@@ -443,36 +252,16 @@ export function AvatarDressing({
     setMainTab(next);
   }
 
-  function selectPart(partId: string | null) {
-    if (isPartDisabled(activeLook, activeSection, partId)) return;
-    commitStage((current) => ({
+  function selectPart(section: StudioSection, partId: string | null) {
+    if (isPartDisabled(activeLook, section, partId)) return;
+    updateStage((current) => ({
       ...current,
-      [side]: applyPartSelection(current[side], activeSection, partId),
+      [side]: applyPartSelection(current[side], section, partId),
     }));
   }
 
   function selectBackground(value: string) {
-    commitStage((current) => ({ ...current, background: value }));
-  }
-
-  function randomizeActive() {
-    commitStage(
-      (current) => ({
-        ...current,
-        [side]: randomizeStudioLook(side),
-      }),
-      true,
-    );
-  }
-
-  function resetActive() {
-    commitStage(
-      (current) => ({
-        ...current,
-        [side]: studioDefault(side === 'female' ? 1 : 0, side),
-      }),
-      true,
-    );
+    updateStage((current) => ({ ...current, background: value }));
   }
 
   async function saveToWardrobeList() {
@@ -485,9 +274,9 @@ export function AvatarDressing({
         savedOutfits,
       );
       setSavedOutfits(next);
-      setMessage({ text: '현재 커플 코디를 저장한 코디 목록에 추가했어요.', error: false });
+      setMessage({ text: '현재 커플 코디를 코디 보관함에 저장했어요.', error: false });
     } catch {
-      setMessage({ text: '저장한 코디를 보관할 수 없어요.', error: true });
+      setMessage({ text: '코디 보관함에 저장할 수 없어요.', error: true });
     } finally {
       savedOutfitWrite.current = false;
       setWritingSavedOutfit(false);
@@ -510,46 +299,13 @@ export function AvatarDressing({
   }
 
   function loadSavedOutfit(entry: SavedCoupleOutfit) {
-    commitStage(
-      () => ({
-        male: resolveStudioLook(entry.male, 0),
-        female: resolveStudioLook(entry.female, 1),
-        background: entry.background,
-      }),
-      true,
-    );
-    setMessage({ text: '저장한 코디를 불러왔어요.', error: false });
-  }
-
-  async function openPhotoPreview() {
-    setExporting(true);
-    setMessage(undefined);
-    if (Platform.OS === 'web') {
-      try {
-        const uri = await renderCoupleStagePngDataUri({
-          male: draft.male,
-          female: draft.female,
-          background: draft.background,
-        });
-        setPhotoPreviewUri(uri);
-      } catch {
-        setMessage({ text: '사진을 생성할 수 없어요. 다시 시도해 주세요.', error: true });
-      } finally {
-        setExporting(false);
-      }
-      return;
-    }
-    setPreparingNativeExport(true);
-  }
-
-  async function downloadPreviewPng() {
-    if (!photoPreviewUri) return;
-    try {
-      const saved = await saveCoupleStagePng(photoPreviewUri);
-      if (saved) setMessage({ text: '커플 코디 PNG를 저장했어요.', error: false });
-    } catch {
-      setMessage({ text: 'PNG를 저장할 수 없어요. 다시 시도해 주세요.', error: true });
-    }
+    updateStage(() => ({
+      male: resolveStudioLook(entry.male, 0),
+      female: resolveStudioLook(entry.female, 1),
+      background: entry.background,
+    }));
+    setClosetOpen(false);
+    setMessage({ text: '코디 보관함에서 불러왔어요.', error: false });
   }
 
   async function submit() {
@@ -565,23 +321,11 @@ export function AvatarDressing({
     }
   }
 
-  function moveChoice(event: KeyboardEvent<HTMLElement>, index: number) {
-    if (actionsDisabled) return;
-    const direction = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
-    if (!direction) return;
-    const next = (index + direction + choices.length) % choices.length;
-    const radio = event.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="radio"]')[next];
-    if (!radio) return;
-    event.preventDefault();
-    selectPart(choices[next].id);
-    radio.focus();
-  }
-
   const tileColumns = largeChoices ? 3 : 4;
   const tileGap = columns || shortPortrait ? 6 : 8;
   const panelWidth = columns ? Math.floor((width - 44) * 0.57) : width - 32;
   const tileSize = Math.max(54, Math.floor((panelWidth - tileGap * (tileColumns - 1)) / tileColumns));
-  const isSectionHidden = mainTab !== 'background' && hiddenSections.has(activeSection);
+  const closetCardWidth = Math.max(124, Math.floor((Math.min(width, 640) - 52) / 2));
 
   const stageSection = (
     <View style={[styles.stageColumn, columns && styles.stageColumnWide]}>
@@ -671,306 +415,306 @@ export function AvatarDressing({
           );
         })}
       </View>
-
-      <View style={styles.toolBar}>
-        {([
-          { label: '되돌리기', short: '되돌리기', icon: Undo2, disabled: actionsDisabled || draft.past.length === 0, onPress: undo },
-          { label: '다시하기', short: '다시하기', icon: Redo2, disabled: actionsDisabled || draft.future.length === 0, onPress: redo },
-          { label: '랜덤', short: '랜덤', icon: Shuffle, disabled: actionsDisabled, onPress: randomizeActive },
-          { label: '초기화', short: '초기화', icon: RotateCcw, disabled: actionsDisabled, onPress: resetActive },
-          { label: '코디 저장', short: '코디저장', icon: BookmarkPlus, disabled: actionsDisabled || savedOutfitActionsDisabled, onPress: () => void saveToWardrobeList() },
-          { label: '사진으로 보기', short: '사진', icon: Camera, disabled: actionsDisabled, onPress: () => void openPhotoPreview() },
-        ] as const).map(({ label, short, icon: Icon, disabled, onPress }) => (
-          <Pressable
-            key={label}
-            accessibilityRole="button"
-            accessibilityLabel={label}
-            disabled={disabled}
-            onPress={onPress}
-            style={({ pressed }) => [
-              styles.toolButton,
-              disabled && styles.toolButtonDisabled,
-              pressed && !disabled && ui.pressed,
-            ]}
-          >
-            <Icon size={15} color={disabled ? colors.muted : colors.ink} />
-            <Text numberOfLines={1} style={[styles.toolButtonLabel, disabled && styles.toolButtonLabelDisabled]}>
-              {short}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
     </View>
   );
 
+  const partCatalog = mainTab === 'background' ? null : studioParts(activeLook);
+
   return (
-    <Sheet
-      title="꾸미기"
-      close={close}
-      fullHeight
-      plainHeader
-      scroll={false}
-      locked={actionsDisabled}
-      dirty={lookDirty}
-      unsavedMessage="지금 나가면 변경한 아바타와 배경이 저장되지 않아요"
-      headerRight={
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="코디 저장하기"
-          disabled={actionsDisabled}
-          onPress={() => void submit()}
-          style={({ pressed }) => [styles.headerSaveBtn, pressed && !actionsDisabled && ui.pressed]}
-        >
-          <Text style={[styles.headerSaveText, actionsDisabled && styles.headerSaveTextDisabled]}>저장</Text>
-        </Pressable>
-      }
-      footer={message ? <Notice text={message.text} error={message.error} /> : undefined}
-    >
-      <View style={[styles.wardrobe, columns && styles.wardrobeColumns]}>
-        {stageSection}
+    <>
+      <Sheet
+        title="꾸미기"
+        close={close}
+        fullHeight
+        plainHeader
+        scroll={false}
+        locked={actionsDisabled}
+        dirty={lookDirty}
+        unsavedMessage="지금 나가면 변경한 아바타와 배경이 저장되지 않아요"
+        headerRight={
+          <View style={styles.headerActions}>
+            <Pressable
+              testID="open-outfit-closet"
+              accessibilityRole="button"
+              accessibilityLabel="코디 보관함"
+              disabled={actionsDisabled}
+              onPress={() => setClosetOpen(true)}
+              style={({ pressed }) => [styles.headerIconBtn, pressed && !actionsDisabled && ui.pressed]}
+            >
+              <Archive size={18} color={colors.subInk} strokeWidth={1.9} />
+              {savedOutfits.length > 0 && (
+                <View style={styles.closetBadge}>
+                  <Text style={styles.closetBadgeText}>{savedOutfits.length}</Text>
+                </View>
+              )}
+            </Pressable>
+            <Pressable
+              testID="save-outfit-preset"
+              accessibilityRole="button"
+              accessibilityLabel="코디 저장"
+              disabled={actionsDisabled || savedOutfitActionsDisabled}
+              onPress={() => void saveToWardrobeList()}
+              style={({ pressed }) => [
+                styles.headerIconBtn,
+                (actionsDisabled || savedOutfitActionsDisabled) && styles.headerActionDisabled,
+                pressed && !actionsDisabled && !savedOutfitActionsDisabled && ui.pressed,
+              ]}
+            >
+              <BookmarkPlus size={18} color={PINK} strokeWidth={1.9} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="코디 저장하기"
+              disabled={actionsDisabled}
+              onPress={() => void submit()}
+              style={({ pressed }) => [styles.headerSaveBtn, pressed && !actionsDisabled && ui.pressed]}
+            >
+              <Text style={[styles.headerSaveText, actionsDisabled && styles.headerActionDisabled]}>저장</Text>
+            </Pressable>
+          </View>
+        }
+        footer={message ? <Notice text={message.text} error={message.error} /> : undefined}
+      >
+        <View style={[styles.wardrobe, columns && styles.wardrobeColumns]}>
+          {stageSection}
 
-        <View style={styles.panel}>
-          {mainTab !== 'background' && (
-            <View accessibilityRole="tablist" style={[styles.mainTabsRow, !columns && styles.mainTabsFullBleed]}>
-              {mainCategories.map((tab) => {
-                const selected = mainTab === tab.id;
-                const TabIcon = mainCategoryIcons[tab.id];
-                const hasHidden = subSectionsFor(tab.id, side).some((sec) => hiddenSections.has(sec));
-                return (
-                  <Pressable
-                    key={tab.id}
-                    accessibilityRole="tab"
-                    accessibilityLabel={tab.label}
-                    accessibilityState={{ selected }}
-                    aria-selected={selected}
-                    onPress={() => selectPartTab(tab.id)}
-                    style={[styles.mainTab, selected && styles.mainTabActive]}
-                  >
-                    <TabIcon size={20} color={selected ? PINK : '#9E9398'} strokeWidth={1.9} />
-                    <View style={styles.tabLabelWrap}>
-                      <Text numberOfLines={1} style={[styles.mainTabText, selected && styles.mainTabTextActive]}>
-                        {tab.label}
-                      </Text>
-                      {hasHidden && <View testID={`hidden-dot-${tab.id}`} style={styles.hiddenDot} />}
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </View>
-          )}
-
-          {subSections.length > 1 && (
-            <View accessibilityRole="tablist" style={styles.subTabsRow}>
-              {subSections.map((sec) => {
-                const selected = activeSection === sec;
-                const hasHidden = hiddenSections.has(sec);
-                return (
-                  <Pressable
-                    key={sec}
-                    accessibilityRole="tab"
-                    accessibilityLabel={sectionLabel(sec)}
-                    accessibilityState={{ selected }}
-                    aria-selected={selected}
-                    onPress={() => {
-                      if (mainTab !== 'background') {
-                        setSubByTab((prev) => ({ ...prev, [mainTab]: sec }));
-                      }
-                    }}
-                    style={[styles.subTab, selected && styles.subTabActive]}
-                  >
-                    <View style={styles.tabLabelWrap}>
-                      <Text numberOfLines={1} style={[styles.subTabText, selected && styles.subTabTextActive]}>
-                        {sectionLabel(sec)}
-                      </Text>
-                      {hasHidden && <View testID={`hidden-dot-${sec}`} style={styles.hiddenDot} />}
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </View>
-          )}
-
-          {ruleHint && (
-            <View style={styles.ruleHintBar} testID="wardrobe-rule-hint">
-              <Text style={styles.ruleHintText}>{ruleHint}</Text>
-            </View>
-          )}
-
-          <ScrollView
-            key={listKey}
-            ref={optionList}
-            persistentScrollbar
-            style={styles.optionList}
-            contentContainerStyle={styles.optionContent}
-            testID="wardrobe-choices"
-            onLayout={({ nativeEvent }) => {
-              if (!initialOption) return;
-              initialOption.listHeight = nativeEvent.layout.height;
-              showOpeningOption(initialOption);
-            }}
-            onContentSizeChange={(_, contentHeight) => {
-              if (!initialOption) return;
-              initialOption.contentHeight = contentHeight;
-              showOpeningOption(initialOption);
-            }}
-          >
-            {mainTab === 'background' ? (
-              <View accessibilityRole="radiogroup" style={styles.bgGrid}>
-                {avatarBackgrounds.map((bg) => {
-                  const selected = draft.background === bg.value;
+          <View style={styles.panel}>
+            {mainTab !== 'background' && (
+              <View accessibilityRole="tablist" style={[styles.mainTabsRow, !columns && styles.mainTabsFullBleed]}>
+                {mainCategories.map((tab) => {
+                  const selected = mainTab === tab.id;
+                  const TabIcon = mainCategoryIcons[tab.id];
+                  const hasHidden = subSectionsFor(tab.id, side).some((sec) => hiddenSections.has(sec));
                   return (
                     <Pressable
-                      key={bg.value}
-                      accessibilityRole="radio"
-                      accessibilityLabel={`${bg.label} 배경`}
-                      accessibilityState={{ checked: selected }}
-                      aria-checked={selected}
-                      onPress={() => selectBackground(bg.value)}
-                      style={({ pressed }) => [
-                        styles.bgCard,
-                        selected && styles.tileSelected,
-                        pressed && ui.pressed,
-                      ]}
+                      key={tab.id}
+                      accessibilityRole="tab"
+                      accessibilityLabel={tab.label}
+                      accessibilityState={{ selected }}
+                      aria-selected={selected}
+                      onPress={() => selectPartTab(tab.id)}
+                      style={[styles.mainTab, selected && styles.mainTabActive]}
                     >
-                      <View style={styles.bgThumbWrap}>
-                        {bg.kind === 'image' ? (
-                          <Image
-                            accessible={false}
-                            source={illustratedBackgrounds[bg.value]}
-                            resizeMode="cover"
-                            style={styles.bgThumb}
-                          />
-                        ) : (
-                          <View style={styles.bgNoneThumb}>
-                            <Ban size={18} color={colors.muted} />
-                          </View>
-                        )}
-                      </View>
-                      <Text numberOfLines={1} style={[styles.bgLabel, selected && styles.bgLabelSelected]}>
-                        {bg.label}
-                      </Text>
-                      {selected && (
-                        <View testID="avatar-choice-selected" style={styles.checkBadge}>
-                          <Check color={colors.white} size={11} />
-                        </View>
-                      )}
-                    </Pressable>
-                  );
-                })}
-              </View>
-            ) : (
-              <View accessibilityRole="radiogroup" style={[styles.tiles, { gap: tileGap }]}>
-                {choices.map((option, index) => {
-                  const active = (activeLook.studio[activeSection] ?? null) === option.id;
-                  const disabled = actionsDisabled || isPartDisabled(activeLook, activeSection, option.id);
-                  const blockedByRule = isPartDisabled(activeLook, activeSection, option.id);
-                  const showHiddenBadge = active && isSectionHidden && option.id !== null;
-                  const showLabel = Boolean(option.named);
-                  return (
-                    <Pressable
-                      key={option.id ?? 'none'}
-                      accessibilityRole="radio"
-                      accessibilityLabel={option.label}
-                      disabled={disabled}
-                      accessibilityState={{ checked: active, disabled }}
-                      aria-checked={active}
-                      aria-disabled={disabled}
-                      onPress={() => selectPart(option.id)}
-                      onLayout={
-                        initialOption && initialOption.id === option.id
-                          ? ({ nativeEvent }) => {
-                              initialOption.frame = nativeEvent.layout;
-                              showOpeningOption(initialOption);
-                            }
-                          : undefined
-                      }
-                      {...(Platform.OS === 'web' && {
-                        tabIndex: active ? 0 : -1,
-                        onKeyDown: (event: KeyboardEvent<HTMLElement>) => moveChoice(event, index),
-                      })}
-                      style={({ pressed }) => [
-                        styles.tile,
-                        { width: tileSize, height: tileSize },
-                        active && styles.tileSelected,
-                        blockedByRule && styles.tileDisabled,
-                        pressed && !disabled && ui.pressed,
-                      ]}
-                    >
-                      {option.thumb ? (
-                        <Image
-                          accessible={false}
-                          source={{ uri: option.thumb }}
-                          resizeMode="contain"
-                          fadeDuration={0}
-                          style={[styles.thumb, showLabel && styles.thumbWithLabel]}
-                        />
-                      ) : (
-                        <View style={styles.noneIconWrap}>
-                          <Ban size={20} color={colors.muted} />
-                        </View>
-                      )}
-                      {showLabel && (
-                        <Text numberOfLines={1} ellipsizeMode="tail" style={styles.tileLabel}>
-                          {option.label}
+                      <TabIcon size={20} color={selected ? PINK : '#9E9398'} strokeWidth={1.9} />
+                      <View style={styles.tabLabelWrap}>
+                        <Text numberOfLines={1} style={[styles.mainTabText, selected && styles.mainTabTextActive]}>
+                          {tab.label}
                         </Text>
-                      )}
-                      {active && (
-                        <View testID="avatar-choice-selected" style={styles.checkBadge}>
-                          <Check color={colors.white} size={11} />
-                        </View>
-                      )}
-                      {showHiddenBadge && (
-                        <View testID="avatar-choice-hidden" style={styles.hiddenBadge}>
-                          <Text style={styles.hiddenBadgeText}>가려짐</Text>
-                        </View>
-                      )}
-                      {blockedByRule && (
-                        <View testID="avatar-choice-disabled" style={styles.disabledBadge}>
-                          <Text style={styles.disabledBadgeText}>선택 불가</Text>
-                        </View>
-                      )}
+                        {hasHidden && <View testID={`hidden-dot-${tab.id}`} style={styles.hiddenDot} />}
+                      </View>
                     </Pressable>
                   );
                 })}
               </View>
             )}
 
-            <View style={styles.savedSection} testID="saved-outfits-section">
-              <View style={styles.savedHeader}>
-                <Text style={styles.savedTitle}>저장한 코디</Text>
-                <Text style={styles.savedCount}>
-                  {savedOutfits.length} / {MAX_SAVED_OUTFITS}
+            <ScrollView
+              key={`${side}:${mainTab}`}
+              persistentScrollbar
+              style={styles.optionList}
+              contentContainerStyle={styles.optionContent}
+              testID="wardrobe-choices"
+            >
+              {mainTab === 'background' ? (
+                <View accessibilityRole="radiogroup" style={styles.bgGrid}>
+                  {avatarBackgrounds.map((bg) => {
+                    const selected = draft.background === bg.value;
+                    return (
+                      <Pressable
+                        key={bg.value}
+                        accessibilityRole="radio"
+                        accessibilityLabel={`${bg.label} 배경`}
+                        accessibilityState={{ checked: selected }}
+                        aria-checked={selected}
+                        onPress={() => selectBackground(bg.value)}
+                        style={({ pressed }) => [
+                          styles.bgCard,
+                          selected && styles.tileSelected,
+                          pressed && ui.pressed,
+                        ]}
+                      >
+                        <View style={styles.bgThumbWrap}>
+                          {bg.kind === 'image' ? (
+                            <Image
+                              accessible={false}
+                              source={illustratedBackgrounds[bg.value]}
+                              resizeMode="cover"
+                              style={styles.bgThumb}
+                            />
+                          ) : (
+                            <View style={styles.bgNoneThumb}>
+                              <Ban size={18} color={colors.muted} />
+                            </View>
+                          )}
+                        </View>
+                        <Text numberOfLines={1} style={[styles.bgLabel, selected && styles.bgLabelSelected]}>
+                          {bg.label}
+                        </Text>
+                        {selected && (
+                          <View testID="avatar-choice-selected" style={styles.checkBadge}>
+                            <Check color={colors.white} size={11} />
+                          </View>
+                        )}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ) : (
+                subSections.map((sec) => {
+                  const required = isRequiredSection(side, sec);
+                  const rawOptions = partCatalog ? partCatalog[sec] : [];
+                  const choices = required
+                    ? rawOptions
+                    : [{ id: null as string | null, label: '없음', thumb: undefined as string | undefined, named: true }, ...rawOptions];
+                  const secHidden = hiddenSections.has(sec);
+                  const secHint = getSectionRuleHint(sec);
+                  return (
+                    <View key={sec} testID={`wardrobe-section-${sec}`} style={styles.sectionBlock}>
+                      <View style={styles.sectionHeaderRow}>
+                        <View style={styles.tabLabelWrap}>
+                          <Text style={styles.sectionHeading}>{sectionLabel(sec)}</Text>
+                          {secHidden && <View testID={`hidden-dot-${sec}`} style={styles.hiddenDot} />}
+                        </View>
+                        <View style={styles.sectionDividerLine} />
+                      </View>
+                      {secHint && (
+                        <Text style={styles.sectionRuleHint} testID={`wardrobe-rule-hint-${sec}`}>
+                          {secHint}
+                        </Text>
+                      )}
+                      <View accessibilityRole="radiogroup" style={[styles.tiles, { gap: tileGap }]}>
+                        {choices.map((option) => {
+                          const active = (activeLook.studio[sec] ?? null) === option.id;
+                          const blockedByRule = isPartDisabled(activeLook, sec, option.id);
+                          const disabled = actionsDisabled || blockedByRule;
+                          const showHiddenBadge = active && secHidden && option.id !== null;
+                          const showLabel = Boolean(option.named);
+                          return (
+                            <Pressable
+                              key={`${sec}-${option.id ?? 'none'}`}
+                              accessibilityRole="radio"
+                              accessibilityLabel={option.id === null ? `${sectionLabel(sec)} 없음` : option.label}
+                              disabled={disabled}
+                              accessibilityState={{ checked: active, disabled }}
+                              aria-checked={active}
+                              aria-disabled={disabled}
+                              onPress={() => selectPart(sec, option.id)}
+                              style={({ pressed }) => [
+                                styles.tile,
+                                { width: tileSize, height: tileSize },
+                                active && styles.tileSelected,
+                                blockedByRule && styles.tileDisabled,
+                                pressed && !disabled && ui.pressed,
+                              ]}
+                            >
+                              {option.thumb ? (
+                                <Image
+                                  accessible={false}
+                                  source={{ uri: option.thumb }}
+                                  resizeMode="contain"
+                                  fadeDuration={0}
+                                  style={[styles.thumb, showLabel && styles.thumbWithLabel]}
+                                />
+                              ) : (
+                                <View style={styles.noneIconWrap}>
+                                  <Ban size={20} color={colors.muted} />
+                                </View>
+                              )}
+                              {showLabel && (
+                                <Text numberOfLines={1} ellipsizeMode="tail" style={styles.tileLabel}>
+                                  {option.label}
+                                </Text>
+                              )}
+                              {active && (
+                                <View testID="avatar-choice-selected" style={styles.checkBadge}>
+                                  <Check color={colors.white} size={11} />
+                                </View>
+                              )}
+                              {showHiddenBadge && (
+                                <View testID="avatar-choice-hidden" style={styles.hiddenBadge}>
+                                  <Text style={styles.hiddenBadgeText}>가려짐</Text>
+                                </View>
+                              )}
+                              {blockedByRule && (
+                                <View testID="avatar-choice-disabled" style={styles.disabledBadge}>
+                                  <Text style={styles.disabledBadgeText}>선택 불가</Text>
+                                </View>
+                              )}
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  );
+                })
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Sheet>
+
+      {closetOpen && (
+        <Sheet
+          title="코디 보관함"
+          close={() => setClosetOpen(false)}
+          fullHeight
+          plainHeader
+          headerRight={
+            <Text style={styles.closetHeaderCount}>
+              {savedOutfits.length} / {MAX_SAVED_OUTFITS}
+            </Text>
+          }
+        >
+          <View style={styles.closetContainer} testID="outfit-closet-sheet">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="현재 코디 보관함에 추가"
+              disabled={savedOutfitActionsDisabled}
+              onPress={() => void saveToWardrobeList()}
+              style={({ pressed }) => [
+                styles.closetAddBanner,
+                savedOutfitActionsDisabled && styles.headerActionDisabled,
+                pressed && !savedOutfitActionsDisabled && ui.pressed,
+              ]}
+            >
+              <BookmarkPlus size={17} color={PINK} strokeWidth={2} />
+              <Text style={styles.closetAddText}>현재 꾸민 커플 코디 보관하기</Text>
+            </Pressable>
+
+            {savedOutfits.length === 0 ? (
+              <View style={styles.closetEmpty}>
+                <Archive size={28} color={colors.muted} strokeWidth={1.6} />
+                <Text style={styles.closetEmptyText}>
+                  {loadingSavedOutfits
+                    ? '저장한 코디를 불러오는 중이에요.'
+                    : '아직 저장한 코디가 없어요.\n마음에 드는 코디를 보관해 보세요.'}
                 </Text>
               </View>
-              {savedOutfits.length === 0 ? (
-                <Text style={styles.savedEmpty}>
-                  {loadingSavedOutfits ? '저장한 코디를 불러오는 중이에요.' : '저장한 코디가 없어요. 위의 코디 저장 버튼을 눌러 보관해 보세요.'}
-                </Text>
-              ) : (
-                <FlatList
-                  horizontal
-                  data={savedOutfits}
-                  keyExtractor={(entry) => entry.id}
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.savedRow}
-                  ItemSeparatorComponent={SavedPreviewSeparator}
-                  initialNumToRender={4}
-                  maxToRenderPerBatch={3}
-                  windowSize={3}
-                  getItemLayout={(_, index) => ({ length: savedPreviewWidth, offset: savedPreviewPitch * index, index })}
-                  renderItem={({ item: entry, index }) => (
-                    <View style={styles.savedCard} testID={`saved-outfit-${index}`}>
+            ) : (
+              <View style={styles.closetGrid}>
+                {savedOutfits.map((entry, index) => (
+                  <View key={entry.id} style={[styles.closetCard, { width: closetCardWidth }]} testID={`saved-outfit-${index}`}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`저장한 코디 ${index + 1} 불러오기`}
+                      onPress={() => loadSavedOutfit(entry)}
+                      style={({ pressed }) => [styles.savedPreviewBtn, pressed && ui.pressed]}
+                    >
+                      <StageMiniPreview
+                        male={entry.male}
+                        female={entry.female}
+                        background={entry.background}
+                        width={closetCardWidth - 2}
+                      />
+                    </Pressable>
+                    <View style={styles.closetCardFooter}>
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel={`저장한 코디 ${index + 1} 불러오기`}
+                        accessibilityLabel={`저장한 코디 ${index + 1} 입히기`}
                         onPress={() => loadSavedOutfit(entry)}
-                        style={({ pressed }) => [styles.savedPreviewBtn, pressed && ui.pressed]}
+                        style={({ pressed }) => [styles.closetLoadBtn, pressed && ui.pressed]}
                       >
-                        <StageMiniPreview
-                          male={entry.male}
-                          female={entry.female}
-                          background={entry.background}
-                        />
+                        <Text style={styles.closetLoadText}>불러오기</Text>
                       </Pressable>
                       <Pressable
                         accessibilityRole="button"
@@ -980,90 +724,55 @@ export function AvatarDressing({
                         onPress={() => void deleteSavedOutfit(entry.id)}
                         style={({ pressed }) => [styles.savedDeleteBtn, pressed && ui.pressed]}
                       >
-                        <Trash2 size={11} color={colors.subInk} />
+                        <Trash2 size={12} color={colors.subInk} />
                         <Text style={styles.savedDeleteText}>삭제</Text>
                       </Pressable>
                     </View>
-                  )}
-                />
-              )}
-            </View>
-          </ScrollView>
-        </View>
-      </View>
-
-      {Platform.OS !== 'web' && preparingNativeExport && (
-        <View style={styles.offscreenExport} pointerEvents="none">
-          <CoupleStageExportSvg
-            male={draft.male}
-            female={draft.female}
-            background={draft.background}
-            svgRef={exportSvgRef}
-          />
-        </View>
-      )}
-
-      <Modal
-        visible={Boolean(photoPreviewUri)}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setPhotoPreviewUri(null)}
-      >
-        <View style={styles.photoBackdrop}>
-          <View style={styles.photoModal} testID="photo-preview-modal">
-            <View style={styles.photoHeader}>
-              <Text style={styles.photoTitle}>사진으로 보기</Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="사진 미리보기 닫기"
-                onPress={() => setPhotoPreviewUri(null)}
-                style={styles.photoCloseBtn}
-              >
-                <X size={18} color={colors.ink} />
-              </Pressable>
-            </View>
-            {photoPreviewUri &&
-              (Platform.OS === 'web' ? (
-                createElement('img', {
-                  src: photoPreviewUri,
-                  alt: '커플 코디 사진',
-                  'data-testid': 'couple-photo-preview-img',
-                  style: {
-                    width: '100%',
-                    aspectRatio: '1080 / 555',
-                    borderRadius: 10,
-                    display: 'block',
-                    objectFit: 'contain',
-                    backgroundColor: STAGE_CREAM_BG,
-                  },
-                })
-              ) : (
-                <Image
-                  source={{ uri: photoPreviewUri }}
-                  resizeMode="contain"
-                  style={styles.photoPreviewImage}
-                />
-              ))}
-            <Text style={styles.photoHint}>
-              {Platform.OS === 'web'
-                ? '이미지를 길게 누르거나 우클릭해 저장하거나 아래 버튼을 눌러 다운로드하세요.'
-                : '아래 버튼을 눌러 커플 코디 PNG를 저장할 수 있어요.'}
-            </Text>
-            <View style={styles.photoActions}>
-              <Button title="PNG 저장" label="PNG 다운로드" icon={Download} onPress={() => void downloadPreviewPng()} />
-              <Button title="닫기" label="미리보기 닫기" variant="quiet" onPress={() => setPhotoPreviewUri(null)} />
-            </View>
+                  </View>
+                ))}
+              </View>
+            )}
           </View>
-        </View>
-      </Modal>
-    </Sheet>
+        </Sheet>
+      )}
+    </>
   );
 }
 
 const styles = StyleSheet.create({
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  headerIconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  closetBadge: {
+    position: 'absolute',
+    top: 3,
+    right: 2,
+    minWidth: 15,
+    height: 15,
+    borderRadius: 8,
+    backgroundColor: PINK,
+    paddingHorizontal: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closetBadgeText: {
+    fontFamily: fonts.strong,
+    fontSize: 9,
+    color: colors.white,
+  },
   headerSaveBtn: {
-    minWidth: 48,
-    minHeight: 40,
+    minWidth: 44,
+    minHeight: 38,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 8,
@@ -1075,8 +784,8 @@ const styles = StyleSheet.create({
     color: PINK,
     letterSpacing: -0.2,
   },
-  headerSaveTextDisabled: {
-    opacity: 0.45,
+  headerActionDisabled: {
+    opacity: 0.42,
   },
   wardrobe: { flex: 1, minHeight: 0, paddingHorizontal: 16, paddingTop: 2, gap: 6 },
   wardrobeColumns: { flexDirection: 'row', gap: 12 },
@@ -1162,35 +871,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 0,
   },
-  toolBar: {
-    flexDirection: 'row',
-    alignSelf: 'stretch',
-    gap: 4,
-  },
-  toolButton: {
-    flex: 1,
-    minHeight: 34,
-    borderRadius: 9,
-    borderWidth: 1,
-    borderColor: '#EAD8E1',
-    backgroundColor: colors.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 3,
-    paddingHorizontal: 2,
-    gap: 1,
-  },
-  toolButtonDisabled: {
-    opacity: 0.42,
-  },
-  toolButtonLabel: {
-    fontFamily: fonts.body,
-    fontSize: 9.5,
-    color: colors.ink,
-  },
-  toolButtonLabelDisabled: {
-    color: colors.muted,
-  },
   panel: {
     flex: 1,
     minWidth: 0,
@@ -1233,33 +913,10 @@ const styles = StyleSheet.create({
     fontFamily: fonts.strong,
     color: PINK,
   },
-  subTabsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 2,
-    paddingVertical: 2,
-  },
-  subTab: {
-    minHeight: 28,
-    justifyContent: 'center',
-    paddingHorizontal: 2,
-  },
-  subTabActive: {},
-  subTabText: {
-    fontFamily: fonts.body,
-    fontSize: 13,
-    color: '#979797',
-    letterSpacing: -0.2,
-  },
-  subTabTextActive: {
-    fontFamily: fonts.strong,
-    color: '#000000',
-  },
   tabLabelWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: 4,
   },
   hiddenDot: {
     width: 6,
@@ -1267,25 +924,38 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: AMBER,
   },
-  ruleHintBar: {
-    backgroundColor: '#FFF7FA',
-    borderRadius: 8,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderWidth: 1,
-    borderColor: '#F3D8E4',
-  },
-  ruleHintText: {
-    fontFamily: fonts.body,
-    fontSize: 11,
-    color: colors.subInk,
-  },
   optionList: {
     flex: 1,
   },
   optionContent: {
     paddingVertical: optionPadding,
-    gap: 12,
+    paddingBottom: 24,
+    gap: 16,
+  },
+  sectionBlock: {
+    gap: 8,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  sectionHeading: {
+    fontFamily: fonts.strong,
+    fontSize: 14,
+    color: colors.subInk,
+    letterSpacing: -0.2,
+  },
+  sectionDividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: '#EBD7E0',
+  },
+  sectionRuleHint: {
+    fontFamily: fonts.body,
+    fontSize: 11,
+    color: colors.muted,
+    marginTop: -2,
   },
   tiles: {
     flexDirection: 'row',
@@ -1407,44 +1077,57 @@ const styles = StyleSheet.create({
     fontFamily: fonts.strong,
     color: PINK,
   },
-  savedSection: {
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-    paddingTop: 10,
-    gap: 6,
+  closetHeaderCount: {
+    fontFamily: fonts.body,
+    fontSize: 12.5,
+    color: colors.muted,
+    paddingHorizontal: 8,
   },
-  savedHeader: {
+  closetContainer: {
+    gap: 14,
+    paddingBottom: 24,
+  },
+  closetAddBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: PINK_BORDER_SOFT,
+    backgroundColor: PINK_TAB,
   },
-  savedTitle: {
+  closetAddText: {
     fontFamily: fonts.strong,
-    fontSize: 12.5,
-    color: colors.ink,
+    fontSize: 14,
+    color: PINK,
+    letterSpacing: -0.2,
   },
-  savedCount: {
-    fontFamily: fonts.body,
-    fontSize: 11,
-    color: colors.muted,
-  },
-  savedEmpty: {
-    fontFamily: fonts.body,
-    fontSize: 11.5,
-    color: colors.muted,
-    paddingVertical: 4,
-  },
-  savedRow: {
-    paddingBottom: 4,
-  },
-  savedSeparator: { width: savedPreviewGap },
-  savedCard: {
-    width: savedPreviewWidth,
-    gap: 4,
+  closetEmpty: {
     alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 56,
+    gap: 10,
+  },
+  closetEmptyText: {
+    fontFamily: fonts.body,
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: colors.muted,
+    textAlign: 'center',
+  },
+  closetGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  closetCard: {
+    gap: 6,
   },
   savedPreviewBtn: {
-    borderRadius: 8,
+    borderRadius: 10,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: colors.line,
@@ -1453,73 +1136,37 @@ const styles = StyleSheet.create({
     position: 'relative',
     overflow: 'hidden',
   },
+  closetCardFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  closetLoadBtn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: PINK_PILL,
+  },
+  closetLoadText: {
+    fontFamily: fonts.strong,
+    fontSize: 12,
+    color: PINK,
+  },
   savedDeleteBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    backgroundColor: '#FFF3F8',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: '#F5EFF2',
   },
   savedDeleteText: {
     fontFamily: fonts.body,
-    fontSize: 10.5,
+    fontSize: 11.5,
     color: colors.subInk,
-  },
-  offscreenExport: {
-    position: 'absolute',
-    left: -9999,
-    top: -9999,
-    opacity: 0,
-  },
-  photoBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.55)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  photoModal: {
-    width: '100%',
-    maxWidth: 440,
-    backgroundColor: colors.white,
-    borderRadius: 16,
-    padding: 16,
-    gap: 12,
-  },
-  photoHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  photoTitle: {
-    fontFamily: fonts.strong,
-    fontSize: 16,
-    color: colors.ink,
-  },
-  photoCloseBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  photoPreviewImage: {
-    width: '100%',
-    aspectRatio: STAGE_ASPECT_RATIO,
-    borderRadius: 10,
-    backgroundColor: STAGE_CREAM_BG,
-  },
-  photoHint: {
-    fontFamily: fonts.body,
-    fontSize: 12,
-    color: colors.subInk,
-    textAlign: 'center',
-  },
-  photoActions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: 8,
   },
 });
