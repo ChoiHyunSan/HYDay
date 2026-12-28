@@ -6,8 +6,8 @@ import { Animated, Image, PanResponder, Platform, Pressable, ScrollView, StyleSh
 import { defaultSymbolColors, scheduleTone, type PersonIndex, type Schedule, type SymbolColors } from '../coupleJournal';
 import { MenuOption, popoverStyles } from '../shared/MenuOption';
 import { koreanHolidays, weekdayOf } from '../../../shared/domain/holidays';
-import { calendarMonth, milestonesForRange, shiftMonth, shortDateLabel, timeLabel, type Occasion } from '../../../shared/domain/model';
-import { hapticLight, hapticMedium } from '../../../shared/ui/haptics';
+import { calendarMonth, daysBetween, milestonesForRange, shiftMonth, shortDateLabel, timeLabel, type Occasion } from '../../../shared/domain/model';
+import { hapticLight, hapticMedium, hapticSelection } from '../../../shared/ui/haptics';
 import { Button, colors, fonts, IconButton, Sheet, touchTarget, ui, useLayout } from '../../../shared/ui/ui';
 import { calendarStickers, stickerById } from './calendarStickers';
 import { CoupleDatePicker, firstCalendarDate as firstDate, lastCalendarDate as lastDate } from './CoupleDatePicker';
@@ -107,7 +107,7 @@ export function CoupleCalendar({
   stickers?: Record<string, string>;
   palette?: SymbolColors;
   bottomOverlayInset: number;
-  add: (date: string) => void;
+  add: (date: string, endDate?: string) => void;
   edit: (item: Schedule) => void;
   onSetSticker?: (date: string, stickerId: string | null) => void;
 }) {
@@ -119,7 +119,12 @@ export function CoupleCalendar({
   );
   const [picking, setPicking] = useState(false);
   const [pickingSticker, setPickingSticker] = useState(false);
+  const [dragRange, setDragRange] = useState<{ start: string; end: string } | null>(null);
   const sheetDragY = useRef(new Animated.Value(0)).current;
+  const weeksBoxRef = useRef<View>(null);
+  const weeksRectRef = useRef<{ left: number; top: number; width: number; height: number } | null>(null);
+  const dragAnchorRef = useRef<string | null>(null);
+  const dragCurrentRef = useRef<string | null>(null);
   const current = selected.slice(0, 7) + '-01';
   const year = Number(current.slice(0, 4));
   const month = Number(current.slice(5, 7));
@@ -177,26 +182,103 @@ export function CoupleCalendar({
     }
   }
 
-  const monthNav = useRef({ previous, next, showMonth });
-  monthNav.current = { previous, next, showMonth };
+  const measureWeeksBox = () => {
+    const node = weeksBoxRef.current;
+    if (!node || typeof node.measureInWindow !== 'function') return;
+    node.measureInWindow((left, top, w, h) => {
+      if (w > 0 && h > 0) {
+        weeksRectRef.current = { left, top, width: w, height: h };
+      }
+    });
+  };
 
-  const monthSwipe = useMemo(
+  const dragContextRef = useRef({ compressed, visibleDays, weeks, add });
+  dragContextRef.current = { compressed, visibleDays, weeks, add };
+
+  const dateAtPoint = (clientX: number, clientY: number): string | null => {
+    const rect = weeksRectRef.current;
+    const { visibleDays: curDays, weeks: curWeeks } = dragContextRef.current;
+    if (!rect || rect.width <= 0 || rect.height <= 0 || curWeeks <= 0) return null;
+    const relX = Math.max(0, Math.min(rect.width - 0.01, clientX - rect.left));
+    const relY = Math.max(0, Math.min(rect.height - 0.01, clientY - rect.top));
+    const col = Math.floor((relX / rect.width) * 7);
+    const row = Math.floor((relY / rect.height) * curWeeks);
+    const date = curDays[row * 7 + col];
+    if (!date || date < firstDate || date > lastDate) return null;
+    return date;
+  };
+
+  const clearDragState = () => {
+    dragAnchorRef.current = null;
+    dragCurrentRef.current = null;
+    setDragRange(null);
+  };
+
+  const rangeDrag = useMemo(
     () =>
       PanResponder.create({
-        onMoveShouldSetPanResponderCapture: (_, { dx, dy, numberActiveTouches }) =>
-          numberActiveTouches === 1 && Math.abs(dx) > 18 && Math.abs(dx) > Math.abs(dy) * 1.4,
-        onPanResponderRelease: (_, { dx, dy }) => {
-          if (Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-            const target = dx < 0 ? monthNav.current.next : monthNav.current.previous;
-            if (target >= firstDate && target <= lastDate) {
-              hapticLight();
-              monthNav.current.showMonth(target);
-            }
+        onStartShouldSetPanResponderCapture: () => {
+          measureWeeksBox();
+          return false;
+        },
+        onMoveShouldSetPanResponderCapture: (_, gesture) => {
+          if (dragContextRef.current.compressed || gesture.numberActiveTouches > 1) return false;
+          if (Math.hypot(gesture.dx, gesture.dy) < 10) return false;
+          const startX = gesture.moveX - gesture.dx;
+          const startY = gesture.moveY - gesture.dy;
+          const anchor = dateAtPoint(startX, startY);
+          const currentDate = dateAtPoint(gesture.moveX, gesture.moveY);
+          if (!anchor || !currentDate || currentDate === anchor) return false;
+          dragAnchorRef.current = anchor;
+          dragCurrentRef.current = currentDate;
+          return true;
+        },
+        onPanResponderGrant: (_, gesture) => {
+          const anchor = dragAnchorRef.current ?? dateAtPoint(gesture.moveX - gesture.dx, gesture.moveY - gesture.dy);
+          const currentDate = dragCurrentRef.current ?? dateAtPoint(gesture.moveX, gesture.moveY) ?? anchor;
+          if (!anchor || !currentDate) return;
+          dragAnchorRef.current = anchor;
+          dragCurrentRef.current = currentDate;
+          setDragRange({ start: anchor, end: currentDate });
+          hapticSelection();
+        },
+        onPanResponderMove: (_, gesture) => {
+          const anchor = dragAnchorRef.current;
+          if (!anchor) return;
+          const currentDate = dateAtPoint(gesture.moveX, gesture.moveY);
+          if (currentDate && currentDate !== dragCurrentRef.current) {
+            dragCurrentRef.current = currentDate;
+            setDragRange({ start: anchor, end: currentDate });
+            hapticSelection();
           }
+        },
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderRelease: () => {
+          const anchor = dragAnchorRef.current;
+          const end = dragCurrentRef.current;
+          clearDragState();
+          if (anchor && end && anchor !== end) {
+            const [rangeStart, rangeEnd] = anchor <= end ? [anchor, end] : [end, anchor];
+            hapticMedium();
+            setSelected(rangeStart);
+            setHighlighted(true);
+            setShowAgenda(false);
+            dragContextRef.current.add(rangeStart, rangeEnd);
+          }
+        },
+        onPanResponderTerminate: () => {
+          clearDragState();
         },
       }),
     [],
   );
+
+  const orderedDragRange = dragRange
+    ? dragRange.start <= dragRange.end
+      ? { start: dragRange.start, end: dragRange.end }
+      : { start: dragRange.end, end: dragRange.start }
+    : null;
+  const dragDayCount = orderedDragRange ? daysBetween(orderedDragRange.start, orderedDragRange.end) + 1 : 0;
 
   const dismissAgenda = () => {
     setShowAgenda(false);
@@ -236,7 +318,7 @@ export function CoupleCalendar({
   );
 
   const grid = (
-    <View style={[columns && ui.grow, compressed && styles.compressedGrid]} {...monthSwipe.panHandlers}>
+    <View style={[columns && ui.grow, compressed && styles.compressedGrid]}>
       <View style={[styles.monthLine, compressed ? styles.monthHeaderCompact : styles.monthHeader, { paddingTop: compressed ? 2 : titleInset }]} testID="calendar-month-header">
         <IconButton icon={ChevronLeft} label="이전 달" disabled={previous < firstDate} onPress={() => showMonth(previous)} />
         <Pressable
@@ -266,6 +348,13 @@ export function CoupleCalendar({
         ))}
       </View>
 
+      <View
+        ref={weeksBoxRef}
+        testID="calendar-weeks-grid"
+        onLayout={measureWeeksBox}
+        style={!compressed ? webGridDragStyle : undefined}
+        {...(!compressed ? rangeDrag.panHandlers : undefined)}
+      >
       {Array.from({ length: weeks }, (_, index) => {
         const dates = days.slice(index * 7, index * 7 + 7);
         const tapes = weekTapes(dates, schedules);
@@ -282,7 +371,12 @@ export function CoupleCalendar({
             {dates.map((date, weekday) => {
               const holiday = holidayName(date);
               const disabled = date < firstDate || date > lastDate;
-              const active = highlighted && date === selected;
+              const inDragRange = Boolean(
+                orderedDragRange && date >= orderedDragRange.start && date <= orderedDragRange.end,
+              );
+              const isDragStart = Boolean(orderedDragRange && date === orderedDragRange.start);
+              const isDragEnd = Boolean(orderedDragRange && date === orderedDragRange.end);
+              const active = (highlighted && date === selected && !orderedDragRange) || isDragStart || isDragEnd;
               const isToday = date === today;
               const items = schedules.filter((item) => item.date <= date && date <= item.endDate);
               const dayMilestones = milestonesByDate.get(date) ?? [];
@@ -317,7 +411,14 @@ export function CoupleCalendar({
                     add(date);
                   }}
                   delayLongPress={450}
-                  style={({ pressed }) => [styles.day, { minHeight: dayHeight }, pressed && ui.pressed]}
+                  style={({ pressed }) => [
+                    styles.day,
+                    { minHeight: dayHeight },
+                    inDragRange && styles.dayInDragRange,
+                    isDragStart && styles.dayDragStart,
+                    isDragEnd && styles.dayDragEnd,
+                    pressed && !orderedDragRange && ui.pressed,
+                  ]}
                 >
                   <View style={styles.dayTopRow}>
                     <View style={[styles.dayNumber, isToday && !active && styles.dayToday, active && styles.daySelected]}>
@@ -439,6 +540,7 @@ export function CoupleCalendar({
           </View>
         );
       })}
+      </View>
     </View>
   );
 
@@ -520,6 +622,13 @@ export function CoupleCalendar({
 
   return (
     <View style={styles.root}>
+      {orderedDragRange && (
+        <View pointerEvents="none" testID="calendar-drag-range-badge" style={styles.dragRangePill}>
+          <Text style={styles.dragRangePillText}>
+            {shortDateLabel(orderedDragRange.start).slice(3)} ~ {shortDateLabel(orderedDragRange.end).slice(3)} · {dragDayCount}일
+          </Text>
+        </View>
+      )}
       {compressed ? (
         <View style={styles.compressedLayout}>
           <View style={styles.compressedTop}>{grid}</View>
@@ -547,7 +656,12 @@ export function CoupleCalendar({
           </Animated.View>
         </View>
       ) : (
-        <ScrollView contentContainerStyle={[styles.page, columns && showAgenda && styles.columns, { paddingBottom: bottomOverlayInset + 80 }]}>
+        <ScrollView
+          scrollEnabled={!dragRange}
+          onScroll={measureWeeksBox}
+          scrollEventThrottle={64}
+          contentContainerStyle={[styles.page, columns && showAgenda && styles.columns, { paddingBottom: bottomOverlayInset + 80 }]}
+        >
           {grid}
           {showAgenda && columns && (
             <View style={[styles.agendaColumn, ui.grow]}>{agendaItems}</View>
@@ -646,6 +760,10 @@ const webDragStyle = Platform.OS === 'web'
   ? ({ touchAction: 'none', userSelect: 'none', cursor: 'ns-resize' } as unknown as ViewStyle)
   : undefined;
 
+const webGridDragStyle = Platform.OS === 'web'
+  ? ({ touchAction: 'none', userSelect: 'none' } as unknown as ViewStyle)
+  : undefined;
+
 const styles = StyleSheet.create({
   root: { flex: 1, position: 'relative' },
   page: { paddingHorizontal: 14 },
@@ -653,7 +771,26 @@ const styles = StyleSheet.create({
   compressedLayout: { flex: 1 },
   compressedTop: { paddingHorizontal: 14, paddingBottom: 6 },
   compressedGrid: { paddingBottom: 2 },
-  monthLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
+  monthLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4, position: 'relative' },
+  dragRangePill: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 8,
+    alignItems: 'center',
+    zIndex: 25,
+  },
+  dragRangePillText: {
+    fontFamily: fonts.strong,
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: colors.white,
+    backgroundColor: colors.primary,
+    paddingHorizontal: 10,
+    paddingVertical: 2,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
   monthHeader: { paddingBottom: 8, minHeight: 60 },
   monthHeaderCompact: { paddingBottom: 4, minHeight: 46 },
   monthTrigger: { flexShrink: 1, minHeight: touchTarget, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
@@ -670,6 +807,9 @@ const styles = StyleSheet.create({
   saturday: { color: '#145FBE' },
   outside: { color: '#B8B0B4' },
   day: { flex: 1, minHeight: touchTarget, minWidth: 0, paddingVertical: 2, alignItems: 'center' },
+  dayInDragRange: { backgroundColor: '#FFE8F2' },
+  dayDragStart: { borderTopLeftRadius: 10, borderBottomLeftRadius: 10 },
+  dayDragEnd: { borderTopRightRadius: 10, borderBottomRightRadius: 10 },
   dayTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 1 },
   cellSticker: { width: 15, height: 15 },
   milestonePill: {

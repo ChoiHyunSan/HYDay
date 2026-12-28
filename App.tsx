@@ -574,7 +574,12 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
               palette={symbolColors}
               bottomOverlayInset={bottomOverlayInset}
               edit={setSchedule}
-              add={(date) => setSchedule(makeSchedule(date))}
+              add={(date, endDate) =>
+                setSchedule({
+                  ...makeSchedule(date),
+                  ...(endDate && endDate >= date ? { endDate } : {}),
+                })
+              }
               onSetSticker={(date, stickerId) => {
                 void update((old) => {
                   const nextStickers = { ...(old.stickers ?? {}) };

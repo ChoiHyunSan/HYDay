@@ -593,6 +593,25 @@ async function verify(browser, viewport, capture) {
     await shot('08-schedule-editor');
     await dialog.getByRole('button', { name: '일정 저장', exact: true }).click();
 
+    // Drag across calendar dates (2026-12-15 -> 2026-12-18): month must stay 2026년 12월 and ScheduleEditor opens with 26.12.15 ~ 26.12.18
+    const dragStartCell = button('2026-12-15');
+    const dragEndCell = button('2026-12-18');
+    await dragStartCell.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await page.waitForTimeout(80);
+    const [dStartBox, dEndBox] = await Promise.all([dragStartCell.boundingBox(), dragEndCell.boundingBox()]);
+    assert.ok(dStartBox && dEndBox, 'drag start/end calendar cells must have bounding boxes');
+    await page.mouse.move(dStartBox.x + dStartBox.width / 2, dStartBox.y + 14);
+    await page.mouse.down();
+    await page.mouse.move(dEndBox.x + dEndBox.width / 2, dEndBox.y + 14, { steps: 10 });
+    await page.getByTestId('calendar-drag-range-badge').waitFor();
+    assert.match(await page.getByTestId('calendar-drag-range-badge').textContent(), /12\.15\s*~\s*12\.18\s*·\s*4일/);
+    await page.mouse.up();
+    await dialog.getByRole('button', { name: '시작일 선택', exact: true }).waitFor();
+    assert.equal((await dialog.getByRole('button', { name: '시작일 선택', exact: true }).textContent()).trim(), '26.12.15(화)');
+    assert.equal((await dialog.getByRole('button', { name: '종료일 선택', exact: true }).textContent()).trim(), '26.12.18(금)');
+    await close();
+    assert.match(await page.getByTestId('calendar-month-title').textContent(), /2026년\s*12월/);
+
     await button('일정 검색').click();
     await field('검색어').fill('익선동');
     await text('제목 ｜ 익선동 데이트💗').waitFor();
