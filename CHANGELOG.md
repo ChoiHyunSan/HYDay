@@ -1,5 +1,42 @@
 # Changelog
 
+## [1.8.0](https://github.com/ChoiHyunSan/HYDay/compare/v1.7.0...v1.8.0) (2026-12-30)
+
+
+### Features
+
+* **avatar:** add vertical scroll sections and outfit closet sheet ([5422bb3](https://github.com/ChoiHyunSan/HYDay/commit/5422bb3b478f6f84807dd95199bc8e3b49a7dbbe))
+* **calendar:** add single-line header, stickers, milestones, and schedule checklist ([2fb819c](https://github.com/ChoiHyunSan/HYDay/commit/2fb819c3a890899b2a0096e947a599b800273ef4))
+* **calendar:** support drag-to-select date range for new schedules ([cd398af](https://github.com/ChoiHyunSan/HYDay/commit/cd398af7dbd4836559bfcad0deaef377cf6f5d88))
+* **config:** add Android foldable manifest support for Z Flip continuity ([4f74c4a](https://github.com/ChoiHyunSan/HYDay/commit/4f74c4a423fb149754c06eb58a55f2bb929fc5d6))
+* **widget:** add Android D-day and calendar home widgets with iOS bridge prep ([a238db3](https://github.com/ChoiHyunSan/HYDay/commit/a238db32c8dcee5c17a8241ba76089e6264e3606))
+* **widget:** unify jiggle edit mode with corner resize and delete ([827704d](https://github.com/ChoiHyunSan/HYDay/commit/827704de00fe3e4acb6ec4b3f65980fc49554f13))
+
+
+### Bug Fixes
+
+* **app:** guard push unsubscription race, pull-to-refresh interpolations, and PNG export timeout ([8f889b9](https://github.com/ChoiHyunSan/HYDay/commit/8f889b99641cbc023dc89306993cb0e127f20e42))
+* **app:** prevent stale sync overwrite, photo removal blanking, and drag listener leaks ([c8d9879](https://github.com/ChoiHyunSan/HYDay/commit/c8d987907c409cb28e021955e8fef58c440071a5))
+* **layout:** adapt cover-screen layouts, sheets, and live fold resize ([73f3312](https://github.com/ChoiHyunSan/HYDay/commit/73f3312731462adf36a408126c4e3edc5180459d))
+* **widget:** wiggle only dragged card and fix Android calendar widget inflation ([5d2df65](https://github.com/ChoiHyunSan/HYDay/commit/5d2df653ae3e5050297d116489d1188a828ebd4c))
+
+
+### Performance Improvements
+
+* **app:** add cold-start snapshot cache, race-free optimistic queue, and native UI polish ([a33b047](https://github.com/ChoiHyunSan/HYDay/commit/a33b0472976993aca6d18b8eda587877286f360d))
+* **app:** copy-on-write sync diffing, bounded media cache, and throttled push sync ([5421348](https://github.com/ChoiHyunSan/HYDay/commit/542134858803ca7f3e824176de8718377e511527))
+* **app:** eliminate tab switch remounts, redundant re-renders, and main-thread jank ([2a4f2c8](https://github.com/ChoiHyunSan/HYDay/commit/2a4f2c82ba6d486816eaf8160d4a4977308b42d3))
+* **app:** make saves instant optimistic and eliminate scroll jank and memory buildup ([f7408d1](https://github.com/ChoiHyunSan/HYDay/commit/f7408d1a109a52e58530d7510c8b48d411bbf722))
+* **app:** memoize calendar week rows, virtualize outfit closet, and fix editor dirty checks ([5b1dadc](https://github.com/ChoiHyunSan/HYDay/commit/5b1dadcc2602b51ef53440cac20c9c7b6ff8cb21))
+* **app:** optimize avatar rule lookups, modal search memoization, and date picker lists ([fe8e776](https://github.com/ChoiHyunSan/HYDay/commit/fe8e7765c1c9174e5f7f037af49208b7bc5389a5))
+* **release:** fix R8 and ccache misses and merge latest APK publish ([5b8f137](https://github.com/ChoiHyunSan/HYDay/commit/5b8f1378a16921d95035bad7b640584bf942708f))
+* **widgets:** pre-filter calendar widget schedules, cache app scheme, and cancel idle midnight alarm ([3c0fdde](https://github.com/ChoiHyunSan/HYDay/commit/3c0fddecd80047a8ce36c7468ee691eaafcde27f))
+
+
+### Code Refactoring
+
+* **widget:** rebuild Android widgets as native vector RemoteViews with interactive date agenda ([b7594b1](https://github.com/ChoiHyunSan/HYDay/commit/b7594b1a95a5a6623c8e651e86532531c9a2606f))
+
 ## [1.7.0](https://github.com/ChoiHyunSan/HYDay/compare/v1.6.0...v1.7.0) (2026-12-26)
 
 
