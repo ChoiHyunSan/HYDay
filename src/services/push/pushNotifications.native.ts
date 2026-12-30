@@ -41,8 +41,10 @@ export async function obtainDevicePushToken(): Promise<DevicePushToken | null> {
 }
 
 export function subscribePushResponses(onRoute: (route: PushRoute) => void): () => void {
+  let active = true;
   const handledIds = new Set<string>();
   const dispatch = (response: notifications.NotificationResponse | null | undefined) => {
+    if (!active) return;
     const id = response?.notification?.request?.identifier;
     if (id && handledIds.has(id)) return;
     const raw = response?.notification?.request?.content?.data as Record<string, unknown> | undefined;
@@ -59,6 +61,7 @@ export function subscribePushResponses(onRoute: (route: PushRoute) => void): () 
 
   const sub = notifications.addNotificationResponseReceivedListener(dispatch);
   return () => {
+    active = false;
     sub.remove();
   };
 }

@@ -95,14 +95,19 @@ export async function renderCoupleStagePngDataUri(
   if (!svg) throw new Error('SVG exporter not ready.');
   const base64 = await new Promise<string>((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error('PNG render did not complete.')), 8000);
-    svg.toDataURL(
-      (data) => {
-        clearTimeout(timeout);
-        if (data) resolve(data);
-        else reject(new Error('PNG render returned no image.'));
-      },
-      { width: STAGE_EXPORT_WIDTH, height: STAGE_EXPORT_HEIGHT },
-    );
+    try {
+      svg.toDataURL(
+        (data) => {
+          clearTimeout(timeout);
+          if (data) resolve(data);
+          else reject(new Error('PNG render returned no image.'));
+        },
+        { width: STAGE_EXPORT_WIDTH, height: STAGE_EXPORT_HEIGHT },
+      );
+    } catch (error) {
+      clearTimeout(timeout);
+      reject(error);
+    }
   });
   return `data:image/png;base64,${base64}`;
 }

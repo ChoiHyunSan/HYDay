@@ -514,6 +514,13 @@ test('native push notifications register channel, fetch device token, and dispat
 
   unsub();
   assert.equal(removed, 1);
+
+  // Unsubscribing before cold-start getLastNotificationResponseAsync resolves ignores stale callback
+  const staleReceived = [];
+  const unsubEarly = push.subscribePushResponses((route) => staleReceived.push(route));
+  unsubEarly();
+  await new Promise(setImmediate);
+  assert.deepEqual(staleReceived, []);
 });
 
 test('native platform files never runtime-import their own extensionless stem (Metro cycle guard)', () => {

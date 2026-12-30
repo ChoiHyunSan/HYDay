@@ -247,30 +247,39 @@ function WebPullToRefresh({
     [],
   );
 
-  const loaderOpacity = pullY.interpolate({
-    inputRange: [0, 12, holdHeight],
-    outputRange: [0, 0.55, 1],
-    extrapolate: 'clamp',
-  });
-  const loaderScale = pullY.interpolate({
-    inputRange: [0, triggerThreshold, maxPull],
-    outputRange: [0.72, 1, 1.06],
-    extrapolate: 'clamp',
-  });
-  const loaderTranslateY = pullY.interpolate({
-    inputRange: [0, holdHeight, maxPull],
-    outputRange: [-18, 0, 12],
-    extrapolate: 'clamp',
-  });
-  const iconRotate = pullY.interpolate({
-    inputRange: [0, triggerThreshold, maxPull],
-    outputRange: ['0deg', '220deg', '320deg'],
-    extrapolate: 'clamp',
-  });
+  const { loaderOpacity, loaderScale, loaderTranslateY, iconRotate } = useMemo(
+    () => ({
+      loaderOpacity: pullY.interpolate({
+        inputRange: [0, 12, holdHeight],
+        outputRange: [0, 0.55, 1],
+        extrapolate: 'clamp',
+      }),
+      loaderScale: pullY.interpolate({
+        inputRange: [0, triggerThreshold, maxPull],
+        outputRange: [0.72, 1, 1.06],
+        extrapolate: 'clamp',
+      }),
+      loaderTranslateY: pullY.interpolate({
+        inputRange: [0, holdHeight, maxPull],
+        outputRange: [-18, 0, 12],
+        extrapolate: 'clamp',
+      }),
+      iconRotate: pullY.interpolate({
+        inputRange: [0, triggerThreshold, maxPull],
+        outputRange: ['0deg', '220deg', '320deg'],
+        extrapolate: 'clamp',
+      }),
+    }),
+    [pullY],
+  );
 
-  const scrollProps = isActive
-    ? { ...webStaticScrollProps, style: atTop ? webTopScrollStyle : webScrollStyle }
-    : webStaticScrollProps;
+  const scrollProps = useMemo(
+    () =>
+      isActive
+        ? { ...webStaticScrollProps, style: atTop ? webTopScrollStyle : webScrollStyle }
+        : webStaticScrollProps,
+    [isActive, atTop],
+  );
 
   return (
     <GestureDetector gesture={pan}>
