@@ -750,3 +750,97 @@ test('RemoteJournalRepository skips redundant order-shift PATCHes on memo create
   });
   assert.equal(afterDelete.memos.some((m) => m.id === 'm-2'), false);
 });
+
+test('RemoteJournalRepository hydrates cold-start snapshot cache, preserves ETag via X-Space-Version, and passes client UUIDs', async () => {
+  const { DayTwoApiClient } = await import('../src/services/api/daytwoApi.ts');
+  const { RemoteJournalRepository } = await import('../src/services/repository/remoteJournalRepository.ts');
+
+  const store = new Map();
+  const storage = {
+    getItem: async (k) => store.get(k) ?? null,
+    setItem: async (k, v) => { store.set(k, v); },
+    removeItem: async (k) => { store.delete(k); },
+  };
+  let spaceVersion = 3;
+  let snapshotHits = 0;
+  let lastMemoPostBody;
+
+  const fetchImpl = async (url, init = {}) => {
+    const path = String(url).replace('https://api.example.test', '');
+    const method = init.method ?? 'GET';
+    const headers = init.headers ?? {};
+    if (method === 'GET' && path === '/v1/space/snapshot') {
+      snapshotHits += 1;
+      const etag = `W/"space-sp-cache-v${spaceVersion}"`;
+      if (headers['If-None-Match'] === etag) {
+        return new Response(null, { status: 304 });
+      }
+      return new Response(
+        JSON.stringify({
+          space: {
+            id: 'sp-cache', name: '캐시 커플', firstDay: '2026-06-13', includeFirstDay: true,
+            symbolColors: [1, 0, 2], version: spaceVersion, mySlot: 1,
+          },
+          members: [{ slot: 1, displayName: '현산', bubble: '안녕', outfitSet: {}, profileMediaId: null }],
+          memoCategories: [], memos: [], schedules: [], stickers: {}, daylogs: [], comments: {}, media: {},
+        }),
+        { status: 200, headers: { ETag: etag } },
+      );
+    }
+    if (method === 'POST' && path === '/v1/spaces/sp-cache/memos') {
+      lastMemoPostBody = JSON.parse(init.body);
+      spaceVersion += 1;
+      return new Response(JSON.stringify({ ...lastMemoPostBody, id: lastMemoPostBody.id, version: 1 }), {
+        status: 201,
+        headers: { 'X-Space-Version': String(spaceVersion) },
+      });
+    }
+    throw new Error(`Unhandled ${method} ${path}`);
+  };
+
+  const makeRepo = () =>
+    new RemoteJournalRepository({
+      api: new DayTwoApiClient({
+        baseUrl: 'https://api.example.test',
+        devKey: 'dk',
+        tokenStore: {
+          load: async () => ({ accessToken: 'tok', refreshToken: 'ref', user: { id: 'u-cache', displayName: '현산', email: null } }),
+          save: async () => {},
+          clear: async () => {},
+        },
+        fetchImpl,
+      }),
+      storage,
+    });
+
+  const repo1 = makeRepo();
+  assert.equal(await repo1.loadCached(), null);
+  const loaded = await repo1.load();
+  assert.equal(loaded.name, '캐시 커플');
+  await new Promise(setImmediate);
+
+  // Client UUID is forwarded on memo create, and X-Space-Version updates ETag in-place so next load hits 304
+  const clientUuid = '11111111-2222-4333-8444-555555555555';
+  const saved = await repo1.save({
+    ...loaded,
+    memos: [
+      {
+        id: clientUuid, title: '즉시 저장', body: '빠름', owner: 2, pinned: true, collapsed: false,
+        size: 'md', order: 0, homeOrder: 0, background: '#FFFFFF', textColor: '#000000',
+        checklist: false, items: [], images: [],
+      },
+    ],
+  });
+  assert.equal(lastMemoPostBody?.id, clientUuid);
+  assert.equal(saved.memos[0]?.id, clientUuid);
+  await new Promise(setImmediate);
+
+  // Fresh repository instance (simulated cold app restart) hydrates cached journal immediately without network, then gets 304 on load()
+  const repo2 = makeRepo();
+  const cached = await repo2.loadCached();
+  assert.equal(cached?.name, '캐시 커플');
+  assert.equal(cached?.memos[0]?.id, clientUuid);
+  const revalidated = await repo2.load();
+  assert.equal(revalidated, cached, 'Cached ETag from X-Space-Version should hit 304 Not Modified');
+  assert.equal(snapshotHits, 2);
+});

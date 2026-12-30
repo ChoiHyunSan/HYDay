@@ -128,6 +128,7 @@ export function useJournalActions({
     }
 
     function saveComment(entryId: string, note: string, id?: string) {
+      const targetId = id ?? randomUUID();
       return ctxRef.current.update((old) => {
         const thread = old.comments[entryId] ?? [];
         if (id && !thread.some((comment) => comment.id === id && comment.author === old.active)) {
@@ -135,7 +136,7 @@ export function useJournalActions({
         }
         const comments = id
           ? thread.map((comment) => (comment.id === id ? { ...comment, note } : comment))
-          : [...thread, { id: randomUUID(), note, author: old.active }];
+          : [...thread, { id: targetId, note, author: old.active }];
         return { ...old, comments: { ...old.comments, [entryId]: comments } };
       });
     }

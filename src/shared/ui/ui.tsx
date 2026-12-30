@@ -49,16 +49,43 @@ export function useLayout() {
 export const fonts = { body: 'GiyeonLonglong', strong: 'GiyeonLonglongBold', number: 'GiyeonLonglongBold' };
 export const touchTarget = Platform.OS === 'android' ? 48 : 44;
 
+let cachedReducedMotion: boolean | undefined =
+  Platform.OS === 'web'
+    ? globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+    : undefined;
+let reducedMotionInitialized = false;
+const reducedMotionListeners = new Set<(value: boolean) => void>();
+
+function ensureReducedMotionSubscription() {
+  if (reducedMotionInitialized) return;
+  reducedMotionInitialized = true;
+  const broadcast = (value: boolean) => {
+    cachedReducedMotion = value;
+    reducedMotionListeners.forEach((listener) => listener(value));
+  };
+  void AccessibilityInfo.isReduceMotionEnabled()
+    .then(broadcast)
+    .catch(() => {});
+  AccessibilityInfo.addEventListener('reduceMotionChanged', broadcast);
+}
+
 export function useReducedMotion(nativeInitialValue = false) {
   const [reduced, setReduced] = useState(() =>
-    Platform.OS === 'web'
-      ? globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
-      : nativeInitialValue,
+    cachedReducedMotion !== undefined
+      ? cachedReducedMotion
+      : Platform.OS === 'web'
+        ? globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+        : nativeInitialValue,
   );
   useEffect(() => {
-    void AccessibilityInfo.isReduceMotionEnabled().then(setReduced);
-    const listener = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
-    return () => listener?.remove();
+    ensureReducedMotionSubscription();
+    if (cachedReducedMotion !== undefined && cachedReducedMotion !== reduced) {
+      setReduced(cachedReducedMotion);
+    }
+    reducedMotionListeners.add(setReduced);
+    return () => {
+      reducedMotionListeners.delete(setReduced);
+    };
   }, []);
   return reduced;
 }

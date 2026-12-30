@@ -4,7 +4,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, Platform, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { isDemo } from '../../../config/appVariant';
-import { localSource, releaseSource, remoteSource } from '../../../services/media/media';
+import { invalidateLocalSource, localSource, releaseSource, remoteSource } from '../../../services/media/media';
 import { resolveRemoteMedia } from '../../../services/media/remoteMediaResolver';
 import { colors } from '../../../shared/ui/ui';
 import { coupleDemoMedia } from '../coupleDemoMedia';
@@ -34,6 +34,8 @@ export const PhotoMedia = memo(function PhotoMedia({
 }) {
   const [source, setSource] = useState<{ id: string; uri: string; headers?: Record<string, string> }>();
   const [failed, setFailed] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
+  const retriedIdRef = useRef<string | undefined>(undefined);
   const video = mime?.startsWith('video/');
   const sample = isDemo && id ? coupleDemoMedia[id] : undefined;
   useEffect(() => {
@@ -68,7 +70,7 @@ export const PhotoMedia = memo(function PhotoMedia({
       alive = false;
       if (opened) releaseSource(opened);
     };
-  }, [id, mime, localUri, localOnly, sample, video, view]);
+  }, [id, mime, localUri, localOnly, sample, video, view, retryTick]);
   const activeSource = localUri
     ? { id: id ?? localUri, uri: localUri, headers: undefined }
     : source?.id === id
@@ -93,7 +95,17 @@ export const PhotoMedia = memo(function PhotoMedia({
           resizeMethod="resize"
           fadeDuration={0}
           style={styles.image}
-          onError={() => setFailed(true)}
+          onError={() => {
+            // If Android OS evicted a cached file while app was alive, invalidate memory cache and retry remote once
+            if (id && mime && !localUri && !sample && uri?.startsWith('file://') && retriedIdRef.current !== id) {
+              retriedIdRef.current = id;
+              invalidateLocalSource(id, mime);
+              setSource(undefined);
+              setRetryTick((n) => n + 1);
+              return;
+            }
+            setFailed(true);
+          }}
         />
       ))}
       {showEmptyIcon && <ImagePlus size={24} color={colors.muted} />}
@@ -151,7 +163,9 @@ export const ZoomablePhoto = memo(function ZoomablePhoto({
             Animated.spring(scale, { toValue: 1, speed: 24, bounciness: 0, useNativeDriver: useNative }),
             Animated.spring(tx, { toValue: 0, speed: 24, bounciness: 0, useNativeDriver: useNative }),
             Animated.spring(ty, { toValue: 0, speed: 24, bounciness: 0, useNativeDriver: useNative }),
-          ]).start(() => setZooming(false));
+          ]).start(() => {
+            if (!zoomedRef.current) setZooming(false);
+          });
         }),
     [scale, tx, ty, useNative],
   );

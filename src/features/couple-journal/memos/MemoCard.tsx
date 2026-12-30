@@ -415,7 +415,16 @@ export const MemoCard = memo(function MemoCard({
       )}
     </View>
   );
-});
+}, (prev, next) =>
+  prev.memo === next.memo &&
+  prev.context === next.context &&
+  prev.editMode === next.editMode &&
+  prev.fontOffset === next.fontOffset &&
+  Boolean(prev.onToggleCollapse) === Boolean(next.onToggleCollapse) &&
+  Boolean(prev.onResize) === Boolean(next.onResize) &&
+  Boolean(prev.onDelete) === Boolean(next.onDelete) &&
+  Boolean(prev.onTogglePin) === Boolean(next.onTogglePin),
+);
 
 const webResizeStyle = Platform.OS === 'web'
   ? ({ touchAction: 'none', userSelect: 'none', cursor: 'nwse-resize' } as unknown as ViewStyle)

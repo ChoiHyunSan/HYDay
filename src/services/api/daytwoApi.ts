@@ -465,7 +465,7 @@ export class DayTwoApiClient {
     );
   }
 
-  createMemo(spaceId: string, body: ApiMemoInput): Promise<ApiMemo> {
+  createMemo(spaceId: string, body: ApiMemoInput & { id?: string }): Promise<ApiMemo> {
     return this.requestJson(`/v1/spaces/${encodeURIComponent(spaceId)}/memos`, { method: 'POST', body });
   }
 
@@ -485,7 +485,7 @@ export class DayTwoApiClient {
 
   // --- Schedules ---
 
-  createSchedule(spaceId: string, body: ApiScheduleInput): Promise<ApiSchedule> {
+  createSchedule(spaceId: string, body: ApiScheduleInput & { id?: string }): Promise<ApiSchedule> {
     return this.requestJson(`/v1/spaces/${encodeURIComponent(spaceId)}/schedules`, { method: 'POST', body });
   }
 
@@ -514,7 +514,7 @@ export class DayTwoApiClient {
 
   // --- Daylogs & Comments ---
 
-  createDaylog(spaceId: string, body: ApiDaylogInput): Promise<ApiDaylog> {
+  createDaylog(spaceId: string, body: ApiDaylogInput & { id?: string }): Promise<ApiDaylog> {
     return this.requestJson(`/v1/spaces/${encodeURIComponent(spaceId)}/daylogs`, { method: 'POST', body });
   }
 
@@ -532,10 +532,10 @@ export class DayTwoApiClient {
     );
   }
 
-  createComment(spaceId: string, daylogId: string, note: string): Promise<ApiComment> {
+  createComment(spaceId: string, daylogId: string, note: string, id?: string): Promise<ApiComment> {
     return this.requestJson(
       `/v1/spaces/${encodeURIComponent(spaceId)}/daylogs/${encodeURIComponent(daylogId)}/comments`,
-      { method: 'POST', body: { note } },
+      { method: 'POST', body: id ? { id, note } : { note } },
     );
   }
 

@@ -187,6 +187,16 @@ export async function remoteSource(
   return task;
 }
 
+export function invalidateLocalSource(id: string, mime: string) {
+  localUriCache.delete(assetName(id, mime));
+  try {
+    const cached = cacheFileFor(id, mime);
+    if (cached.exists) cached.delete();
+  } catch {
+    // Ignore stale cache cleanup failure
+  }
+}
+
 export function releaseSource(uri: string) {
   void uri;
 }

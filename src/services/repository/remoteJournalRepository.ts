@@ -22,6 +22,24 @@ import {
 } from './snapshotMapper';
 
 const PREFS_KEY = 'daytwo.remote.prefs.v1';
+const SNAPSHOT_CACHE_KEY = 'daytwo.remote.snapshot.v1';
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function optionalUuid(id: string): { id?: string } {
+  return UUID_RE.test(id) ? { id } : {};
+}
+
+type PersistedSnapshotCache = {
+  etag?: string;
+  journal: CoupleJournal;
+  versions: {
+    spaceId: string;
+    spaceVersion: number;
+    memoVersions: Array<[string, number]>;
+    scheduleVersions: Array<[string, number]>;
+    daylogVersions: Array<[string, number]>;
+  };
+};
 
 type MediaAdapter = {
   readAsset: typeof readAsset;
@@ -32,6 +50,7 @@ type MediaAdapter = {
 type PrefsStorage = {
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;
+  removeItem?(key: string): Promise<void>;
 };
 
 type MediaUrlBatch = Map<string, Array<{ resolve: (value: RemoteMediaSource | null) => void; reject: (error: unknown) => void }>>;
@@ -201,6 +220,7 @@ export class RemoteJournalRepository implements JournalRepository {
   private lastEtag?: string;
   private lastJournal?: CoupleJournal;
   private versions?: SyncVersions;
+  private lastCacheUserId?: string;
   private urlCache = new Map<string, { url: string; expiresAt: number }>();
   private pendingUrlBatch: MediaUrlBatch = new Map();
   private activeUrlBatches = new Set<MediaUrlBatch>();
@@ -217,6 +237,73 @@ export class RemoteJournalRepository implements JournalRepository {
     this.lastJournal = undefined;
     this.versions = undefined;
     this.clearMediaRequests();
+  }
+
+  private async snapshotCacheKey(): Promise<string | null> {
+    const session = await this.api.getSession?.().catch(() => null);
+    const userId = session?.user?.id ?? this.lastCacheUserId;
+    if (session?.user?.id) this.lastCacheUserId = session.user.id;
+    return userId ? `${SNAPSHOT_CACHE_KEY}:${userId}` : null;
+  }
+
+  private persistSnapshotCache(journal: CoupleJournal, versions: SyncVersions, etag?: string) {
+    void this.snapshotCacheKey()
+      .then((key) => {
+        if (!key) return;
+        const payload: PersistedSnapshotCache = {
+          etag,
+          journal,
+          versions: {
+            spaceId: versions.spaceId,
+            spaceVersion: versions.spaceVersion,
+            memoVersions: [...versions.memoVersions.entries()],
+            scheduleVersions: [...versions.scheduleVersions.entries()],
+            daylogVersions: [...versions.daylogVersions.entries()],
+          },
+        };
+        return this.storage.setItem(key, JSON.stringify(payload));
+      })
+      .catch(() => {});
+  }
+
+  async clearCache() {
+    await this.clearSnapshotCache();
+    this.lastCacheUserId = undefined;
+  }
+
+  private async clearSnapshotCache() {
+    try {
+      const key = await this.snapshotCacheKey();
+      if (key && this.storage.removeItem) {
+        await this.storage.removeItem(key);
+      }
+    } catch {
+      // Ignore cache clear failure
+    }
+  }
+
+  async loadCached(): Promise<CoupleJournal | null> {
+    try {
+      const key = await this.snapshotCacheKey();
+      if (!key) return null;
+      const raw = await this.storage.getItem(key);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as Partial<PersistedSnapshotCache>;
+      if (!parsed?.journal || !parsed?.versions?.spaceId) return null;
+      const versions: SyncVersions = {
+        spaceId: parsed.versions.spaceId,
+        spaceVersion: parsed.versions.spaceVersion ?? 1,
+        memoVersions: new Map(parsed.versions.memoVersions ?? []),
+        scheduleVersions: new Map(parsed.versions.scheduleVersions ?? []),
+        daylogVersions: new Map(parsed.versions.daylogVersions ?? []),
+      };
+      this.lastEtag = parsed.etag;
+      this.lastJournal = parsed.journal;
+      this.versions = versions;
+      return parsed.journal;
+    } catch {
+      return null;
+    }
   }
 
   private clearMediaRequests() {
@@ -278,6 +365,7 @@ export class RemoteJournalRepository implements JournalRepository {
     this.lastEtag = result.etag;
     this.lastJournal = mapped.journal;
     this.versions = mapped.versions;
+    this.persistSnapshotCache(mapped.journal, mapped.versions, result.etag);
     return mapped.journal;
   }
 
@@ -456,7 +544,7 @@ export class RemoteJournalRepository implements JournalRepository {
         const memo = next.memos[i];
         const before = prevMemos.get(memo.id);
         if (!before) {
-          const created = await this.api.createMemo(spaceId, memoToApiInput(memo));
+          const created = await this.api.createMemo(spaceId, { ...optionalUuid(memo.id), ...memoToApiInput(memo) });
           versions.memoVersions.set(created.id, created.version);
           next.memos[i] = apiMemoToLocal(created, memo);
           remoteMutated = true;
@@ -495,7 +583,7 @@ export class RemoteJournalRepository implements JournalRepository {
         const item = next.schedules[i];
         const before = prevSchedules.get(item.id);
         if (!before) {
-          const created = await this.api.createSchedule(spaceId, scheduleToApiInput(item));
+          const created = await this.api.createSchedule(spaceId, { ...optionalUuid(item.id), ...scheduleToApiInput(item) });
           versions.scheduleVersions.set(created.id, created.version);
           next.schedules[i] = { ...item, id: created.id };
           remoteMutated = true;
@@ -534,6 +622,7 @@ export class RemoteJournalRepository implements JournalRepository {
         const before = prevRecords.get(rec.id);
         if (!before) {
           const created = await this.api.createDaylog(spaceId, {
+            ...optionalUuid(rec.id),
             title: '',
             date: rec.date,
             note: rec.note,
@@ -588,7 +677,7 @@ export class RemoteJournalRepository implements JournalRepository {
           const comment = nextList[i];
           const before = prevById.get(comment.id);
           if (!before) {
-            const created = await this.api.createComment(spaceId, rec.id, comment.note);
+            const created = await this.api.createComment(spaceId, rec.id, comment.note, UUID_RE.test(comment.id) ? comment.id : undefined);
             nextList[i] = { ...comment, id: created.id };
             commentsChanged = true;
             remoteMutated = true;
@@ -625,6 +714,7 @@ export class RemoteJournalRepository implements JournalRepository {
     }
     this.lastJournal = next;
     this.versions = versions;
+    this.persistSnapshotCache(next, versions, this.lastEtag);
     // Keep original draft files available until the record and its attachments are saved.
     await Promise.allSettled(
       [...mediaIdMap]
@@ -642,6 +732,7 @@ export class RemoteJournalRepository implements JournalRepository {
     await this.api.acceptInvite(code);
     this.lastEtag = undefined;
     this.clearMediaRequests();
+    await this.clearSnapshotCache();
     return this.load();
   }
 

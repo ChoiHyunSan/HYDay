@@ -61,6 +61,7 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
     let alive = true;
     daytwoApi.setUnauthorizedHandler(() => {
       pushTokenRef.current = null;
+      void remoteJournalRepository.clearCache();
       remoteJournalRepository.reset();
       void clearHomeWidgets();
       setSession(null);
@@ -206,16 +207,23 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
     };
   }, [session, refresh]);
 
+  const lastReminderKeyRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (startupPending || loading || failed) return;
+    const events = data.anniversaryReminder ? upcoming(data.firstDay, today) : [];
+    const plans = data.schedules
+      .filter((item) => item.reminder && item.date >= today)
+      .map((item) => ({ id: item.id, title: item.title, date: item.date, time: item.allDay ? '09:00' : item.start }));
+    const reminderKey = JSON.stringify({ events, plans });
+    if (lastReminderKeyRef.current === reminderKey) return;
     let interactionTask: ReturnType<typeof InteractionManager.runAfterInteractions> | undefined;
     const timer = setTimeout(() => {
       const run = () => {
-        const events = data.anniversaryReminder ? upcoming(data.firstDay, today) : [];
-        const plans = data.schedules
-          .filter((item) => item.reminder && item.date >= today)
-          .map((item) => ({ id: item.id, title: item.title, date: item.date, time: item.allDay ? '09:00' : item.start }));
-        void scheduleReminders({ events, plans, dailyDiary: false }).catch(() => setProblem('알림을 설정할 수 없어요.'));
+        lastReminderKeyRef.current = reminderKey;
+        void scheduleReminders({ events, plans, dailyDiary: false }).catch(() => {
+          lastReminderKeyRef.current = undefined;
+          setProblem('알림을 설정할 수 없어요.');
+        });
       };
       if (Platform.OS === 'web') run();
       else interactionTask = InteractionManager.runAfterInteractions(run);
@@ -467,7 +475,9 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
       .finally(() => {
         void signOutGoogle();
         void clearHomeWidgets();
+        void remoteJournalRepository.clearCache();
         remoteJournalRepository.reset();
+        lastReminderKeyRef.current = undefined;
         setSession(null);
         setTab('home');
         setVisitedTabs({ home: true, calendar: false, memo: false, photos: false });

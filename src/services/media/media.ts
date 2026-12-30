@@ -75,6 +75,11 @@ export async function remoteSource(
   }
 }
 
+export function invalidateLocalSource(id: string, mime: string) {
+  void id;
+  void mime;
+}
+
 export function releaseSource(uri: string) {
   if (uri.startsWith('blob:')) URL.revokeObjectURL(uri);
 }

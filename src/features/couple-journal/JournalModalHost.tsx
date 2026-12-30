@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { reminderSupported, requestReminders } from '../../services/reminders/reminders';
 import type { DaylogEntry } from '../../shared/domain/model';
 import { AvatarDressing } from '../avatar/AvatarDressing';
@@ -30,7 +31,7 @@ export type Panel =
   | 'partnerInvite'
   | 'help';
 
-export function JournalModalHost({
+export const JournalModalHost = memo(function JournalModalHost({
   data,
   today,
   panel,
@@ -103,6 +104,10 @@ export function JournalModalHost({
   refreshing?: boolean;
   onRefresh?: () => void;
 }) {
+  if (!panel && !schedule && !viewing && !composing && !searchScope) {
+    return null;
+  }
+
   return (
     <>
       {panel === 'relationship' && (
@@ -317,4 +322,4 @@ export function JournalModalHost({
       )}
     </>
   );
-}
+});

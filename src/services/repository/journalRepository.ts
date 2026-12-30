@@ -6,6 +6,7 @@ import type { CoupleJournal } from '../../features/couple-journal/coupleJournal'
  */
 export interface JournalRepository {
   readonly mode: 'local' | 'remote';
+  loadCached?(): Promise<CoupleJournal | null>;
   load(): Promise<CoupleJournal>;
   save(journal: CoupleJournal): Promise<CoupleJournal | void>;
 }

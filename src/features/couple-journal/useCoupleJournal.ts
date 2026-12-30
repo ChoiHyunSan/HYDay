@@ -5,13 +5,29 @@ import { emptyCoupleJournal, type CoupleJournal } from './coupleJournal';
 
 const minRefreshDurationMs = 520;
 
+type PendingMutation = {
+  id: number;
+  mutate: (data: CoupleJournal) => CoupleJournal;
+};
+
+function replayPending(base: CoupleJournal, ops: readonly PendingMutation[]): CoupleJournal {
+  let state = base;
+  for (const op of ops) {
+    state = op.mutate(state);
+  }
+  return state;
+}
+
 export function useCoupleJournal(repository: JournalRepository = defaultJournalRepository, enabled = true) {
   const [data, setData] = useState(emptyCoupleJournal);
   const [loading, setLoading] = useState(enabled);
   const [initialLoadComplete, setInitialLoadComplete] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [failed, setFailed] = useState(false);
+  const committed = useRef(emptyCoupleJournal);
   const current = useRef(emptyCoupleJournal);
+  const pendingOps = useRef<PendingMutation[]>([]);
+  const nextOpId = useRef(1);
   const pending = useRef<Promise<void>>(Promise.resolve());
   const refreshingRef = useRef(false);
 
@@ -24,13 +40,35 @@ export function useCoupleJournal(repository: JournalRepository = defaultJournalR
     setFailed(false);
     try {
       const next = await repository.load();
-      current.current = next;
-      setData(next);
+      committed.current = next;
+      const view = replayPending(next, pendingOps.current);
+      current.current = view;
+      setData(view);
     } catch {
       setFailed(true);
     } finally {
       setLoading(false);
       setInitialLoadComplete(true);
+    }
+  }, [repository, enabled]);
+
+  const sync = useCallback(async () => {
+    if (!enabled || refreshingRef.current) return;
+    refreshingRef.current = true;
+    try {
+      await pending.current;
+      const next = await repository.load();
+      committed.current = next;
+      const view = replayPending(next, pendingOps.current);
+      if (view !== current.current) {
+        current.current = view;
+        setData(view);
+      }
+      setFailed(false);
+    } catch {
+      // Preserve currently rendered data on transient foreground sync error
+    } finally {
+      refreshingRef.current = false;
     }
   }, [repository, enabled]);
 
@@ -42,8 +80,12 @@ export function useCoupleJournal(repository: JournalRepository = defaultJournalR
     try {
       await pending.current;
       const next = await repository.load();
-      current.current = next;
-      setData(next);
+      committed.current = next;
+      const view = replayPending(next, pendingOps.current);
+      if (view !== current.current) {
+        current.current = view;
+        setData(view);
+      }
       setFailed(false);
     } catch {
       // Preserve currently rendered data on transient refresh error
@@ -59,17 +101,46 @@ export function useCoupleJournal(repository: JournalRepository = defaultJournalR
 
   useEffect(() => {
     if (!enabled) {
+      committed.current = emptyCoupleJournal;
       current.current = emptyCoupleJournal;
+      pendingOps.current = [];
       setData(emptyCoupleJournal);
       setLoading(false);
       setInitialLoadComplete(false);
       setFailed(false);
       return;
     }
-    void load();
-  }, [load, enabled]);
+
+    let alive = true;
+    const bootstrap = async () => {
+      if (repository.loadCached) {
+        const cached = await repository.loadCached().catch(() => null);
+        if (!alive) return;
+        if (cached) {
+          committed.current = cached;
+          current.current = cached;
+          setData(cached);
+          setLoading(false);
+          setFailed(false);
+          setInitialLoadComplete(true);
+          // Revalidate silently against server using cached ETag (304 on unchanged)
+          void sync();
+          return;
+        }
+      }
+      if (alive) {
+        await load();
+      }
+    };
+    void bootstrap();
+    return () => {
+      alive = false;
+    };
+  }, [repository, enabled, load, sync]);
 
   const replace = useCallback((next: CoupleJournal) => {
+    committed.current = next;
+    pendingOps.current = [];
     current.current = next;
     setData(next);
     setFailed(false);
@@ -77,26 +148,25 @@ export function useCoupleJournal(repository: JournalRepository = defaultJournalR
 
   const update = useCallback(
     (mutate: (data: CoupleJournal) => CoupleJournal) => {
-      // Apply optimistic state immediately on the calling tick (<16ms UI feedback)
-      const previous = current.current;
-      const next = mutate(previous);
-      current.current = next;
-      setData(next);
+      // Enqueue mutation and apply optimistically on the calling tick (<16ms UI feedback)
+      const op: PendingMutation = { id: nextOpId.current++, mutate };
+      pendingOps.current = [...pendingOps.current, op];
+      const optimistic = replayPending(committed.current, pendingOps.current);
+      current.current = optimistic;
+      setData(optimistic);
 
       const write = pending.current.then(async () => {
+        const target = op.mutate(committed.current);
         try {
-          const reconciled = await repository.save(next);
-          // Only apply server reconciliation if no newer optimistic update superseded `next`
-          if (reconciled && current.current === next && reconciled !== next) {
-            current.current = reconciled;
-            setData(reconciled);
+          const reconciled = await repository.save(target);
+          committed.current = reconciled ?? target;
+        } finally {
+          pendingOps.current = pendingOps.current.filter((item) => item.id !== op.id);
+          const nextView = replayPending(committed.current, pendingOps.current);
+          if (nextView !== current.current) {
+            current.current = nextView;
+            setData(nextView);
           }
-        } catch (err) {
-          if (current.current === next) {
-            current.current = previous;
-            setData(previous);
-          }
-          throw err;
         }
       });
       pending.current = write.catch(() => {});
@@ -104,22 +174,6 @@ export function useCoupleJournal(repository: JournalRepository = defaultJournalR
     },
     [repository],
   );
-
-  const sync = useCallback(async () => {
-    if (!enabled || refreshingRef.current) return;
-    refreshingRef.current = true;
-    try {
-      await pending.current;
-      const next = await repository.load();
-      current.current = next;
-      setData(next);
-      setFailed(false);
-    } catch {
-      // Preserve currently rendered data on transient foreground sync error
-    } finally {
-      refreshingRef.current = false;
-    }
-  }, [repository, enabled]);
 
   return { data, loading, initialLoadComplete, refreshing, failed, load, refresh, sync, replace, update, mode: repository.mode };
 }

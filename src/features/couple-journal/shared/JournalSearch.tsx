@@ -1,5 +1,5 @@
 import { Search, X } from 'lucide-react-native';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button, colors, fonts, IconButton, Sheet, touchTarget, ui } from '../../../shared/ui/ui';
 import { weekdayOf } from '../../../shared/domain/holidays';
@@ -38,16 +38,23 @@ export function JournalSearch({
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<number>();
   const categories = scope === 'calendar' ? ['나', '파트너', '함께', '기타'] : ['나', '파트너'];
-  const words = query.trim().toLocaleLowerCase('ko').split(/\s+/).filter(Boolean);
-  const matches = words.length
-    ? items.filter(
-        (item) =>
-          (filter === undefined || item.category === filter) &&
-          words.every((word) =>
-            [item.title, item.note, item.location].some((value) => value?.toLocaleLowerCase('ko').includes(word)),
-          ),
-      )
-    : [];
+  const words = useMemo(
+    () => query.trim().toLocaleLowerCase('ko').split(/\s+/).filter(Boolean),
+    [query],
+  );
+  const matches = useMemo(
+    () =>
+      words.length
+        ? items.filter(
+            (item) =>
+              (filter === undefined || item.category === filter) &&
+              words.every((word) =>
+                [item.title, item.note, item.location].some((value) => value?.toLocaleLowerCase('ko').includes(word)),
+              ),
+          )
+        : [],
+    [words, items, filter],
+  );
 
   function remember(term: string) {
     const clean = term.trim();

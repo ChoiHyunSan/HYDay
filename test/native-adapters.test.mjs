@@ -192,6 +192,12 @@ test('native media keeps local files, rejects oversized picks, and forwards auth
   const cachedHit = await media.remoteSource(source, 'stream-1', 'image/jpeg');
   assert.equal(downloadCalls, 4);
   assert.equal(cachedHit.uri, concurrent[0].uri);
+  // OS cache eviction recovery via invalidateLocalSource evicts memory + disk cache and re-downloads cleanly
+  media.invalidateLocalSource('stream-1', 'image/jpeg');
+  await assert.rejects(media.localSource('stream-1', 'image/jpeg'), /파일을 찾을 수 없어요/);
+  const recovered = await media.remoteSource(source, 'stream-1', 'image/jpeg');
+  assert.equal(downloadCalls, 5);
+  assert.equal(recovered.uri, concurrent[0].uri);
   downloadMode = 'empty';
   assert.deepEqual(await media.remoteSource(source, 'stream-empty', 'image/jpeg'), source);
   downloadMode = 'throw';

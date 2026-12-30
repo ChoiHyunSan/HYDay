@@ -202,6 +202,7 @@ function DraggableItem({
   children: ReactNode;
 }) {
   const reducedMotion = useReducedMotion();
+  const useNative = Platform.OS !== 'web';
   const translate = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
   const scale = useRef(new Animated.Value(1)).current;
   const wobble = useRef(new Animated.Value(0)).current;
@@ -222,19 +223,19 @@ function DraggableItem({
           toValue: dir,
           duration,
           easing: Easing.inOut(Easing.sin),
-          useNativeDriver: false,
+          useNativeDriver: useNative,
         }),
         Animated.timing(wobble, {
           toValue: -dir,
           duration: duration * 2,
           easing: Easing.inOut(Easing.sin),
-          useNativeDriver: false,
+          useNativeDriver: useNative,
         }),
         Animated.timing(wobble, {
           toValue: 0,
           duration,
           easing: Easing.inOut(Easing.sin),
-          useNativeDriver: false,
+          useNativeDriver: useNative,
         }),
       ]),
     );
@@ -243,7 +244,7 @@ function DraggableItem({
       loop.stop();
       wobble.setValue(0);
     };
-  }, [index, isDragging, reducedMotion, wobble]);
+  }, [index, isDragging, reducedMotion, useNative, wobble]);
 
   const wobbleRotate = wobble.interpolate({
     inputRange: [-1, 1],
@@ -261,7 +262,7 @@ function DraggableItem({
         onShouldBlockNativeResponder: () => true,
         onPanResponderGrant: () => {
           callbacks.current.onStart();
-          Animated.spring(scale, { toValue: 1.03, speed: 32, bounciness: 0, useNativeDriver: false }).start();
+          Animated.spring(scale, { toValue: 1.03, speed: 32, bounciness: 0, useNativeDriver: useNative }).start();
         },
         onPanResponderMove: (_, { dx, dy }) => {
           translate.setValue({ x: dx, y: dy });
@@ -282,7 +283,7 @@ function DraggableItem({
           callbacks.current.onEnd();
         },
       }),
-    [scale, translate],
+    [scale, translate, useNative],
   );
 
   return (
