@@ -12,6 +12,95 @@ const indexName = (index: PersonIndex) => (index === 0 ? '파트너' : '나');
 const EMPTY_COMMENTS: PhotoComment[] = [];
 const HOME_FEED_PAGE_SIZE = 8;
 
+export function HomeFeedHeader({
+  hasEntries,
+  randomOrder,
+  sortMenu,
+  feedback,
+  error,
+  onClearFeedback,
+  onClearError,
+  onToggleSortMenu,
+  onAddRecord,
+}: {
+  hasEntries: boolean;
+  randomOrder?: string[];
+  sortMenu: boolean;
+  feedback: string;
+  error: string;
+  onClearFeedback: () => void;
+  onClearError: () => void;
+  onToggleSortMenu: (anchor?: PopoverAnchorRect) => void;
+  onAddRecord: () => void;
+}) {
+  const sortTriggerRef = useRef<View>(null);
+
+  function handleToggleSortMenu() {
+    if (sortMenu) {
+      onToggleSortMenu();
+      return;
+    }
+    const node = sortTriggerRef.current;
+    if (node && typeof node.measureInWindow === 'function') {
+      node.measureInWindow((x, y, width, height) => {
+        onToggleSortMenu(width > 0 || height > 0 ? { x, y, width, height } : undefined);
+      });
+    } else {
+      onToggleSortMenu();
+    }
+  }
+
+  return (
+    <View style={styles.feed}>
+      {hasEntries && (
+        <View style={styles.link}>
+          <View ref={sortTriggerRef} collapsable={false}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="데이로그 정렬"
+              accessibilityState={{ expanded: sortMenu }}
+              onPress={handleToggleSortMenu}
+              style={styles.sortButton}
+            >
+              <View style={styles.sortIcon}>
+                <ChevronDown size={14} color={colors.active} />
+              </View>
+              <Text style={styles.sortLabel}>{randomOrder ? '랜덤순' : '최신순'}</Text>
+            </Pressable>
+          </View>
+          <View style={ui.grow} />
+          <IconButton label="기록 추가" icon={Plus} onPress={onAddRecord} />
+        </View>
+      )}
+      {!!feedback && (
+        <Pressable accessibilityRole="button" onPress={onClearFeedback} style={styles.noticeWrap}>
+          <Notice text={feedback} />
+        </Pressable>
+      )}
+      {!!error && (
+        <Pressable accessibilityRole="button" onPress={onClearError} style={styles.noticeWrap}>
+          <Notice text={error} error />
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+export function HomeFeedEmpty({ onAddRecord }: { onAddRecord: () => void }) {
+  return (
+    <View style={styles.empty}>
+      <Text style={styles.emptyHint}>오늘 함께한 순간을 사진으로 남겨요</Text>
+      <Pressable
+        accessibilityRole="button"
+        onPress={onAddRecord}
+        style={({ pressed }) => [styles.firstRecordTarget, pressed && ui.dim]}
+      >
+        <Text style={styles.firstRecord}>첫 데이로그 남기기</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export type PopoverAnchorRect = {
   x: number;
   y: number;

@@ -283,9 +283,27 @@ export class RemoteJournalRepository implements JournalRepository {
 
   private async uploadLocalMedia(spaceId: string, localId: string, mime: string): Promise<string> {
     const bytes = await this.mediaAdapter.readAsset(localId, mime);
-    const { mediaId, uploadUrl } = await this.api.requestMediaUploadUrl(spaceId, mime, bytes.byteLength);
-    await this.api.uploadMediaBinary(uploadUrl, bytes, mime);
-    await this.api.completeMediaUpload(spaceId, mediaId);
+    let mediaId: string;
+    if (typeof this.api.uploadMediaDirect === 'function') {
+      try {
+        const direct = await this.api.uploadMediaDirect(spaceId, bytes, mime);
+        mediaId = direct.mediaId;
+      } catch (err) {
+        if (err instanceof ApiError && (err.status === 404 || err.status === 405)) {
+          const { mediaId: fallbackId, uploadUrl } = await this.api.requestMediaUploadUrl(spaceId, mime, bytes.byteLength);
+          await this.api.uploadMediaBinary(uploadUrl, bytes, mime);
+          await this.api.completeMediaUpload(spaceId, fallbackId);
+          mediaId = fallbackId;
+        } else {
+          throw err;
+        }
+      }
+    } else {
+      const { mediaId: fallbackId, uploadUrl } = await this.api.requestMediaUploadUrl(spaceId, mime, bytes.byteLength);
+      await this.api.uploadMediaBinary(uploadUrl, bytes, mime);
+      await this.api.completeMediaUpload(spaceId, fallbackId);
+      mediaId = fallbackId;
+    }
     if (mediaId !== localId) {
       await this.mediaAdapter.writeAsset(bytes, mediaId, mime);
     }
@@ -315,6 +333,7 @@ export class RemoteJournalRepository implements JournalRepository {
       media: { ...nextInput.media },
     };
 
+    this.api.consumeLastSpaceVersion?.();
     let remoteMutated = false;
     const mediaIdMap = new Map<string, string>();
 
@@ -595,7 +614,15 @@ export class RemoteJournalRepository implements JournalRepository {
     }
 
     await this.savePrefs(extractLocalPrefs(next));
-    if (remoteMutated) this.lastEtag = undefined;
+    if (remoteMutated) {
+      const serverSpaceVersion = this.api.consumeLastSpaceVersion?.();
+      if (serverSpaceVersion !== undefined) {
+        versions.spaceVersion = serverSpaceVersion;
+        this.lastEtag = `W/"space-${spaceId}-v${serverSpaceVersion}"`;
+      } else {
+        this.lastEtag = undefined;
+      }
+    }
     this.lastJournal = next;
     this.versions = versions;
     // Keep original draft files available until the record and its attachments are saved.

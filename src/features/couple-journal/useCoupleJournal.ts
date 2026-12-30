@@ -75,27 +75,35 @@ export function useCoupleJournal(repository: JournalRepository = defaultJournalR
     setFailed(false);
   }, []);
 
-  function update(mutate: (data: CoupleJournal) => CoupleJournal) {
-    const write = pending.current.then(async () => {
+  const update = useCallback(
+    (mutate: (data: CoupleJournal) => CoupleJournal) => {
+      // Apply optimistic state immediately on the calling tick (<16ms UI feedback)
       const previous = current.current;
       const next = mutate(previous);
       current.current = next;
       setData(next);
-      try {
-        const reconciled = await repository.save(next);
-        if (reconciled) {
-          current.current = reconciled;
-          setData(reconciled);
+
+      const write = pending.current.then(async () => {
+        try {
+          const reconciled = await repository.save(next);
+          // Only apply server reconciliation if no newer optimistic update superseded `next`
+          if (reconciled && current.current === next && reconciled !== next) {
+            current.current = reconciled;
+            setData(reconciled);
+          }
+        } catch (err) {
+          if (current.current === next) {
+            current.current = previous;
+            setData(previous);
+          }
+          throw err;
         }
-      } catch (err) {
-        current.current = previous;
-        setData(previous);
-        throw err;
-      }
-    });
-    pending.current = write.catch(() => {});
-    return write;
-  }
+      });
+      pending.current = write.catch(() => {});
+      return write;
+    },
+    [repository],
+  );
 
   const sync = useCallback(async () => {
     if (!enabled || refreshingRef.current) return;

@@ -1,10 +1,14 @@
 import { Check, Pencil, Trash2, X } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { DaylogEntry } from '../../../shared/domain/model';
+import { PullToRefresh } from '../../../shared/ui/PullToRefresh';
 import { Button, colors, fonts, IconButton, Notice, Sheet, ui } from '../../../shared/ui/ui';
 import { symbolPalette, type PersonIndex, type PhotoComment, type SymbolColors } from '../coupleJournal';
 import { DaylogFeedCard } from './DaylogFeedCard';
+
+const EMPTY_COMMENTS: PhotoComment[] = [];
+const detailKeyExtractor = (entry: DaylogEntry) => entry.id;
 
 export function CommentsSheet({
   entryId,
@@ -45,33 +49,31 @@ export function CommentsSheet({
   const myName = names[active] || (active === 0 ? '파트너' : '나');
 
   async function sendComment() {
-    if (!note.trim() || busy) return;
-    setBusy(true);
+    const text = note.trim();
+    if (!text || busy) return;
+    const prevEditing = editingComment;
     setError('');
+    setEditingComment(undefined);
+    setNote('');
     try {
-      await saveComment(entryId, note.trim(), editingComment?.id);
-      setEditingComment(undefined);
-      setNote('');
+      await saveComment(entryId, text, prevEditing?.id);
     } catch {
+      setNote(text);
+      setEditingComment(prevEditing);
       setError('댓글을 저장할 수 없어요.');
-    } finally {
-      setBusy(false);
     }
   }
 
   async function removeComment(commentId: string) {
     if (busy) return;
-    setBusy(true);
+    if (editingComment?.id === commentId) {
+      setEditingComment(undefined);
+      setNote('');
+    }
     try {
       await deleteComment(entryId, commentId);
-      if (editingComment?.id === commentId) {
-        setEditingComment(undefined);
-        setNote('');
-      }
     } catch {
       setError('댓글을 삭제할 수 없어요.');
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -239,7 +241,7 @@ export function PhotoDetail({
   onRefresh?: () => void;
 }) {
   const startIndex = Math.max(0, entries.findIndex((item) => item.id === initialId));
-  const orderedFeed = entries.slice(startIndex);
+  const orderedFeed = useMemo(() => entries.slice(startIndex), [entries, startIndex]);
   const [commentsEntryId, setCommentsEntryId] = useState<string | undefined>(startReply ? initialId : undefined);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
@@ -259,6 +261,52 @@ export function PhotoDetail({
     }
   }
 
+  const listHeader = useMemo(
+    () =>
+      feedback || (error && !commentsEntryId) ? (
+        <>
+          {!!feedback && (
+            <View style={styles.feedbackWrap}>
+              <Notice text={feedback} />
+            </View>
+          )}
+          {!!error && !commentsEntryId && (
+            <View style={styles.feedbackWrap}>
+              <Notice text={error} error />
+            </View>
+          )}
+        </>
+      ) : null,
+    [feedback, error, commentsEntryId],
+  );
+
+  const renderFeedItem = useCallback(
+    ({ item: entry, index: idx }: { item: DaylogEntry; index: number }) => {
+      const authorIndex = authors[entry.id] ?? 0;
+      const authorName = names[authorIndex] || (authorIndex === 0 ? '파트너' : '나');
+      const tone = symbolPalette[symbolColors[authorIndex]] ?? symbolPalette[0];
+      return (
+        <DaylogFeedCard
+          entry={entry}
+          media={media}
+          authorIndex={authorIndex}
+          authorName={authorName}
+          tone={tone}
+          symbolColors={symbolColors}
+          comments={commentsMap[entry.id] ?? EMPTY_COMMENTS}
+          names={names}
+          active={active}
+          initialIndex={idx === 0 ? initialIndex : 0}
+          onOpenComments={setCommentsEntryId}
+          onEditEntry={edit}
+          onDeleteEntry={setDeletingEntry}
+          onFeedback={setFeedback}
+        />
+      );
+    },
+    [authors, names, symbolColors, media, commentsMap, active, initialIndex, edit],
+  );
+
   return (
     <>
       <Sheet
@@ -266,45 +314,26 @@ export function PhotoDetail({
         close={close}
         fullHeight
         plainHeader
-        refreshing={refreshing}
-        onRefresh={onRefresh}
-        contentStyle={styles.recordContent}
+        scroll={false}
         locked={busy}
       >
-        {!!feedback && (
-          <View style={styles.feedbackWrap}>
-            <Notice text={feedback} />
-          </View>
-        )}
-        {!!error && !commentsEntryId && (
-          <View style={styles.feedbackWrap}>
-            <Notice text={error} error />
-          </View>
-        )}
-        {orderedFeed.map((entry, idx) => {
-          const authorIndex = authors[entry.id] ?? 0;
-          const authorName = names[authorIndex] || (authorIndex === 0 ? '파트너' : '나');
-          const tone = symbolPalette[symbolColors[authorIndex]] ?? symbolPalette[0];
-          return (
-            <DaylogFeedCard
-              key={entry.id}
-              entry={entry}
-              media={media}
-              authorIndex={authorIndex}
-              authorName={authorName}
-              tone={tone}
-              symbolColors={symbolColors}
-              comments={commentsMap[entry.id] ?? []}
-              names={names}
-              active={active}
-              initialIndex={idx === 0 ? initialIndex : 0}
-              onOpenComments={setCommentsEntryId}
-              onEditEntry={(target, pos) => edit(target, pos)}
-              onDeleteEntry={(target) => setDeletingEntry(target)}
-              onFeedback={setFeedback}
+        <PullToRefresh refreshing={refreshing} onRefresh={onRefresh} enabled={Boolean(onRefresh) && !busy}>
+          {({ onScroll, scrollProps }) => (
+            <FlatList
+              data={orderedFeed}
+              keyExtractor={detailKeyExtractor}
+              renderItem={renderFeedItem}
+              ListHeaderComponent={listHeader}
+              initialNumToRender={3}
+              maxToRenderPerBatch={2}
+              windowSize={5}
+              contentContainerStyle={styles.recordContent}
+              keyboardShouldPersistTaps="always"
+              {...scrollProps}
+              onScroll={onScroll}
             />
-          );
-        })}
+          )}
+        </PullToRefresh>
       </Sheet>
 
       {!!commentsEntryId && (

@@ -59,9 +59,11 @@ function NativePhotoPager({
       directionalLockEnabled
       contentOffset={initialOffset}
       showsHorizontalScrollIndicator={false}
-      scrollEventThrottle={32}
+      scrollEventThrottle={64}
       onScroll={({ nativeEvent }) => {
-        onPage(Math.min(ids.length - 1, Math.max(0, Math.round(nativeEvent.contentOffset.x / width))));
+        if (width <= 0) return;
+        const next = Math.min(ids.length - 1, Math.max(0, Math.round(nativeEvent.contentOffset.x / width)));
+        if (next !== position) onPage(next);
       }}
     >
       {ids.map((id, index) => (

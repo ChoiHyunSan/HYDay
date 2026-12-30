@@ -19,6 +19,7 @@ export function PhotoComposer({
   save,
   erase,
   close,
+  onBackgroundError,
 }: {
   entry?: DaylogEntry;
   today: string;
@@ -26,6 +27,7 @@ export function PhotoComposer({
   save: (entry: DaylogEntry, files: Record<string, string>) => Promise<void>;
   erase: () => Promise<void>;
   close: () => void;
+  onBackgroundError?: (message: string) => void;
 }) {
   const { width } = useLayout();
   const previewWidth = Math.min(240, Math.max(160, Math.floor((width - 40) * 0.72)));
@@ -128,30 +130,47 @@ export function PhotoComposer({
       setError('내용을 쓰거나 사진을 추가해 주세요.');
       return;
     }
+    if (remove) {
+      writing.current = true;
+      void erase().catch(() => {
+        onBackgroundError?.('기록을 삭제할 수 없어요.');
+      });
+      void Promise.allSettled(Object.entries(files).map(([id, mime]) => removeAsset(id, mime)));
+      close();
+      return;
+    }
+
+    const cleanNote = note.trim();
+    const keptFiles = Object.fromEntries(Object.entries(files).filter(([id]) => ids.includes(id)));
+    const discardedFiles = Object.entries(files).filter(([id]) => !ids.includes(id));
+    const nextEntry: DaylogEntry = {
+      ...(entry ?? makeDaylogDraft(fieldDate)),
+      id: entry?.id ?? randomUUID(),
+      version: (entry?.version ?? 0) + 1,
+      note: cleanNote,
+      location: location.trim(),
+      media: ids,
+    };
+
+    // Text/location-only edits or text-only posts close immediately (<16ms) while syncing in background
+    if (Object.keys(keptFiles).length === 0) {
+      writing.current = true;
+      void save(nextEntry, keptFiles).catch(() => {
+        onBackgroundError?.('기록을 저장할 수 없어요.');
+      });
+      if (discardedFiles.length) {
+        void Promise.allSettled(discardedFiles.map(([id, mime]) => removeAsset(id, mime)));
+      }
+      close();
+      return;
+    }
+
     writing.current = true;
     setBusy(true);
     try {
-      if (remove) {
-        await erase();
-        await discard();
-      } else {
-        const cleanNote = note.trim();
-        await save(
-          {
-            ...(entry ?? makeDaylogDraft(fieldDate)),
-            id: entry?.id ?? randomUUID(),
-            version: (entry?.version ?? 0) + 1,
-            note: cleanNote,
-            location: location.trim(),
-            media: ids,
-          },
-          Object.fromEntries(Object.entries(files).filter(([id]) => ids.includes(id))),
-        );
-        await Promise.allSettled(
-          Object.entries(files).filter(([id]) => !ids.includes(id)).map(([id, mime]) => removeAsset(id, mime)),
-        );
-        close();
-      }
+      await save(nextEntry, keptFiles);
+      await Promise.allSettled(discardedFiles.map(([id, mime]) => removeAsset(id, mime)));
+      close();
     } catch {
       setError('기록을 저장할 수 없어요.');
     } finally {
@@ -174,7 +193,11 @@ export function PhotoComposer({
           {!!error && <Notice text={error} error />}
           <View style={styles.centerActions}>
             <View style={styles.upload}>
-              <Button title={entry ? '저장' : '업로드'} disabled={busy} onPress={() => void submit()} />
+              <Button
+                title={busy ? (entry ? '저장 중...' : '업로드 중...') : entry ? '저장' : '업로드'}
+                disabled={busy}
+                onPress={() => void submit()}
+              />
             </View>
           </View>
         </View>

@@ -1,21 +1,28 @@
 import {
   ArrowLeftRight, Calendar, Check, ChevronRight, EyeOff, HelpCircle, LayoutGrid, List, LogOut, Minus, PenTool, Plus, Share2, SquarePen, Type, User,
 } from 'lucide-react-native';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import type { DaylogEntry } from '../../../shared/domain/model';
 import { PullToRefresh } from '../../../shared/ui/PullToRefresh';
 import { colors, fonts, touchTarget, ui } from '../../../shared/ui/ui';
 import {
-  widgetFontSizeSteps, widgetHeights, widgetVerticalGap,
-  type CoupleJournal, type MemoNote, type PersonIndex, type SymbolColors, type WidgetFontSizeOffset, type WidgetSize,
+  symbolPalette, widgetFontSizeSteps, widgetHeights, widgetVerticalGap,
+  type CoupleJournal, type MemoNote, type PersonIndex, type PhotoComment, type SymbolColors, type WidgetFontSizeOffset, type WidgetSize,
 } from '../coupleJournal';
 import { CouplePair } from './CouplePair';
+import { DaylogFeedCard } from '../daylog/DaylogFeedCard';
+import { CommentsSheet, DeleteEntryModal } from '../daylog/PhotoDetail';
 import { DraggableWidgetGrid } from '../memos/DraggableWidgetGrid';
-import { HomeFeed, type PopoverAnchorRect } from './HomeFeed';
+import { HomeFeed, HomeFeedEmpty, HomeFeedHeader, type PopoverAnchorRect } from './HomeFeed';
 import { MemoCard, type WidgetEditMode } from '../memos/MemoCard';
 import { MenuOption, popoverStyles } from '../shared/MenuOption';
+
+const EMPTY_FEED: DaylogEntry[] = [];
+const EMPTY_COMMENTS: PhotoComment[] = [];
+const homeFeedKeyExtractor = (item: DaylogEntry) => item.id;
+const personFallbackName = (index: PersonIndex) => (index === 0 ? '파트너' : '나');
 
 const widgetFontLabels: Record<WidgetFontSizeOffset, string> = {
   [-2]: '아주 작게 (-2)',
@@ -303,24 +310,51 @@ export const HomeScreen = memo(function HomeScreen({
   onDeleteComment: (entryId: string, id: string) => Promise<void>;
 }) {
   const scrollRef = useRef<ScrollView>(null);
+  const listRef = useRef<FlatList<DaylogEntry>>(null);
   const lastDragEndRef = useRef(0);
-  const lastLoadMoreRef = useRef(0);
-  const [loadMoreTick, setLoadMoreTick] = useState(0);
+  const [commentsEntryId, setCommentsEntryId] = useState<string>();
+  const [deletingEntry, setDeletingEntry] = useState<DaylogEntry>();
+  const [feedback, setFeedback] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (scrollTopTick > 0) scrollRef.current?.scrollTo({ y: 0, animated: true });
+    if (scrollTopTick > 0) {
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+      listRef.current?.scrollToOffset({ offset: 0, animated: true });
+    }
   }, [scrollTopTick]);
 
-  function handleDragState(active: boolean) {
-    if (!active) lastDragEndRef.current = Date.now();
-    onSetHomeDragging(active);
-  }
+  const handleDragState = useCallback(
+    (active: boolean) => {
+      if (!active) lastDragEndRef.current = Date.now();
+      onSetHomeDragging(active);
+    },
+    [onSetHomeDragging],
+  );
 
-  function handleBackgroundDismiss() {
+  const handleBackgroundDismiss = useCallback(() => {
     if (homeEditMode && !homeDragging && Date.now() - lastDragEndRef.current > 220) {
       onSetHomeEditMode(null);
     }
-  }
+  }, [homeEditMode, homeDragging, onSetHomeEditMode]);
+
+  const confirmEraseEntry = useCallback(async () => {
+    if (!deletingEntry || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await onEraseRecord(deletingEntry);
+      setDeletingEntry(undefined);
+    } catch {
+      setError('게시물을 삭제할 수 없어요.');
+    } finally {
+      setBusy(false);
+    }
+  }, [deletingEntry, busy, onEraseRecord]);
+
+  const clearFeedback = useCallback(() => setFeedback(''), []);
+  const clearError = useCallback(() => setError(''), []);
 
   const twoWidgetCols = pinnedMemos.length > 0 && width >= 330;
   const { leftWidgets, rightWidgets } = useMemo(
@@ -331,37 +365,219 @@ export const HomeScreen = memo(function HomeScreen({
     [pinnedMemos, twoWidgetCols],
   );
 
-  const renderHomeWidget = (memo: MemoNote) => (
-    <MemoCard
-      key={`${memo.id}-${memo.size}-${homeEditMode ?? 'view'}`}
-      memo={memo}
-      context="home"
-      editMode={homeEditMode}
-      fontOffset={widgetFontOffset}
-      onOpen={() => onOpenMemoEditor(memo)}
-      onToggleItem={(itemId) => onToggleMemoItem(memo.id, itemId)}
-      onResize={(nextSize) => onSetMemoSize(memo.id, nextSize)}
-      onResizeStateChange={handleDragState}
-      onDelete={() => onToggleMemoPin(memo.id)}
-      onLongPress={() => onSetHomeEditMode('edit')}
-    />
+  const renderHomeWidget = useCallback(
+    (memo: MemoNote) => (
+      <MemoCard
+        key={`${memo.id}-${memo.size}-${homeEditMode ?? 'view'}`}
+        memo={memo}
+        context="home"
+        editMode={homeEditMode}
+        fontOffset={widgetFontOffset}
+        onOpen={() => onOpenMemoEditor(memo)}
+        onToggleItem={(itemId) => onToggleMemoItem(memo.id, itemId)}
+        onResize={(nextSize) => onSetMemoSize(memo.id, nextSize)}
+        onResizeStateChange={handleDragState}
+        onDelete={() => onToggleMemoPin(memo.id)}
+        onLongPress={() => onSetHomeEditMode('edit')}
+      />
+    ),
+    [homeEditMode, widgetFontOffset, onOpenMemoEditor, onToggleMemoItem, onSetMemoSize, handleDragState, onToggleMemoPin, onSetHomeEditMode],
   );
 
-  const quickMemoButton = (
+  const quickMemoButton = useMemo(
+    () => (
+      <Pressable
+        accessibilityRole="button"
+        onPress={onCreateMemo}
+        style={({ pressed }) => [styles.memoButton, pressed && ui.pressed]}
+      >
+        <SquarePen size={14} color={colors.ink} strokeWidth={1.8} />
+        <Text
+          numberOfLines={1}
+          ellipsizeMode="tail"
+          style={[styles.memoButtonText, { fontSize: Math.min(17.5, Math.max(12, 14.5 + widgetFontOffset)) }]}
+        >
+          빠른 메모
+        </Text>
+      </Pressable>
+    ),
+    [onCreateMemo, widgetFontOffset],
+  );
+
+  const ddaySection = (
     <Pressable
       accessibilityRole="button"
-      onPress={onCreateMemo}
-      style={({ pressed }) => [styles.memoButton, pressed && ui.pressed]}
+      accessibilityLabel="함께한 날 편집"
+      onPress={homeEditMode ? handleBackgroundDismiss : onOpenRelationship}
+      style={({ pressed }) => [styles.dday, lowLandscape && styles.ddayLandscape, pressed && ui.pressed]}
     >
-      <SquarePen size={14} color={colors.ink} strokeWidth={1.8} />
-      <Text
-        numberOfLines={1}
-        ellipsizeMode="tail"
-        style={[styles.memoButtonText, { fontSize: Math.min(17.5, Math.max(12, 14.5 + widgetFontOffset)) }]}
-      >
-        빠른 메모
+      <Text numberOfLines={1} ellipsizeMode="tail" style={styles.coupleName}>
+        {data.name || '우리의 디데이'}
       </Text>
+      <Text style={[styles.count, lowLandscape && styles.countLandscape]}>
+        {data.firstDay ? (
+          elapsed >= 0 ? (
+            <>
+              <Text style={styles.numeral}>{elapsed + Number(data.includeFirstDay)}</Text>일째
+            </>
+          ) : (
+            `D−${Math.abs(elapsed)}`
+          )
+        ) : (
+          '만난 날 정하기'
+        )}
+      </Text>
+      {!!data.firstDay && <Text style={styles.firstDay}>{data.firstDay.replaceAll('-', '.')}</Text>}
     </Pressable>
+  );
+
+  const heroAndWidgets = (
+    <View style={columns ? ui.grow : undefined}>
+      <View style={[styles.heroStageSection, !columns && styles.heroStageFullBleed]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="아바타 꾸미기"
+          onPress={homeEditMode ? handleBackgroundDismiss : onOpenWardrobe}
+          style={({ pressed }) => pressed && ui.dim}
+        >
+          <CouplePair data={data} fullBleed inColumn={columns} />
+        </Pressable>
+
+        <View pointerEvents="box-none" style={[styles.homeQuoteWrap, lowLandscape && styles.homeQuoteWrapCompact]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="말풍선 한마디 편집"
+            onPress={homeEditMode ? handleBackgroundDismiss : onOpenBubble}
+            style={({ pressed }) => [styles.homeQuote, lowLandscape && styles.homeQuoteCompact, pressed && ui.pressed]}
+          >
+            <Text numberOfLines={1} ellipsizeMode="tail" style={styles.quoteText}>
+              {activeBubble}
+            </Text>
+            <View
+              pointerEvents="none"
+              testID={`quote-tail-${bubbleTailSide}`}
+              style={[styles.quoteTailWrap, bubbleTailSide === 'left' ? styles.quoteTailLeft : styles.quoteTailRight]}
+            >
+              <Svg width={14} height={8} viewBox="0 0 14 8" accessible={false}>
+                <Path d="M 1 0 L 7 7 L 13 0 Z" fill={colors.white} />
+                <Path d="M 1 0 L 7 7 L 13 0" stroke={colors.ink} strokeWidth={1.3} fill="none" strokeLinejoin="round" />
+              </Svg>
+            </View>
+          </Pressable>
+        </View>
+      </View>
+
+      {homeEditMode === 'edit' && pinnedMemos.length > 0 ? (
+        <View style={styles.widgetWrap}>
+          <DraggableWidgetGrid
+            items={pinnedMemos}
+            twoColumns={twoWidgetCols}
+            topLeftSlot={quickMemoButton}
+            renderCard={(memo) => renderHomeWidget(memo)}
+            onDrop={onDropReorderMemo}
+            onDragStateChange={handleDragState}
+          />
+        </View>
+      ) : twoWidgetCols ? (
+        <View style={styles.widgetGrid}>
+          <View style={styles.widgetCol}>
+            {quickMemoButton}
+            {leftWidgets.map(renderHomeWidget)}
+          </View>
+          <View style={styles.widgetCol}>{rightWidgets.map(renderHomeWidget)}</View>
+        </View>
+      ) : (
+        <View style={styles.widgetSingle}>
+          {quickMemoButton}
+          {pinnedMemos.map(renderHomeWidget)}
+        </View>
+      )}
+
+      {!pinnedMemos.length && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={onOpenMemoBoard}
+          style={({ pressed }) => [styles.openBoardLink, pressed && ui.pressed]}
+        >
+          <Text style={styles.openBoardLinkText}>메모 · 체크리스트 전체 보기</Text>
+          <ChevronRight size={15} color={colors.muted} />
+        </Pressable>
+      )}
+    </View>
+  );
+
+  const portraitListHeader = useMemo(
+    () => (
+      <View style={styles.portraitHeaderWrap}>
+        {!!homeEditMode && (
+          <Pressable
+            accessible={false}
+            onPress={handleBackgroundDismiss}
+            style={StyleSheet.absoluteFill}
+          />
+        )}
+        {ddaySection}
+        <View style={styles.portraitPageHeader}>
+          {heroAndWidgets}
+          {showFeed && (
+            <HomeFeedHeader
+              hasEntries={feed.length > 0}
+              randomOrder={randomOrder}
+              sortMenu={sortMenu}
+              feedback={feedback}
+              error={error}
+              onClearFeedback={clearFeedback}
+              onClearError={clearError}
+              onToggleSortMenu={onToggleSortMenu}
+              onAddRecord={onAddRecord}
+            />
+          )}
+        </View>
+      </View>
+    ),
+    // Keep header element identity stable unless actual header content changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      homeEditMode, handleBackgroundDismiss, data.name, data.firstDay, data.includeFirstDay, elapsed, lowLandscape,
+      onOpenRelationship, data.outfitSets, columns, onOpenWardrobe, activeBubble, bubbleTailSide,
+      onOpenBubble, pinnedMemos, twoWidgetCols, quickMemoButton, renderHomeWidget, onDropReorderMemo, handleDragState,
+      leftWidgets, rightWidgets, onOpenMemoBoard, showFeed, feed.length, randomOrder, sortMenu, feedback, error,
+      clearFeedback, clearError, onToggleSortMenu, onAddRecord,
+    ],
+  );
+
+  const portraitListEmpty = useMemo(
+    () => (showFeed ? <HomeFeedEmpty onAddRecord={onAddRecord} /> : null),
+    [showFeed, onAddRecord],
+  );
+
+  const renderPortraitFeedItem = useCallback(
+    ({ item: recent }: { item: DaylogEntry }) => {
+      const authorIndex = data.authors[recent.id] ?? 0;
+      const authorName = data.names[authorIndex] || personFallbackName(authorIndex);
+      const tone = symbolPalette[symbolColors[authorIndex]] ?? symbolPalette[0];
+      return (
+        <View testID="home-daylog">
+          <DaylogFeedCard
+            entry={recent}
+            media={data.media}
+            authorIndex={authorIndex}
+            authorName={authorName}
+            tone={tone}
+            symbolColors={symbolColors}
+            comments={data.comments[recent.id] ?? EMPTY_COMMENTS}
+            names={data.names}
+            active={data.active}
+            initialIndex={0}
+            onOpenComments={setCommentsEntryId}
+            onEditEntry={onEditRecord}
+            onDeleteEntry={setDeletingEntry}
+            onFeedback={setFeedback}
+          />
+        </View>
+      );
+    },
+    [data.authors, data.names, data.media, data.comments, data.active, symbolColors, onEditRecord],
   );
 
   return (
@@ -371,151 +587,62 @@ export const HomeScreen = memo(function HomeScreen({
       onRefresh={onRefresh}
       enabled={Boolean(onRefresh) && !homeEditMode && !homeDragging}
     >
-      {({ onScroll, scrollProps }) => (
-    <ScrollView
-      ref={scrollRef}
-      scrollEnabled={!homeDragging}
-      {...scrollProps}
-      onScroll={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
-        onScroll(event);
-        if (!showFeed || feed.length <= 8) return;
-        const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-        if (contentOffset.y + layoutMeasurement.height >= contentSize.height - 600) {
-          const now = Date.now();
-          if (now - lastLoadMoreRef.current > 250) {
-            lastLoadMoreRef.current = now;
-            setLoadMoreTick((n) => n + 1);
-          }
-        }
-      }}
-      contentContainerStyle={[styles.home, { paddingBottom: bottomOverlayInset + (homeEditMode ? 86 : 24) }]}
-    >
-      {!!homeEditMode && (
-        <Pressable
-          accessible={false}
-          onPress={handleBackgroundDismiss}
-          style={StyleSheet.absoluteFill}
-        />
-      )}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="함께한 날 편집"
-        onPress={homeEditMode ? handleBackgroundDismiss : onOpenRelationship}
-        style={({ pressed }) => [styles.dday, lowLandscape && styles.ddayLandscape, pressed && ui.pressed]}
-      >
-        <Text numberOfLines={1} ellipsizeMode="tail" style={styles.coupleName}>
-          {data.name || '우리의 디데이'}
-        </Text>
-        <Text style={[styles.count, lowLandscape && styles.countLandscape]}>
-          {data.firstDay ? (
-            elapsed >= 0 ? (
-              <>
-                <Text style={styles.numeral}>{elapsed + Number(data.includeFirstDay)}</Text>일째
-              </>
-            ) : (
-              `D−${Math.abs(elapsed)}`
-            )
-          ) : (
-            '만난 날 정하기'
-          )}
-        </Text>
-        {!!data.firstDay && <Text style={styles.firstDay}>{data.firstDay.replaceAll('-', '.')}</Text>}
-      </Pressable>
-
-      <View style={[styles.page, columns && styles.homeColumns]}>
-        <View style={columns ? ui.grow : undefined}>
-          <View style={[styles.heroStageSection, !columns && styles.heroStageFullBleed]}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="아바타 꾸미기"
-              onPress={homeEditMode ? handleBackgroundDismiss : onOpenWardrobe}
-              style={({ pressed }) => pressed && ui.dim}
-            >
-              <CouplePair data={data} fullBleed inColumn={columns} />
-            </Pressable>
-
-            <View pointerEvents="box-none" style={[styles.homeQuoteWrap, lowLandscape && styles.homeQuoteWrapCompact]}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="말풍선 한마디 편집"
-                onPress={homeEditMode ? handleBackgroundDismiss : onOpenBubble}
-                style={({ pressed }) => [styles.homeQuote, lowLandscape && styles.homeQuoteCompact, pressed && ui.pressed]}
-              >
-                <Text numberOfLines={1} ellipsizeMode="tail" style={styles.quoteText}>
-                  {activeBubble}
-                </Text>
-                <View
-                  pointerEvents="none"
-                  testID={`quote-tail-${bubbleTailSide}`}
-                  style={[styles.quoteTailWrap, bubbleTailSide === 'left' ? styles.quoteTailLeft : styles.quoteTailRight]}
-                >
-                  <Svg width={14} height={8} viewBox="0 0 14 8" accessible={false}>
-                    <Path d="M 1 0 L 7 7 L 13 0 Z" fill={colors.white} />
-                    <Path d="M 1 0 L 7 7 L 13 0" stroke={colors.ink} strokeWidth={1.3} fill="none" strokeLinejoin="round" />
-                  </Svg>
-                </View>
-              </Pressable>
-            </View>
-          </View>
-
-          {homeEditMode === 'edit' && pinnedMemos.length > 0 ? (
-            <View style={styles.widgetWrap}>
-              <DraggableWidgetGrid
-                items={pinnedMemos}
-                twoColumns={twoWidgetCols}
-                topLeftSlot={quickMemoButton}
-                renderCard={(memo) => renderHomeWidget(memo)}
-                onDrop={onDropReorderMemo}
-                onDragStateChange={handleDragState}
-              />
-            </View>
-          ) : twoWidgetCols ? (
-            <View style={styles.widgetGrid}>
-              <View style={styles.widgetCol}>
-                {quickMemoButton}
-                {leftWidgets.map(renderHomeWidget)}
-              </View>
-              <View style={styles.widgetCol}>{rightWidgets.map(renderHomeWidget)}</View>
-            </View>
-          ) : (
-            <View style={styles.widgetSingle}>
-              {quickMemoButton}
-              {pinnedMemos.map(renderHomeWidget)}
-            </View>
-          )}
-
-          {!pinnedMemos.length && (
-            <Pressable
-              accessibilityRole="button"
-              onPress={onOpenMemoBoard}
-              style={({ pressed }) => [styles.openBoardLink, pressed && ui.pressed]}
-            >
-              <Text style={styles.openBoardLinkText}>메모 · 체크리스트 전체 보기</Text>
-              <ChevronRight size={15} color={colors.muted} />
-            </Pressable>
-          )}
-        </View>
-
-        {showFeed && (
-          <HomeFeed
-            data={data}
-            feed={feed}
-            symbolColors={symbolColors}
-            columns={columns}
-            randomOrder={randomOrder}
-            sortMenu={sortMenu}
-            loadMoreTick={loadMoreTick}
-            onToggleSortMenu={onToggleSortMenu}
-            onAddRecord={onAddRecord}
-            onEditEntry={onEditRecord}
-            onEraseEntry={onEraseRecord}
-            onSaveComment={onSaveComment}
-            onDeleteComment={onDeleteComment}
+      {({ onScroll, scrollProps }) =>
+        !columns ? (
+          <FlatList
+            ref={listRef}
+            data={showFeed ? feed : EMPTY_FEED}
+            keyExtractor={homeFeedKeyExtractor}
+            renderItem={renderPortraitFeedItem}
+            ListHeaderComponent={portraitListHeader}
+            ListEmptyComponent={portraitListEmpty}
+            scrollEnabled={!homeDragging}
+            initialNumToRender={3}
+            maxToRenderPerBatch={2}
+            windowSize={5}
+            keyboardShouldPersistTaps="handled"
+            {...scrollProps}
+            onScroll={onScroll}
+            contentContainerStyle={[styles.home, { paddingBottom: bottomOverlayInset + (homeEditMode ? 86 : 24) }]}
           />
-        )}
-      </View>
-    </ScrollView>
-      )}
+        ) : (
+          <ScrollView
+            ref={scrollRef}
+            scrollEnabled={!homeDragging}
+            {...scrollProps}
+            onScroll={onScroll}
+            contentContainerStyle={[styles.home, { paddingBottom: bottomOverlayInset + (homeEditMode ? 86 : 24) }]}
+          >
+            {!!homeEditMode && (
+              <Pressable
+                accessible={false}
+                onPress={handleBackgroundDismiss}
+                style={StyleSheet.absoluteFill}
+              />
+            )}
+            {ddaySection}
+            <View style={[styles.page, styles.homeColumns]}>
+              {heroAndWidgets}
+              {showFeed && (
+                <HomeFeed
+                  data={data}
+                  feed={feed}
+                  symbolColors={symbolColors}
+                  columns={columns}
+                  randomOrder={randomOrder}
+                  sortMenu={sortMenu}
+                  onToggleSortMenu={onToggleSortMenu}
+                  onAddRecord={onAddRecord}
+                  onEditEntry={onEditRecord}
+                  onEraseEntry={onEraseRecord}
+                  onSaveComment={onSaveComment}
+                  onDeleteComment={onDeleteComment}
+                />
+              )}
+            </View>
+          </ScrollView>
+        )
+      }
     </PullToRefresh>
       {!!homeEditMode && (
         <Pressable
@@ -528,6 +655,25 @@ export const HomeScreen = memo(function HomeScreen({
           <Check size={24} color={colors.white} strokeWidth={2.4} />
         </Pressable>
       )}
+      {!columns && !!commentsEntryId && (
+        <CommentsSheet
+          entryId={commentsEntryId}
+          comments={data.comments[commentsEntryId] ?? EMPTY_COMMENTS}
+          symbolColors={symbolColors}
+          names={data.names}
+          active={data.active}
+          saveComment={onSaveComment}
+          deleteComment={onDeleteComment}
+          close={() => setCommentsEntryId(undefined)}
+        />
+      )}
+      {!columns && !!deletingEntry && (
+        <DeleteEntryModal
+          busy={busy}
+          onConfirm={() => void confirmEraseEntry()}
+          onCancel={() => setDeletingEntry(undefined)}
+        />
+      )}
     </View>
   );
 });
@@ -535,6 +681,8 @@ export const HomeScreen = memo(function HomeScreen({
 const styles = StyleSheet.create({
   root: { flex: 1, position: 'relative' },
   home: { flexGrow: 1, position: 'relative' },
+  portraitHeaderWrap: { position: 'relative' },
+  portraitPageHeader: { paddingHorizontal: 20 },
   page: { paddingHorizontal: 20, paddingBottom: 20 },
   dday: { paddingHorizontal: 28, paddingTop: 4, paddingBottom: 14, gap: 2 },
   ddayLandscape: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, paddingVertical: 8 },

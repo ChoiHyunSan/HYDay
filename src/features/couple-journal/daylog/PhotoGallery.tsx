@@ -205,62 +205,58 @@ export const PhotoGallery = memo(function PhotoGallery({
 
   const listEmpty = useMemo(
     () => (
-      <Animated.View style={[styles.emptyGallery, { transform: [{ translateX: gridSlideX }] }]}>
+      <View style={styles.emptyGallery}>
         <Text style={ui.muted}>아직 등록된 데이로그가 없어요.</Text>
-      </Animated.View>
+      </View>
     ),
-    [gridSlideX],
+    [],
   );
 
   const renderTile = useCallback(
     ({ item }: { item: DaylogEntry | null }) => {
       if (!item) {
         return (
-          <Animated.View style={{ transform: [{ translateX: gridSlideX }] }}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="기록 추가"
-              onPress={add}
-              style={({ pressed }) => [styles.addTile, { width: tileWidth }, pressed && ui.pressed]}
-            >
-              <Plus size={26} color={colors.ink} />
-            </Pressable>
-          </Animated.View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="기록 추가"
+            onPress={add}
+            style={({ pressed }) => [styles.addTile, { width: tileWidth }, pressed && ui.pressed]}
+          >
+            <Plus size={26} color={colors.ink} />
+          </Pressable>
         );
       }
       const id = item.media[0];
       const label = item.note.split('\n')[0]?.trim() || '사진 기록';
       return (
-        <Animated.View style={{ transform: [{ translateX: gridSlideX }] }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={label}
-            onPress={() => {
-              if (!shouldIgnoreTap()) open(item, 0);
-            }}
-            style={{ width: tileWidth }}
-          >
-            <PhotoMedia id={id} mime={id ? media[id] : undefined} portrait />
-            {item.media.length > 1 && (
-              <View style={styles.multiplePhotos}>
-                <Copy size={15} color={colors.white} />
-              </View>
-            )}
-            {!id && (
-              <Text numberOfLines={1} ellipsizeMode="tail" style={styles.tileTitle}>
-                {label}
-              </Text>
-            )}
-          </Pressable>
-        </Animated.View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          onPress={() => {
+            if (!shouldIgnoreTap()) open(item, 0);
+          }}
+          style={{ width: tileWidth }}
+        >
+          <PhotoMedia id={id} mime={id ? media[id] : undefined} portrait />
+          {item.media.length > 1 && (
+            <View style={styles.multiplePhotos}>
+              <Copy size={15} color={colors.white} />
+            </View>
+          )}
+          {!id && (
+            <Text numberOfLines={1} ellipsizeMode="tail" style={styles.tileTitle}>
+              {label}
+            </Text>
+          )}
+        </Pressable>
       );
     },
-    [gridSlideX, add, tileWidth, shouldIgnoreTap, open, media],
+    [add, tileWidth, shouldIgnoreTap, open, media],
   );
 
   return (
     <GestureDetector gesture={tabSwipe}>
-      <View style={ui.grow}>
+      <Animated.View style={[ui.grow, { transform: [{ translateX: gridSlideX }] }]}>
       <PullToRefresh refreshing={refreshing} onRefresh={onRefresh} enabled={Boolean(onRefresh)}>
         {({ onScroll, scrollProps }) => (
       <FlatList
@@ -274,7 +270,6 @@ export const PhotoGallery = memo(function PhotoGallery({
         initialNumToRender={12}
         maxToRenderPerBatch={9}
         windowSize={5}
-        removeClippedSubviews={Platform.OS === 'android'}
         {...scrollProps}
         onScroll={onScroll}
         ListHeaderComponent={listHeader}
@@ -283,7 +278,7 @@ export const PhotoGallery = memo(function PhotoGallery({
       />
         )}
       </PullToRefresh>
-      </View>
+      </Animated.View>
     </GestureDetector>
   );
 });

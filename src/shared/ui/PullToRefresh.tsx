@@ -26,9 +26,9 @@ const holdHeight = 56;
 const maxPull = 96;
 
 export type PullToRefreshRenderProps = {
-  onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+  onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
   scrollProps: {
-    scrollEventThrottle: number;
+    scrollEventThrottle?: number;
     bounces: boolean;
     overScrollMode: 'never';
     refreshControl?: ReactElement<RefreshControlProps>;
@@ -50,7 +50,6 @@ function rubberBand(rawDy: number) {
 const isWeb = Platform.OS === 'web';
 const webTopScrollStyle = { touchAction: 'pan-down pinch-zoom' } as ViewStyle;
 const webScrollStyle = { touchAction: 'pan-y pinch-zoom' } as ViewStyle;
-const noopScroll = () => {};
 
 function NativePullToRefresh({
   refreshing,
@@ -79,9 +78,9 @@ function NativePullToRefresh({
     [isActive, refreshing, onRefresh],
   );
 
+  // Do NOT attach onScroll/scrollEventThrottle on native: keeps scrolling 100% on the native UI thread with zero JS bridge traffic
   const scrollProps = useMemo(
     () => ({
-      scrollEventThrottle: 16,
       bounces: Platform.OS === 'ios',
       overScrollMode: 'never' as const,
       refreshControl,
@@ -89,7 +88,7 @@ function NativePullToRefresh({
     [refreshControl],
   );
 
-  return children({ onScroll: noopScroll, scrollProps });
+  return children({ onScroll: undefined, scrollProps });
 }
 
 function WebPullToRefresh({

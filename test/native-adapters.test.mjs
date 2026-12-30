@@ -166,6 +166,38 @@ test('native media keeps local files, rejects oversized picks, and forwards auth
   fetchMode = 'throw';
   assert.deepEqual(await media.remoteSource(source, 'remote-throw', 'image/jpeg'), source);
 
+  // Native File.downloadFileAsync streaming path + concurrency queueing + error/empty cleanup
+  let downloadCalls = 0;
+  let downloadMode = 'ok';
+  File.downloadFileAsync = async (_url, dest) => {
+    downloadCalls += 1;
+    if (downloadMode === 'throw') throw new Error('stream failed');
+    if (downloadMode === 'empty') {
+      writeFileSync(dest.path, new Uint8Array());
+      return dest;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    writeFileSync(dest.path, Uint8Array.of(4, 5, 6));
+    return dest;
+  };
+  const concurrent = await Promise.all([
+    media.remoteSource(source, 'stream-1', 'image/jpeg'),
+    media.remoteSource(source, 'stream-2', 'image/jpeg'),
+    media.remoteSource(source, 'stream-3', 'image/jpeg'),
+    media.remoteSource(source, 'stream-4', 'image/jpeg'),
+  ]);
+  assert.equal(downloadCalls, 4);
+  assert.equal(concurrent[0].uri, pathToFileURL(join(cacheDir, 'daytwo-media-cache', 'stream-1.jpg')).href);
+  // Cached hit via in-memory localUriCache requires zero extra downloads
+  const cachedHit = await media.remoteSource(source, 'stream-1', 'image/jpeg');
+  assert.equal(downloadCalls, 4);
+  assert.equal(cachedHit.uri, concurrent[0].uri);
+  downloadMode = 'empty';
+  assert.deepEqual(await media.remoteSource(source, 'stream-empty', 'image/jpeg'), source);
+  downloadMode = 'throw';
+  assert.deepEqual(await media.remoteSource(source, 'stream-err', 'image/jpeg'), source);
+  delete File.downloadFileAsync;
+
   media.releaseSource(source.uri);
 });
 

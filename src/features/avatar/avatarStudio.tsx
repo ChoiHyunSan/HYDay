@@ -81,7 +81,7 @@ export const StudioAvatar = memo(
             accessible={false}
             source={getCachedTileSource(tile.uri)}
             resizeMode="stretch"
-            resizeMethod={compact ? 'resize' : 'auto'}
+            resizeMethod="resize"
             fadeDuration={0}
             style={getCachedTileStyle(tile)}
           />

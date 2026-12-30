@@ -186,6 +186,7 @@ export class DayTwoApiClient {
   private onUnauthorized?: () => void;
   private cachedSession: AuthSession | null | undefined = undefined;
   private refreshInFlight: Promise<AuthSession | null> | null = null;
+  private latestSpaceVersion?: number;
 
   constructor(options: DayTwoApiOptions = {}) {
     this.baseUrl = (options.baseUrl ?? apiBaseUrl).replace(/\/+$/, '');
@@ -198,6 +199,21 @@ export class DayTwoApiClient {
 
   setUnauthorizedHandler(handler?: () => void) {
     this.onUnauthorized = handler;
+  }
+
+  consumeLastSpaceVersion(): number | undefined {
+    const version = this.latestSpaceVersion;
+    this.latestSpaceVersion = undefined;
+    return version;
+  }
+
+  private captureSpaceVersion(res: Response) {
+    const raw = res.headers?.get?.('x-space-version');
+    if (!raw) return;
+    const parsed = Number(raw);
+    if (Number.isInteger(parsed) && parsed > 0) {
+      this.latestSpaceVersion = parsed;
+    }
   }
 
   async getSession(): Promise<AuthSession | null> {
@@ -322,6 +338,7 @@ export class DayTwoApiClient {
       throw new ApiError(response.status, code, message, nested?.details ?? payload.details);
     }
 
+    this.captureSpaceVersion(response);
     return response;
   }
 
@@ -604,6 +621,36 @@ export class DayTwoApiClient {
       `/v1/spaces/${encodeURIComponent(spaceId)}/media/${encodeURIComponent(mediaId)}/complete`,
       { method: 'POST' },
     );
+  }
+
+  async uploadMediaDirect(
+    spaceId: string,
+    bytes: ArrayBuffer,
+    mimeType: string,
+    retried = false,
+  ): Promise<{ mediaId: string; status: 'ready' }> {
+    const path = `/v1/spaces/${encodeURIComponent(spaceId)}/media/direct`;
+    const session = await this.getSession();
+    const headers = this.buildHeaders(path, session?.accessToken, {
+      'Content-Type': mimeType,
+    });
+    const res = await this.fetchWithTimeout(
+      `${this.baseUrl}${path}`,
+      { method: 'POST', headers, body: new Uint8Array(bytes) },
+      60_000,
+    );
+    if (res.status === 401 && !retried) {
+      const refreshed = await this.refreshSession();
+      if (refreshed) {
+        return this.uploadMediaDirect(spaceId, bytes, mimeType, true);
+      }
+      this.onUnauthorized?.();
+    }
+    if (!res.ok) {
+      throw new ApiError(res.status, 'MEDIA_UPLOAD_FAILED', '사진·영상 업로드에 실패했어요.');
+    }
+    this.captureSpaceVersion(res);
+    return (await res.json()) as { mediaId: string; status: 'ready' };
   }
 
   getMediaUrls(spaceId: string, mediaIds: string[]): Promise<ApiMediaUrls> {

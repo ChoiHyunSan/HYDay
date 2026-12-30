@@ -110,7 +110,12 @@ export function JournalModalHost({
           data={data}
           today={today}
           close={() => setPanel(undefined)}
-          save={(next) => update((old) => ({ ...old, ...next }))}
+          save={(next) => {
+            void update((old) => ({ ...old, ...next })).catch(() => {
+              onError('디데이 설정을 저장할 수 없어요.');
+            });
+            return Promise.resolve();
+          }}
         />
       )}
 
@@ -118,13 +123,16 @@ export function JournalModalHost({
         <BubbleEditor
           value={data.sharedBubble ?? ''}
           close={() => setPanel(undefined)}
-          save={(text) =>
-            update((old) => {
+          save={(text) => {
+            void update((old) => {
               const bubbles: [string, string] = [...(old.bubbles ?? ['', ''])];
               bubbles[old.active] = text;
               return { ...old, bubbles, sharedBubble: text, bubbleAuthor: old.active };
-            })
-          }
+            }).catch(() => {
+              onError('한마디를 저장할 수 없어요.');
+            });
+            return Promise.resolve();
+          }}
         />
       )}
 
@@ -145,7 +153,12 @@ export function JournalModalHost({
           value={symbolColors}
           active={data.active}
           close={() => setPanel(undefined)}
-          save={(nextColors) => update((old) => ({ ...old, symbolColors: nextColors }))}
+          save={(nextColors) => {
+            void update((old) => ({ ...old, symbolColors: nextColors })).catch(() => {
+              onError('색상을 저장할 수 없어요.');
+            });
+            return Promise.resolve();
+          }}
         />
       )}
 
@@ -154,14 +167,17 @@ export function JournalModalHost({
           name={data.names[data.active]}
           character={data.active === data.maleSlot ? 'male' : 'female'}
           close={() => setPanel(undefined)}
-          save={(name, character) =>
-            update((old) => {
+          save={(name, character) => {
+            void update((old) => {
               const names: [string, string] = [...old.names];
               names[old.active] = name;
               const maleSlot: PersonIndex = character === 'male' ? old.active : (old.active === 0 ? 1 : 0);
               return { ...old, names, maleSlot };
-            })
-          }
+            }).catch(() => {
+              onError('프로필을 저장할 수 없어요.');
+            });
+            return Promise.resolve();
+          }}
         />
       )}
 
@@ -176,6 +192,7 @@ export function JournalModalHost({
           close={() => setPanel(undefined)}
           save={onSaveMemo}
           erase={onDeleteMemo}
+          onBackgroundError={onError}
         />
       )}
 
@@ -188,12 +205,17 @@ export function JournalModalHost({
             if (item.reminder && reminderSupported && !(await requestReminders())) {
               throw new Error('기기의 알림 권한을 허용해 주세요.');
             }
-            await update((old) => ({
+            const write = update((old) => ({
               ...old,
               schedules: [...old.schedules.filter(({ id }) => id !== item.id), { ...item, owner: relativeOwner(item.owner) }],
             }));
+            void write.catch(() => onError('일정을 저장할 수 없어요.'));
           }}
-          erase={(id) => update((old) => ({ ...old, schedules: old.schedules.filter((item) => item.id !== id) }))}
+          erase={(id) => {
+            const write = update((old) => ({ ...old, schedules: old.schedules.filter((item) => item.id !== id) }));
+            void write.catch(() => onError('일정을 삭제할 수 없어요.'));
+            return Promise.resolve();
+          }}
         />
       )}
 
@@ -203,12 +225,14 @@ export function JournalModalHost({
           initialSide={data.active === data.maleSlot ? 'male' : 'female'}
           outfitSet={getSharedOutfitSet(data)}
           close={() => setPanel(undefined)}
-          save={(nextSet) =>
-            update((old) => ({
+          save={(nextSet) => {
+            const write = update((old) => ({
               ...old,
               outfitSets: { 0: nextSet, 1: nextSet },
-            }))
-          }
+            }));
+            void write.catch(() => onError('코디를 저장할 수 없어요.'));
+            return Promise.resolve();
+          }}
         />
       )}
 
@@ -288,6 +312,7 @@ export function JournalModalHost({
           close={() => setComposing(undefined)}
           save={onSavePhoto}
           erase={() => (composing.entry ? onErasePhoto(composing.entry) : Promise.resolve())}
+          onBackgroundError={onError}
         />
       )}
     </>

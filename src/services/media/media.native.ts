@@ -5,10 +5,30 @@ import { assetName, mediaMax } from './media-types';
 
 const MAX_IMAGE_DIMENSION = 1600;
 const JPEG_QUALITY = 0.8;
+const MAX_CONCURRENT_DOWNLOADS = 3;
 
 const root = new Directory(Paths.document, 'daytwo-media');
 const cacheRoot = new Directory(Paths.cache, 'daytwo-media-cache');
 const inFlightDownloads = new Map<string, Promise<{ uri: string; headers: Record<string, string> }>>();
+// In-memory index of verified local/cached file URIs to avoid synchronous JSI disk stat() calls during FlatList scroll
+const localUriCache = new Map<string, string>();
+let activeDownloads = 0;
+const downloadWaiters: Array<() => void> = [];
+
+async function acquireDownloadSlot(): Promise<void> {
+  if (activeDownloads < MAX_CONCURRENT_DOWNLOADS) {
+    activeDownloads += 1;
+    return;
+  }
+  await new Promise<void>((resolve) => downloadWaiters.push(resolve));
+  activeDownloads += 1;
+}
+
+function releaseDownloadSlot() {
+  activeDownloads = Math.max(0, activeDownloads - 1);
+  const next = downloadWaiters.shift();
+  if (next) next();
+}
 
 function fileFor(id: string, mime: string) {
   return new File(root, assetName(id, mime));
@@ -40,6 +60,7 @@ export async function storeAsset(asset: ImagePickerAsset, id: string, mime: stri
       } finally {
         try { compressed.delete(); } catch { /* Ignore temporary-file cleanup failure. */ }
       }
+      localUriCache.set(assetName(id, 'image/jpeg'), target.uri);
       return 'image/jpeg';
     } catch {
       // Fall back to copying original file if manipulation fails
@@ -48,6 +69,7 @@ export async function storeAsset(asset: ImagePickerAsset, id: string, mime: stri
 
   const file = fileFor(id, mime);
   await source.copy(file, { overwrite: true });
+  localUriCache.set(assetName(id, mime), file.uri);
   return mime;
 }
 
@@ -56,6 +78,7 @@ export async function readAsset(id: string, mime: string) {
 }
 
 export async function removeAsset(id: string, mime: string) {
+  localUriCache.delete(assetName(id, mime));
   const file = fileFor(id, mime);
   if (file.exists) file.delete();
   const cached = cacheFileFor(id, mime);
@@ -64,14 +87,25 @@ export async function removeAsset(id: string, mime: string) {
 
 export async function writeAsset(bytes: ArrayBuffer, id: string, mime: string) {
   root.create({ idempotent: true, intermediates: true });
-  fileFor(id, mime).write(new Uint8Array(bytes));
+  const target = fileFor(id, mime);
+  target.write(new Uint8Array(bytes));
+  localUriCache.set(assetName(id, mime), target.uri);
 }
 
 export async function localSource(id: string, mime: string) {
+  const key = assetName(id, mime);
+  const memoized = localUriCache.get(key);
+  if (memoized) return memoized;
   const file = fileFor(id, mime);
-  if (file.exists) return file.uri;
+  if (file.exists) {
+    localUriCache.set(key, file.uri);
+    return file.uri;
+  }
   const cached = cacheFileFor(id, mime);
-  if (cached.exists && cached.size > 0) return cached.uri;
+  if (cached.exists && cached.size > 0) {
+    localUriCache.set(key, cached.uri);
+    return cached.uri;
+  }
   throw new Error('기기에 저장된 파일을 찾을 수 없어요.');
 }
 
@@ -81,30 +115,70 @@ export async function remoteSource(
   mime?: string,
 ) {
   if (!id || !mime || mime.startsWith('video/')) return source;
+  const key = assetName(id, mime);
+  const memoized = localUriCache.get(key);
+  if (memoized) {
+    return { uri: memoized, headers: {} };
+  }
   const cached = cacheFileFor(id, mime);
   if (cached.exists && cached.size > 0) {
+    localUriCache.set(key, cached.uri);
     return { uri: cached.uri, headers: {} };
   }
 
-  const key = assetName(id, mime);
   const existing = inFlightDownloads.get(key);
   if (existing) return existing;
 
   const task = (async () => {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 20_000);
+    await acquireDownloadSlot();
     try {
-      const response = await fetch(source.uri, { headers: source.headers, signal: controller.signal });
-      if (!response.ok) return source;
-      const bytes = await response.arrayBuffer();
-      if (bytes.byteLength === 0) return source;
+      // Re-check cache after waiting for a download slot
+      if (cached.exists && cached.size > 0) {
+        localUriCache.set(key, cached.uri);
+        return { uri: cached.uri, headers: {} };
+      }
+
       cacheRoot.create({ idempotent: true, intermediates: true });
-      cached.write(new Uint8Array(bytes));
-      return { uri: cached.uri, headers: {} };
-    } catch {
-      return source;
+
+      // Prefer native background streaming download when available (zero Hermes heap allocation & zero JS-thread disk write)
+      if (typeof File.downloadFileAsync === 'function') {
+        const tempFile = new File(cacheRoot, `${key}.part`);
+        try {
+          await File.downloadFileAsync(source.uri, tempFile, {
+            headers: Object.keys(source.headers).length ? source.headers : undefined,
+            idempotent: true,
+          });
+          if (tempFile.exists && tempFile.size > 0) {
+            await tempFile.copy(cached, { overwrite: true });
+            try { tempFile.delete(); } catch { /* Ignore temp cleanup failure. */ }
+            localUriCache.set(key, cached.uri);
+            return { uri: cached.uri, headers: {} };
+          }
+          try { if (tempFile.exists) tempFile.delete(); } catch { /* Ignore temp cleanup failure. */ }
+          return source;
+        } catch {
+          try { if (tempFile.exists) tempFile.delete(); } catch { /* Ignore temp cleanup failure. */ }
+          return source;
+        }
+      }
+
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 20_000);
+      try {
+        const response = await fetch(source.uri, { headers: source.headers, signal: controller.signal });
+        if (!response.ok) return source;
+        const bytes = await response.arrayBuffer();
+        if (bytes.byteLength === 0) return source;
+        cached.write(new Uint8Array(bytes));
+        localUriCache.set(key, cached.uri);
+        return { uri: cached.uri, headers: {} };
+      } catch {
+        return source;
+      } finally {
+        clearTimeout(timeout);
+      }
     } finally {
-      clearTimeout(timeout);
+      releaseDownloadSlot();
       inFlightDownloads.delete(key);
     }
   })();

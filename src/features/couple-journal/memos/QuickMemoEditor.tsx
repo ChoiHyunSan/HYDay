@@ -3,7 +3,7 @@ import {
   Check, Image as ImageIcon, Plus, SquareCheck, Trash2, X,
 } from 'lucide-react-native';
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, Platform } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, Platform } from 'react-native';
 import { removeAsset } from '../../../services/media/media';
 import { Button, colors, fonts, IconButton, Notice, Sheet, SwitchRow, ui } from '../../../shared/ui/ui';
 import {
@@ -21,6 +21,7 @@ export function QuickMemoEditor({
   close,
   save,
   erase,
+  onBackgroundError,
 }: {
   memo?: MemoNote;
   defaultCategory?: string;
@@ -31,6 +32,7 @@ export function QuickMemoEditor({
   close: () => void;
   save: (memo: MemoNote, files: Record<string, string>) => Promise<void>;
   erase?: (id: string) => Promise<void>;
+  onBackgroundError?: (message: string) => void;
 }) {
   const [title, setTitle] = useState(memo?.title ?? '');
   const [body, setBody] = useState(memo?.body ?? '');
@@ -144,33 +146,49 @@ export function QuickMemoEditor({
       setError('제목, 내용 또는 항목을 입력해 주세요.');
       return;
     }
+    const keptFiles = Object.fromEntries(Object.entries(files).filter(([id]) => images.includes(id)));
+    const discardedFiles = Object.entries(files).filter(([id]) => !images.includes(id));
+    const hasNewUploads = Object.keys(keptFiles).length > 0;
+
+    const nextMemo: MemoNote = {
+      id: memo?.id || draftIdRef.current,
+      title: title.trim(),
+      body: body.trim(),
+      owner: memo?.owner ?? 2,
+      category,
+      pinned,
+      collapsed: memo?.collapsed ?? false,
+      size: memo?.size ?? 'md',
+      height: memo?.height,
+      order: memo?.order ?? 0,
+      homeOrder: memo?.homeOrder ?? 0,
+      background,
+      textColor,
+      checklist: checklist || finalItems.length > 0,
+      items: finalItems,
+      images,
+    };
+
+    // Text/checklist/style-only memos close immediately (<16ms) while syncing in background
+    if (!hasNewUploads) {
+      writing.current = true;
+      void save(nextMemo, keptFiles).catch((err) => {
+        const detail = err instanceof Error && err.message.trim() ? err.message.trim() : '';
+        onBackgroundError?.(detail || '메모를 저장할 수 없어요.');
+      });
+      if (discardedFiles.length) {
+        void Promise.allSettled(discardedFiles.map(([id, mime]) => removeAsset(id, mime)));
+      }
+      close();
+      return;
+    }
+
     writing.current = true;
     setBusy(true);
     setError('');
     try {
-      const nextMemo: MemoNote = {
-        id: memo?.id || draftIdRef.current,
-        title: title.trim(),
-        body: body.trim(),
-        owner: memo?.owner ?? 2,
-        category,
-        pinned,
-        collapsed: memo?.collapsed ?? false,
-        size: memo?.size ?? 'md',
-        height: memo?.height,
-        order: memo?.order ?? 0,
-        homeOrder: memo?.homeOrder ?? 0,
-        background,
-        textColor,
-        checklist: checklist || finalItems.length > 0,
-        items: finalItems,
-        images,
-      };
-      const keptFiles = Object.fromEntries(Object.entries(files).filter(([id]) => images.includes(id)));
       await save(nextMemo, keptFiles);
-      await Promise.allSettled(
-        Object.entries(files).filter(([id]) => !images.includes(id)).map(([id, mime]) => removeAsset(id, mime)),
-      );
+      await Promise.allSettled(discardedFiles.map(([id, mime]) => removeAsset(id, mime)));
       close();
     } catch (err) {
       const detail = err instanceof Error && err.message.trim() ? err.message.trim() : '';
@@ -184,16 +202,11 @@ export function QuickMemoEditor({
   async function removeCurrent() {
     if (!memo?.id || !erase || writing.current) return;
     writing.current = true;
-    setBusy(true);
-    try {
-      await erase(memo.id);
-      await discard();
-    } catch {
-      setError('메모를 삭제할 수 없어요.');
-    } finally {
-      writing.current = false;
-      setBusy(false);
-    }
+    void erase(memo.id).catch(() => {
+      onBackgroundError?.('메모를 삭제할 수 없어요.');
+    });
+    void Promise.allSettled(Object.entries(files).map(([id, mime]) => removeAsset(id, mime)));
+    close();
   }
 
   return (
@@ -206,13 +219,19 @@ export function QuickMemoEditor({
       dirty={dirty}
       unsavedMessage="지금 닫으면 작성 중인 메모가 사라져요"
       headerRight={
-        <IconButton
-          label="메모 저장"
-          icon={Check}
-          disabled={busy}
-          color={colors.primary}
-          onPress={() => void submit()}
-        />
+        busy ? (
+          <View style={styles.headerSpinner}>
+            <ActivityIndicator size="small" color={colors.primary} />
+          </View>
+        ) : (
+          <IconButton
+            label="메모 저장"
+            icon={Check}
+            disabled={busy}
+            color={colors.primary}
+            onPress={() => void submit()}
+          />
+        )
       }
       contentStyle={[styles.canvas, { backgroundColor: background }]}
       overlay={
@@ -839,5 +858,11 @@ const styles = StyleSheet.create({
   },
   footer: {
     gap: 6,
+  },
+  headerSpinner: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

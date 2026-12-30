@@ -313,6 +313,15 @@ test('RemoteJournalRepository auto-creates space, syncs diffs + media upload, ba
       const body = JSON.parse(init.body);
       return new Response(JSON.stringify({ date, stickerId: body.stickerId }), { status: 200 });
     }
+    if (method === 'POST' && path === '/v1/spaces/sp-99/media/direct') {
+      assert.equal(headers['X-Dev-Key'], 'dk');
+      assert.equal(headers.Authorization, 'Bearer tok');
+      spaceVersion += 1;
+      return new Response(JSON.stringify({ mediaId: 'srv-media-1', status: 'ready' }), {
+        status: 201,
+        headers: { 'X-Space-Version': String(spaceVersion) },
+      });
+    }
     if (method === 'POST' && path === '/v1/spaces/sp-99/media/upload-url') {
       return new Response(JSON.stringify({
         mediaId: 'srv-media-1', uploadUrl: '/v1/spaces/sp-99/media/srv-media-1/upload', expiresIn: 300,
