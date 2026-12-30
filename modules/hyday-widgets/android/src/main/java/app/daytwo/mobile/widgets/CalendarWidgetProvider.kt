@@ -40,6 +40,11 @@ class CalendarWidgetProvider : AppWidgetProvider() {
     }
   }
 
+  override fun onDisabled(context: Context) {
+    super.onDisabled(context)
+    WidgetMidnightScheduler.cancelIfNoWidgets(context)
+  }
+
   override fun onReceive(context: Context, intent: Intent) {
     super.onReceive(context, intent)
     val widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
@@ -126,6 +131,14 @@ class CalendarWidgetProvider : AppWidgetProvider() {
       val isMilestone: Boolean = false,
     )
 
+    private data class PreparsedSchedule(
+      val label: String,
+      val date: String,
+      val endDate: String,
+      val fillColor: Int,
+      val inkColor: Int,
+    )
+
     fun updateWidget(context: Context, manager: AppWidgetManager, appWidgetId: Int) {
       val options = manager.getAppWidgetOptions(appWidgetId)
       val heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 250)
@@ -161,6 +174,21 @@ class CalendarWidgetProvider : AppWidgetProvider() {
         gridEnd,
         snapshot.includeFirstDay,
       )
+
+      // Pre-filter schedules overlapping the visible 5~6 week grid and parse hex colors once instead of per cell (42x)
+      val gridSchedules = snapshot.schedules
+        .asSequence()
+        .filter { it.endDate >= gridStartIso && it.date <= gridEndIso }
+        .map { item ->
+          PreparsedSchedule(
+            label = item.title.ifBlank { "일정" },
+            date = item.date,
+            endDate = item.endDate,
+            fillColor = parseColorSafe(item.fill, 0xFFFFE3EE.toInt()),
+            inkColor = parseColorSafe(item.ink, ROSE_INK),
+          )
+        }
+        .toList()
 
       val views = RemoteViews(context.packageName, R.layout.widget_calendar)
 
@@ -247,13 +275,13 @@ class CalendarWidgetProvider : AppWidgetProvider() {
           if (milestoneTitle != null) {
             tags.add(CellTag("♥ $milestoneTitle", 0xFFFFE6F0.toInt(), ROSE_INK, isMilestone = true))
           }
-          for (item in snapshot.schedules) {
+          for (item in gridSchedules) {
             if (item.date <= iso && iso <= item.endDate) {
               tags.add(
                 CellTag(
-                  label = item.title.ifBlank { "일정" },
-                  fillColor = parseColorSafe(item.fill, 0xFFFFE3EE.toInt()),
-                  inkColor = parseColorSafe(item.ink, ROSE_INK),
+                  label = item.label,
+                  fillColor = item.fillColor,
+                  inkColor = item.inkColor,
                 )
               )
             }
@@ -301,9 +329,9 @@ class CalendarWidgetProvider : AppWidgetProvider() {
       val selItems = mutableListOf<String>()
       snapshot.holidays[selectedIso]?.let { selItems.add(it) }
       milestones[selectedIso]?.let { selItems.add("♥ $it") }
-      for (item in snapshot.schedules) {
+      for (item in gridSchedules) {
         if (item.date <= selectedIso && selectedIso <= item.endDate) {
-          selItems.add(item.title.ifBlank { "일정" })
+          selItems.add(item.label)
         }
       }
       val summaryText = when {

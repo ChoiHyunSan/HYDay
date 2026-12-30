@@ -193,6 +193,7 @@ object WidgetSnapshotStore {
   const val KEY_SNAPSHOT_JSON = "snapshot_json"
   private const val KEY_MONTH_OFFSET_PREFIX = "calendar_month_offset_"
   private const val KEY_SELECTED_DATE_PREFIX = "calendar_selected_date_"
+  @Volatile private var cachedAppScheme: String? = null
 
   fun saveRaw(context: Context, json: String) {
     context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -302,7 +303,8 @@ object WidgetSnapshotStore {
   }
 
   fun resolveAppScheme(context: Context): String {
-    return try {
+    cachedAppScheme?.let { return it }
+    val resolved = try {
       val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         context.packageManager.getApplicationInfo(
           context.packageName,
@@ -316,6 +318,8 @@ object WidgetSnapshotStore {
     } catch (_: Exception) {
       "hyday"
     }
+    cachedAppScheme = resolved
+    return resolved
   }
 
   fun deepLinkPendingIntent(context: Context, route: String, requestCode: Int): PendingIntent {

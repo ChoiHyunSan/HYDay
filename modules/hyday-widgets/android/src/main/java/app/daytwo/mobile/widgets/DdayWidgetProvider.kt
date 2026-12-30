@@ -30,6 +30,11 @@ class DdayWidgetProvider : AppWidgetProvider() {
     updateWidget(context, appWidgetManager, appWidgetId)
   }
 
+  override fun onDisabled(context: Context) {
+    super.onDisabled(context)
+    WidgetMidnightScheduler.cancelIfNoWidgets(context)
+  }
+
   companion object {
     fun updateAll(context: Context) {
       val manager = AppWidgetManager.getInstance(context)
