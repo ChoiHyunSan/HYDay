@@ -1,18 +1,14 @@
 import { Heart, LogIn } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { devApiKey } from '../../config/appVariant';
 import { ApiError, daytwoApi, type AuthSession } from '../../services/api/daytwoApi';
 import { GoogleSignInCancelledError, signInWithGoogleIdToken } from '../../services/auth/googleAuth';
-import { Button, colors, Field, fonts, Notice, ui } from '../../shared/ui/ui';
+import { Button, colors, fonts, Notice } from '../../shared/ui/ui';
 
 export function AuthScreen({ onSignedIn }: { onSignedIn: (session: AuthSession) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [showDev, setShowDev] = useState(false);
-  const [devSubject, setDevSubject] = useState('');
-  const [devName, setDevName] = useState('');
 
   async function handleGoogleSignIn() {
     if (busy) return;
@@ -30,27 +26,6 @@ export function AuthScreen({ onSignedIn }: { onSignedIn: (session: AuthSession) 
       setBusy(false);
     }
   }
-
-  async function handleDevSignIn() {
-    const cleanSubject = devSubject.trim();
-    if (!cleanSubject) {
-      setError('테스트 계정 ID를 입력해 주세요.');
-      return;
-    }
-    if (busy) return;
-    setBusy(true);
-    setError('');
-    try {
-      const session = await daytwoApi.devLogin(cleanSubject, devName.trim());
-      onSignedIn(session);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '테스트 로그인에 실패했어요.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const allowDevPanel = __DEV__ || Boolean(devApiKey);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -73,47 +48,6 @@ export function AuthScreen({ onSignedIn }: { onSignedIn: (session: AuthSession) 
             disabled={busy}
             onPress={() => void handleGoogleSignIn()}
           />
-
-          {allowDevPanel && (
-            <View style={styles.devWrap}>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  setShowDev((prev) => !prev);
-                  setError('');
-                }}
-                style={({ pressed }) => [styles.devToggle, pressed && ui.dim]}
-              >
-                <Text style={styles.devToggleText}>{showDev ? '개발용 로그인 닫기' : '개발용 테스트 로그인'}</Text>
-              </Pressable>
-
-              {showDev && (
-                <View style={styles.devCard}>
-                  <Field
-                    label="테스트 계정 ID"
-                    placeholder="예: partner-a"
-                    value={devSubject}
-                    onChangeText={setDevSubject}
-                    maxLength={64}
-                    autoCapitalize="none"
-                  />
-                  <Field
-                    label="표시 이름 (선택)"
-                    placeholder="예: 기연"
-                    value={devName}
-                    onChangeText={setDevName}
-                    maxLength={30}
-                  />
-                  <Button
-                    title="테스트 계정으로 시작"
-                    variant="outline"
-                    disabled={busy}
-                    onPress={() => void handleDevSignIn()}
-                  />
-                </View>
-              )}
-            </View>
-          )}
         </View>
       </View>
     </SafeAreaView>
@@ -145,15 +79,4 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.strong, fontSize: 30, lineHeight: 38, color: colors.ink, letterSpacing: -0.4 },
   subtitle: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22, color: colors.muted },
   actions: { gap: 12 },
-  devWrap: { marginTop: 8, gap: 10 },
-  devToggle: { alignSelf: 'center', paddingVertical: 8, paddingHorizontal: 12 },
-  devToggleText: { fontFamily: fonts.body, fontSize: 13, color: colors.muted, textDecorationLine: 'underline' },
-  devCard: {
-    backgroundColor: colors.white,
-    borderRadius: 12,
-    padding: 14,
-    gap: 10,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
 });
