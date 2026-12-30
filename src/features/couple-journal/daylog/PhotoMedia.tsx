@@ -36,6 +36,11 @@ export const PhotoMedia = memo(function PhotoMedia({
   const [failed, setFailed] = useState(false);
   const [retryTick, setRetryTick] = useState(0);
   const retriedIdRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (retriedIdRef.current !== id) {
+      retriedIdRef.current = undefined;
+    }
+  }, [id]);
   const video = mime?.startsWith('video/');
   const sample = isDemo && id ? coupleDemoMedia[id] : undefined;
   useEffect(() => {

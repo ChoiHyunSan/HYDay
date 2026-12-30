@@ -200,15 +200,40 @@ function scheduleToApiInput(item: Schedule): ApiScheduleInput {
 }
 
 function memoSyncEqual(a: MemoNote, b: MemoNote): boolean {
+  if (a === b) return true;
   return JSON.stringify(memoToApiInput(a)) === JSON.stringify(memoToApiInput(b));
 }
 
 function scheduleSyncEqual(a: Schedule, b: Schedule): boolean {
+  if (a === b) return true;
   return JSON.stringify(scheduleToApiInput(a)) === JSON.stringify(scheduleToApiInput(b));
 }
 
 function daylogSyncEqual(a: DaylogEntry, b: DaylogEntry): boolean {
+  if (a === b) return true;
   return a.date === b.date && a.note === b.note && a.location === b.location && a.media.join() === b.media.join();
+}
+
+function apiMemoMatchesLocal(server: ApiMemo, local: MemoNote): boolean {
+  return (
+    server.id === local.id &&
+    server.title === local.title &&
+    server.body === local.body &&
+    server.owner === local.owner &&
+    (server.category ?? undefined) === local.category &&
+    server.pinned === local.pinned &&
+    server.size === local.size &&
+    server.order === local.order &&
+    server.background === local.background &&
+    (server.textColor ?? '#000000') === (local.textColor ?? '#000000') &&
+    server.checklist === local.checklist &&
+    Boolean(server.bold) === Boolean(local.bold) &&
+    Boolean(server.underline) === Boolean(local.underline) &&
+    Boolean(server.italic) === Boolean(local.italic) &&
+    (server.fontSize ?? 15) === (local.fontSize ?? 15) &&
+    JSON.stringify(server.items) === JSON.stringify(local.items) &&
+    JSON.stringify(server.images) === JSON.stringify(local.images)
+  );
 }
 
 export class RemoteJournalRepository implements JournalRepository {
@@ -221,6 +246,7 @@ export class RemoteJournalRepository implements JournalRepository {
   private lastJournal?: CoupleJournal;
   private versions?: SyncVersions;
   private lastCacheUserId?: string;
+  private lastSavedPrefsJson?: string;
   private urlCache = new Map<string, { url: string; expiresAt: number }>();
   private pendingUrlBatch: MediaUrlBatch = new Map();
   private activeUrlBatches = new Set<MediaUrlBatch>();
@@ -236,6 +262,7 @@ export class RemoteJournalRepository implements JournalRepository {
     this.lastEtag = undefined;
     this.lastJournal = undefined;
     this.versions = undefined;
+    this.lastSavedPrefsJson = undefined;
     this.clearMediaRequests();
   }
 
@@ -300,6 +327,7 @@ export class RemoteJournalRepository implements JournalRepository {
       this.lastEtag = parsed.etag;
       this.lastJournal = parsed.journal;
       this.versions = versions;
+      this.lastSavedPrefsJson = JSON.stringify(extractLocalPrefs(parsed.journal));
       return parsed.journal;
     } catch {
       return null;
@@ -365,6 +393,7 @@ export class RemoteJournalRepository implements JournalRepository {
     this.lastEtag = result.etag;
     this.lastJournal = mapped.journal;
     this.versions = mapped.versions;
+    this.lastSavedPrefsJson = JSON.stringify(extractLocalPrefs(mapped.journal));
     this.persistSnapshotCache(mapped.journal, mapped.versions, result.etag);
     return mapped.journal;
   }
@@ -411,15 +440,22 @@ export class RemoteJournalRepository implements JournalRepository {
       daylogVersions: new Map(this.versions!.daylogVersions),
     };
     const spaceId = versions.spaceId;
-    let next: CoupleJournal = {
-      ...nextInput,
-      memos: [...nextInput.memos],
-      schedules: [...nextInput.schedules],
-      records: [...nextInput.records],
-      authors: { ...nextInput.authors },
-      comments: { ...nextInput.comments },
-      media: { ...nextInput.media },
-    };
+    // Copy-on-write state: keep exact input references unless server reconciliation actually changes a field/ID,
+    // eliminating redundant downstream React re-renders after optimistic saves complete.
+    let next: CoupleJournal = nextInput;
+    let nextMemos: MemoNote[] | undefined;
+    let nextSchedules: Schedule[] | undefined;
+    let nextRecords: DaylogEntry[] | undefined;
+    let nextAuthors: CoupleJournal['authors'] | undefined;
+    let nextComments: CoupleJournal['comments'] | undefined;
+    let nextMedia: CoupleJournal['media'] | undefined;
+
+    const ensureMemos = () => (nextMemos ??= [...next.memos]);
+    const ensureSchedules = () => (nextSchedules ??= [...next.schedules]);
+    const ensureRecords = () => (nextRecords ??= [...next.records]);
+    const ensureAuthors = () => (nextAuthors ??= { ...next.authors });
+    const ensureComments = () => (nextComments ??= { ...next.comments });
+    const ensureMedia = () => (nextMedia ??= { ...next.media });
 
     this.api.consumeLastSpaceVersion?.();
     let remoteMutated = false;
@@ -431,7 +467,7 @@ export class RemoteJournalRepository implements JournalRepository {
         prev.name !== next.name ||
         prev.firstDay !== next.firstDay ||
         prev.includeFirstDay !== next.includeFirstDay ||
-        prev.symbolColors.join() !== next.symbolColors.join() ||
+        prev.symbolColors !== next.symbolColors && prev.symbolColors.join() !== next.symbolColors.join() ||
         prev.maleSlot !== next.maleSlot;
       if (spaceChanged) {
         // Server bumps spaces.version on every memo/schedule/daylog/media write, so sync version if dirty
@@ -458,10 +494,12 @@ export class RemoteJournalRepository implements JournalRepository {
         prev.sharedBubble !== next.sharedBubble ||
         prev.bubbleAuthor !== next.bubbleAuthor ||
         prev.bubbles[active] !== next.bubbles[active];
+      const prevSharedOutfit = getSharedOutfitSet(prev);
       const nextSharedOutfit = getSharedOutfitSet(next);
       const sharedOutfitChanged =
-        JSON.stringify(toApiOutfitSet(getSharedOutfitSet(prev))) !==
-        JSON.stringify(toApiOutfitSet(nextSharedOutfit));
+        prevSharedOutfit !== nextSharedOutfit &&
+        JSON.stringify(toApiOutfitSet(prevSharedOutfit)) !==
+          JSON.stringify(toApiOutfitSet(nextSharedOutfit));
       const memberChanged = nameChanged || bubbleChanged || sharedOutfitChanged;
       if (memberChanged) {
         await this.api.patchMyMember({
@@ -473,220 +511,275 @@ export class RemoteJournalRepository implements JournalRepository {
       }
 
       // 3. Memo categories
-      const prevCats = new Set(prev.memoCategories);
-      const nextCats = new Set(next.memoCategories);
-      for (const name of next.memoCategories) {
-        if (!prevCats.has(name)) {
-          try {
-            await this.api.createMemoCategory(spaceId, name);
-            remoteMutated = true;
-          } catch (err) {
-            if (!(err instanceof ApiError && err.status === 409 && err.code === 'DUPLICATE_CATEGORY')) {
-              throw err;
+      if (prev.memoCategories !== next.memoCategories) {
+        const prevCats = new Set(prev.memoCategories);
+        const nextCats = new Set(next.memoCategories);
+        for (const name of next.memoCategories) {
+          if (!prevCats.has(name)) {
+            try {
+              await this.api.createMemoCategory(spaceId, name);
+              remoteMutated = true;
+            } catch (err) {
+              if (!(err instanceof ApiError && err.status === 409 && err.code === 'DUPLICATE_CATEGORY')) {
+                throw err;
+              }
             }
           }
         }
-      }
-      for (const name of prev.memoCategories) {
-        if (!nextCats.has(name)) {
-          await this.api.deleteMemoCategory(spaceId, name);
-          remoteMutated = true;
+        for (const name of prev.memoCategories) {
+          if (!nextCats.has(name)) {
+            await this.api.deleteMemoCategory(spaceId, name);
+            remoteMutated = true;
+          }
         }
       }
 
       // 4. Upload any newly added local media in parallel (concurrency 3) before saving memos / daylogs
-      const newMediaIds = Object.keys(next.media).filter((id) => !(id in prev.media));
-      const uploadConcurrency = 3;
-      for (let i = 0; i < newMediaIds.length; i += uploadConcurrency) {
-        const chunk = newMediaIds.slice(i, i + uploadConcurrency);
-        const uploaded = await Promise.allSettled(
-          chunk.map(async (localId) => {
-            const mime = next.media[localId];
-            const serverId = await this.uploadLocalMedia(spaceId, localId, mime);
-            return { localId, serverId, mime };
-          }),
-        );
-        for (const result of uploaded) {
-          if (result.status !== 'fulfilled') continue;
-          const { localId, serverId, mime } = result.value;
-          mediaIdMap.set(localId, serverId);
-          if (serverId !== localId) {
-            delete next.media[localId];
-            next.media[serverId] = mime;
+      if (prev.media !== next.media) {
+        const newMediaIds = Object.keys(next.media).filter((id) => !(id in prev.media));
+        const uploadConcurrency = 3;
+        for (let i = 0; i < newMediaIds.length; i += uploadConcurrency) {
+          const chunk = newMediaIds.slice(i, i + uploadConcurrency);
+          const uploaded = await Promise.allSettled(
+            chunk.map(async (localId) => {
+              const mime = next.media[localId];
+              const serverId = await this.uploadLocalMedia(spaceId, localId, mime);
+              return { localId, serverId, mime };
+            }),
+          );
+          for (const result of uploaded) {
+            if (result.status !== 'fulfilled') continue;
+            const { localId, serverId, mime } = result.value;
+            mediaIdMap.set(localId, serverId);
+            if (serverId !== localId) {
+              const mediaMap = ensureMedia();
+              delete mediaMap[localId];
+              mediaMap[serverId] = mime;
+            }
+            remoteMutated = true;
           }
-          remoteMutated = true;
+          const failed = uploaded.find((result) => result.status === 'rejected');
+          if (failed) throw failed.reason;
         }
-        const failed = uploaded.find((result) => result.status === 'rejected');
-        if (failed) throw failed.reason;
-      }
-      if (mediaIdMap.size > 0) {
-        const remap = (id: string) => mediaIdMap.get(id) ?? id;
-        next.memos = next.memos.map((m) => ({ ...m, images: m.images.map(remap) }));
-        next.records = next.records.map((r) => ({ ...r, media: r.media.map(remap) }));
+        if (mediaIdMap.size > 0) {
+          const remap = (id: string) => mediaIdMap.get(id) ?? id;
+          nextMemos = (nextMemos ?? next.memos).map((m) =>
+            m.images.some((img) => mediaIdMap.has(img)) ? { ...m, images: m.images.map(remap) } : m,
+          );
+          nextRecords = (nextRecords ?? next.records).map((r) =>
+            r.media.some((img) => mediaIdMap.has(img)) ? { ...r, media: r.media.map(remap) } : r,
+          );
+        }
       }
 
       // 5. Memos
-      const prevMemos = new Map(prev.memos.map((m) => [m.id, m]));
-      const nextMemoIds = new Set(next.memos.map((m) => m.id));
-      for (const prevMemo of prev.memos) {
-        if (!nextMemoIds.has(prevMemo.id)) {
-          try {
-            await this.api.deleteMemo(spaceId, prevMemo.id);
-            remoteMutated = true;
-          } catch (err) {
-            if (!(err instanceof ApiError && err.status === 404)) throw err;
+      const currentMemos = nextMemos ?? next.memos;
+      if (prev.memos !== currentMemos) {
+        const prevMemos = new Map(prev.memos.map((m) => [m.id, m]));
+        const nextMemoIds = new Set(currentMemos.map((m) => m.id));
+        for (const prevMemo of prev.memos) {
+          if (!nextMemoIds.has(prevMemo.id)) {
+            try {
+              await this.api.deleteMemo(spaceId, prevMemo.id);
+              remoteMutated = true;
+            } catch (err) {
+              if (!(err instanceof ApiError && err.status === 404)) throw err;
+            }
+            versions.memoVersions.delete(prevMemo.id);
           }
-          versions.memoVersions.delete(prevMemo.id);
         }
-      }
-      const createdAtTopCount = next.memos.filter((m) => !prevMemos.has(m.id) && m.order === 0).length;
-      for (let i = 0; i < next.memos.length; i++) {
-        const memo = next.memos[i];
-        const before = prevMemos.get(memo.id);
-        if (!before) {
-          const created = await this.api.createMemo(spaceId, { ...optionalUuid(memo.id), ...memoToApiInput(memo) });
-          versions.memoVersions.set(created.id, created.version);
-          next.memos[i] = apiMemoToLocal(created, memo);
-          remoteMutated = true;
-        } else if (!memoSyncEqual(before, memo)) {
-          // Server atomically shifts existing memos' order on POST /memos(order: 0) without bumping version
-          if (createdAtTopCount > 0 && isPureTopInsertShift(before, memo, createdAtTopCount)) continue;
-          // Server rejects PATCH on partner's personal memo (403 FORBIDDEN_MEMO_OWNER)
-          if (before.owner !== 2 && before.owner !== active) continue;
-          const version = versions.memoVersions.get(memo.id) ?? 1;
-          let updated: ApiMemo;
-          try {
-            updated = await this.api.patchMemo(spaceId, memo.id, { ...memoToApiInput(memo), version });
-          } catch (err) {
-            const serverCurrent = extractConflictMemo(err);
-            if (!serverCurrent) throw err;
-            const merged = mergeMemoConflict(before, memo, serverCurrent);
-            updated = await this.api.patchMemo(spaceId, memo.id, { ...merged, version: serverCurrent.version });
+        const createdAtTopCount = currentMemos.filter((m) => !prevMemos.has(m.id) && m.order === 0).length;
+        for (let i = 0; i < currentMemos.length; i++) {
+          const memo = currentMemos[i];
+          const before = prevMemos.get(memo.id);
+          if (!before) {
+            const created = await this.api.createMemo(spaceId, { ...optionalUuid(memo.id), ...memoToApiInput(memo) });
+            versions.memoVersions.set(created.id, created.version);
+            if (!apiMemoMatchesLocal(created, memo)) {
+              ensureMemos()[i] = apiMemoToLocal(created, memo);
+            }
+            remoteMutated = true;
+          } else if (!memoSyncEqual(before, memo)) {
+            // Server atomically shifts existing memos' order on POST /memos(order: 0) without bumping version
+            if (createdAtTopCount > 0 && isPureTopInsertShift(before, memo, createdAtTopCount)) continue;
+            // Server rejects PATCH on partner's personal memo (403 FORBIDDEN_MEMO_OWNER)
+            if (before.owner !== 2 && before.owner !== active) continue;
+            const version = versions.memoVersions.get(memo.id) ?? 1;
+            let updated: ApiMemo;
+            try {
+              updated = await this.api.patchMemo(spaceId, memo.id, { ...memoToApiInput(memo), version });
+            } catch (err) {
+              const serverCurrent = extractConflictMemo(err);
+              if (!serverCurrent) throw err;
+              const merged = mergeMemoConflict(before, memo, serverCurrent);
+              updated = await this.api.patchMemo(spaceId, memo.id, { ...merged, version: serverCurrent.version });
+            }
+            versions.memoVersions.set(updated.id, updated.version);
+            if (!apiMemoMatchesLocal(updated, memo)) {
+              ensureMemos()[i] = apiMemoToLocal(updated, memo);
+            }
+            remoteMutated = true;
           }
-          versions.memoVersions.set(updated.id, updated.version);
-          next.memos[i] = apiMemoToLocal(updated, memo);
-          remoteMutated = true;
         }
       }
 
       // 6. Schedules
-      const prevSchedules = new Map(prev.schedules.map((s) => [s.id, s]));
-      const nextScheduleIds = new Set(next.schedules.map((s) => s.id));
-      for (const prevItem of prev.schedules) {
-        if (!nextScheduleIds.has(prevItem.id)) {
-          await this.api.deleteSchedule(spaceId, prevItem.id);
-          versions.scheduleVersions.delete(prevItem.id);
-          remoteMutated = true;
+      const currentSchedules = nextSchedules ?? next.schedules;
+      if (prev.schedules !== currentSchedules) {
+        const prevSchedules = new Map(prev.schedules.map((s) => [s.id, s]));
+        const nextScheduleIds = new Set(currentSchedules.map((s) => s.id));
+        for (const prevItem of prev.schedules) {
+          if (!nextScheduleIds.has(prevItem.id)) {
+            await this.api.deleteSchedule(spaceId, prevItem.id);
+            versions.scheduleVersions.delete(prevItem.id);
+            remoteMutated = true;
+          }
         }
-      }
-      for (let i = 0; i < next.schedules.length; i++) {
-        const item = next.schedules[i];
-        const before = prevSchedules.get(item.id);
-        if (!before) {
-          const created = await this.api.createSchedule(spaceId, { ...optionalUuid(item.id), ...scheduleToApiInput(item) });
-          versions.scheduleVersions.set(created.id, created.version);
-          next.schedules[i] = { ...item, id: created.id };
-          remoteMutated = true;
-        } else if (!scheduleSyncEqual(before, item)) {
-          const version = versions.scheduleVersions.get(item.id) ?? 1;
-          const updated = await this.api.patchSchedule(spaceId, item.id, { ...scheduleToApiInput(item), version });
-          versions.scheduleVersions.set(updated.id, updated.version);
-          remoteMutated = true;
+        for (let i = 0; i < currentSchedules.length; i++) {
+          const item = currentSchedules[i];
+          const before = prevSchedules.get(item.id);
+          if (!before) {
+            const created = await this.api.createSchedule(spaceId, { ...optionalUuid(item.id), ...scheduleToApiInput(item) });
+            versions.scheduleVersions.set(created.id, created.version);
+            if (created.id !== item.id) {
+              ensureSchedules()[i] = { ...item, id: created.id };
+            }
+            remoteMutated = true;
+          } else if (!scheduleSyncEqual(before, item)) {
+            const version = versions.scheduleVersions.get(item.id) ?? 1;
+            const updated = await this.api.patchSchedule(spaceId, item.id, { ...scheduleToApiInput(item), version });
+            versions.scheduleVersions.set(updated.id, updated.version);
+            remoteMutated = true;
+          }
         }
       }
 
       // 6b. Calendar Stickers
-      const prevStickers = prev.stickers ?? {};
-      const nextStickers = next.stickers ?? {};
-      const stickerDates = new Set([...Object.keys(prevStickers), ...Object.keys(nextStickers)]);
-      for (const date of stickerDates) {
-        if (prevStickers[date] !== nextStickers[date]) {
-          await this.api.putSticker(spaceId, date, nextStickers[date] ?? null);
-          remoteMutated = true;
+      if (prev.stickers !== next.stickers) {
+        const prevStickers = prev.stickers ?? {};
+        const nextStickers = next.stickers ?? {};
+        const stickerDates = new Set([...Object.keys(prevStickers), ...Object.keys(nextStickers)]);
+        for (const date of stickerDates) {
+          if (prevStickers[date] !== nextStickers[date]) {
+            await this.api.putSticker(spaceId, date, nextStickers[date] ?? null);
+            remoteMutated = true;
+          }
         }
       }
 
       // 7. Daylogs
-      const prevRecords = new Map(prev.records.map((r) => [r.id, r]));
-      const nextRecordIds = new Set(next.records.map((r) => r.id));
-      for (const prevRec of prev.records) {
-        if (!nextRecordIds.has(prevRec.id)) {
-          await this.api.deleteDaylog(spaceId, prevRec.id);
-          versions.daylogVersions.delete(prevRec.id);
-          remoteMutated = true;
-        }
-      }
       const recordIdMap = new Map<string, string>();
-      for (let i = 0; i < next.records.length; i++) {
-        const rec = next.records[i];
-        const before = prevRecords.get(rec.id);
-        if (!before) {
-          const created = await this.api.createDaylog(spaceId, {
-            ...optionalUuid(rec.id),
-            title: '',
-            date: rec.date,
-            note: rec.note,
-            location: rec.location,
-            mood: null,
-            mediaIds: rec.media,
-          });
-          versions.daylogVersions.set(created.id, created.version);
-          if (created.id !== rec.id) {
-            recordIdMap.set(rec.id, created.id);
-            next.authors[created.id] = next.authors[rec.id] ?? active;
-            delete next.authors[rec.id];
-            if (next.comments[rec.id]) {
-              next.comments[created.id] = next.comments[rec.id];
-              delete next.comments[rec.id];
-            }
+      const currentRecords = nextRecords ?? next.records;
+      if (prev.records !== currentRecords) {
+        const prevRecords = new Map(prev.records.map((r) => [r.id, r]));
+        const nextRecordIds = new Set(currentRecords.map((r) => r.id));
+        for (const prevRec of prev.records) {
+          if (!nextRecordIds.has(prevRec.id)) {
+            await this.api.deleteDaylog(spaceId, prevRec.id);
+            versions.daylogVersions.delete(prevRec.id);
+            remoteMutated = true;
           }
-          next.records[i] = { ...rec, id: created.id, version: created.version };
-          remoteMutated = true;
-        } else if (!daylogSyncEqual(before, rec)) {
-          const version = versions.daylogVersions.get(rec.id) ?? before.version;
-          const updated = await this.api.patchDaylog(spaceId, rec.id, {
-            version,
-            title: '',
-            date: rec.date,
-            note: rec.note,
-            location: rec.location,
-            mood: null,
-            mediaIds: rec.media,
-          });
-          versions.daylogVersions.set(updated.id, updated.version);
-          next.records[i] = { ...rec, version: updated.version };
-          remoteMutated = true;
+        }
+        for (let i = 0; i < currentRecords.length; i++) {
+          const rec = currentRecords[i];
+          const before = prevRecords.get(rec.id);
+          if (!before) {
+            const created = await this.api.createDaylog(spaceId, {
+              ...optionalUuid(rec.id),
+              title: '',
+              date: rec.date,
+              note: rec.note,
+              location: rec.location,
+              mood: null,
+              mediaIds: rec.media,
+            });
+            versions.daylogVersions.set(created.id, created.version);
+            if (created.id !== rec.id) {
+              recordIdMap.set(rec.id, created.id);
+              const authorsMap = ensureAuthors();
+              authorsMap[created.id] = authorsMap[rec.id] ?? active;
+              delete authorsMap[rec.id];
+              const commentsMap = nextComments ?? next.comments;
+              if (commentsMap[rec.id]) {
+                const writableComments = ensureComments();
+                writableComments[created.id] = writableComments[rec.id];
+                delete writableComments[rec.id];
+              }
+            }
+            if (created.id !== rec.id || created.version !== rec.version) {
+              ensureRecords()[i] = { ...rec, id: created.id, version: created.version };
+            }
+            remoteMutated = true;
+          } else if (!daylogSyncEqual(before, rec)) {
+            const version = versions.daylogVersions.get(rec.id) ?? before.version;
+            const updated = await this.api.patchDaylog(spaceId, rec.id, {
+              version,
+              title: '',
+              date: rec.date,
+              note: rec.note,
+              location: rec.location,
+              mood: null,
+              mediaIds: rec.media,
+            });
+            versions.daylogVersions.set(updated.id, updated.version);
+            if (updated.version !== rec.version) {
+              ensureRecords()[i] = { ...rec, version: updated.version };
+            }
+            remoteMutated = true;
+          }
         }
       }
 
       // 8. Comments
-      for (const rec of next.records) {
-        const prevKey = [...recordIdMap.entries()].find(([, v]) => v === rec.id)?.[0] ?? rec.id;
-        const prevList = prev.comments[prevKey] ?? [];
-        const nextList = [...(next.comments[rec.id] ?? [])];
-        const prevById = new Map(prevList.map((c) => [c.id, c]));
-        const nextById = new Set(nextList.map((c) => c.id));
-        for (const oldComment of prevList) {
-          if (!nextById.has(oldComment.id)) {
-            await this.api.deleteComment(spaceId, rec.id, oldComment.id);
-            remoteMutated = true;
+      const activeRecords = nextRecords ?? next.records;
+      const activeComments = nextComments ?? next.comments;
+      if (prev.comments !== activeComments || recordIdMap.size > 0) {
+        const reverseRecordMap = new Map<string, string>();
+        for (const [oldId, newId] of recordIdMap) reverseRecordMap.set(newId, oldId);
+        for (const rec of activeRecords) {
+          const prevKey = reverseRecordMap.get(rec.id) ?? rec.id;
+          const prevList = prev.comments[prevKey] ?? [];
+          const nextRawList = activeComments[rec.id] ?? [];
+          if (prevList === nextRawList && prevKey === rec.id) continue;
+          const nextList = [...nextRawList];
+          const prevById = new Map(prevList.map((c) => [c.id, c]));
+          const nextById = new Set(nextList.map((c) => c.id));
+          for (const oldComment of prevList) {
+            if (!nextById.has(oldComment.id)) {
+              await this.api.deleteComment(spaceId, rec.id, oldComment.id);
+              remoteMutated = true;
+            }
           }
-        }
-        let commentsChanged = false;
-        for (let i = 0; i < nextList.length; i++) {
-          const comment = nextList[i];
-          const before = prevById.get(comment.id);
-          if (!before) {
-            const created = await this.api.createComment(spaceId, rec.id, comment.note, UUID_RE.test(comment.id) ? comment.id : undefined);
-            nextList[i] = { ...comment, id: created.id };
-            commentsChanged = true;
-            remoteMutated = true;
-          } else if (before.note !== comment.note) {
-            await this.api.patchComment(spaceId, rec.id, comment.id, comment.note);
-            remoteMutated = true;
+          let commentsChanged = false;
+          for (let i = 0; i < nextList.length; i++) {
+            const comment = nextList[i];
+            const before = prevById.get(comment.id);
+            if (!before) {
+              const created = await this.api.createComment(spaceId, rec.id, comment.note, UUID_RE.test(comment.id) ? comment.id : undefined);
+              if (created.id !== comment.id) {
+                nextList[i] = { ...comment, id: created.id };
+                commentsChanged = true;
+              }
+              remoteMutated = true;
+            } else if (before.note !== comment.note) {
+              await this.api.patchComment(spaceId, rec.id, comment.id, comment.note);
+              remoteMutated = true;
+            }
           }
+          if (commentsChanged) ensureComments()[rec.id] = nextList;
         }
-        if (commentsChanged) next.comments[rec.id] = nextList;
+      }
+
+      if (nextMemos || nextSchedules || nextRecords || nextAuthors || nextComments || nextMedia) {
+        next = {
+          ...next,
+          ...(nextMemos ? { memos: nextMemos } : {}),
+          ...(nextSchedules ? { schedules: nextSchedules } : {}),
+          ...(nextRecords ? { records: nextRecords } : {}),
+          ...(nextAuthors ? { authors: nextAuthors } : {}),
+          ...(nextComments ? { comments: nextComments } : {}),
+          ...(nextMedia ? { media: nextMedia } : {}),
+        };
       }
     } catch (err) {
       if (remoteMutated) {
@@ -702,7 +795,12 @@ export class RemoteJournalRepository implements JournalRepository {
       throw err;
     }
 
-    await this.savePrefs(extractLocalPrefs(next));
+    const nextPrefs = extractLocalPrefs(next);
+    const nextPrefsJson = JSON.stringify(nextPrefs);
+    if (nextPrefsJson !== this.lastSavedPrefsJson) {
+      await this.savePrefs(nextPrefs);
+      this.lastSavedPrefsJson = nextPrefsJson;
+    }
     if (remoteMutated) {
       const serverSpaceVersion = this.api.consumeLastSpaceVersion?.();
       if (serverSpaceVersion !== undefined) {
@@ -793,17 +891,19 @@ export class RemoteJournalRepository implements JournalRepository {
           }
         }
         if (!this.activeUrlBatches.has(batch)) return;
-        for (const id of slice) {
-          const entry = urls[id];
+        const resolvedSlice = await Promise.all(
+          slice.map(async (id) => {
+            const entry = urls[id];
+            if (!entry) return { id, source: null as RemoteMediaSource | null };
+            const ttlMs = Math.max(30_000, (entry.expiresIn - 60) * 1000);
+            this.urlCache.set(id, { url: entry.url, expiresAt: Date.now() + ttlMs });
+            const source = await this.api.authenticatedSource(entry.url);
+            return { id, source };
+          }),
+        );
+        if (!this.activeUrlBatches.has(batch)) return;
+        for (const { id, source } of resolvedSlice) {
           const listeners = batch.get(id) ?? [];
-          if (!entry) {
-            listeners.forEach((l) => l.resolve(null));
-            continue;
-          }
-          const ttlMs = Math.max(30_000, (entry.expiresIn - 60) * 1000);
-          this.urlCache.set(id, { url: entry.url, expiresAt: Date.now() + ttlMs });
-          const source = await this.api.authenticatedSource(entry.url);
-          if (!this.activeUrlBatches.has(batch)) return;
           listeners.forEach((l) => l.resolve(source));
         }
       }

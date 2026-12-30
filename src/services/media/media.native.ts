@@ -6,14 +6,41 @@ import { assetName, mediaMax } from './media-types';
 const MAX_IMAGE_DIMENSION = 1600;
 const JPEG_QUALITY = 0.8;
 const MAX_CONCURRENT_DOWNLOADS = 3;
+const MAX_CACHED_MEDIA_FILES = 300;
+const MAX_MEMORY_CACHE_ENTRIES = 600;
 
 const root = new Directory(Paths.document, 'daytwo-media');
 const cacheRoot = new Directory(Paths.cache, 'daytwo-media-cache');
 const inFlightDownloads = new Map<string, Promise<{ uri: string; headers: Record<string, string> }>>();
-// In-memory index of verified local/cached file URIs to avoid synchronous JSI disk stat() calls during FlatList scroll
+// In-memory LRU index of verified local/cached file URIs to avoid synchronous JSI disk stat() calls during FlatList scroll
 const localUriCache = new Map<string, string>();
 let activeDownloads = 0;
+let cacheTrimmedThisSession = false;
 const downloadWaiters: Array<() => void> = [];
+
+function rememberLocalUri(key: string, uri: string) {
+  localUriCache.delete(key);
+  localUriCache.set(key, uri);
+  if (localUriCache.size > MAX_MEMORY_CACHE_ENTRIES) {
+    localUriCache.delete(localUriCache.keys().next().value as string);
+  }
+}
+
+function trimDiskCacheOnce() {
+  if (cacheTrimmedThisSession) return;
+  cacheTrimmedThisSession = true;
+  try {
+    const entries = cacheRoot.list();
+    if (entries.length > MAX_CACHED_MEDIA_FILES) {
+      for (const entry of entries.slice(0, entries.length - (MAX_CACHED_MEDIA_FILES - 40))) {
+        localUriCache.delete(entry.name);
+        entry.delete();
+      }
+    }
+  } catch {
+    // Ignore cache directory listing/eviction errors
+  }
+}
 
 async function acquireDownloadSlot(): Promise<void> {
   if (activeDownloads < MAX_CONCURRENT_DOWNLOADS) {
@@ -60,7 +87,7 @@ export async function storeAsset(asset: ImagePickerAsset, id: string, mime: stri
       } finally {
         try { compressed.delete(); } catch { /* Ignore temporary-file cleanup failure. */ }
       }
-      localUriCache.set(assetName(id, 'image/jpeg'), target.uri);
+      rememberLocalUri(assetName(id, 'image/jpeg'), target.uri);
       return 'image/jpeg';
     } catch {
       // Fall back to copying original file if manipulation fails
@@ -69,7 +96,7 @@ export async function storeAsset(asset: ImagePickerAsset, id: string, mime: stri
 
   const file = fileFor(id, mime);
   await source.copy(file, { overwrite: true });
-  localUriCache.set(assetName(id, mime), file.uri);
+  rememberLocalUri(assetName(id, mime), file.uri);
   return mime;
 }
 
@@ -89,7 +116,7 @@ export async function writeAsset(bytes: ArrayBuffer, id: string, mime: string) {
   root.create({ idempotent: true, intermediates: true });
   const target = fileFor(id, mime);
   target.write(new Uint8Array(bytes));
-  localUriCache.set(assetName(id, mime), target.uri);
+  rememberLocalUri(assetName(id, mime), target.uri);
 }
 
 export async function localSource(id: string, mime: string) {
@@ -98,12 +125,12 @@ export async function localSource(id: string, mime: string) {
   if (memoized) return memoized;
   const file = fileFor(id, mime);
   if (file.exists) {
-    localUriCache.set(key, file.uri);
+    rememberLocalUri(key, file.uri);
     return file.uri;
   }
   const cached = cacheFileFor(id, mime);
   if (cached.exists && cached.size > 0) {
-    localUriCache.set(key, cached.uri);
+    rememberLocalUri(key, cached.uri);
     return cached.uri;
   }
   throw new Error('기기에 저장된 파일을 찾을 수 없어요.');
@@ -122,7 +149,7 @@ export async function remoteSource(
   }
   const cached = cacheFileFor(id, mime);
   if (cached.exists && cached.size > 0) {
-    localUriCache.set(key, cached.uri);
+    rememberLocalUri(key, cached.uri);
     return { uri: cached.uri, headers: {} };
   }
 
@@ -134,7 +161,7 @@ export async function remoteSource(
     try {
       // Re-check cache after waiting for a download slot
       if (cached.exists && cached.size > 0) {
-        localUriCache.set(key, cached.uri);
+        rememberLocalUri(key, cached.uri);
         return { uri: cached.uri, headers: {} };
       }
 
@@ -151,7 +178,8 @@ export async function remoteSource(
           if (tempFile.exists && tempFile.size > 0) {
             await tempFile.copy(cached, { overwrite: true });
             try { tempFile.delete(); } catch { /* Ignore temp cleanup failure. */ }
-            localUriCache.set(key, cached.uri);
+            rememberLocalUri(key, cached.uri);
+            trimDiskCacheOnce();
             return { uri: cached.uri, headers: {} };
           }
           try { if (tempFile.exists) tempFile.delete(); } catch { /* Ignore temp cleanup failure. */ }
@@ -170,7 +198,8 @@ export async function remoteSource(
         const bytes = await response.arrayBuffer();
         if (bytes.byteLength === 0) return source;
         cached.write(new Uint8Array(bytes));
-        localUriCache.set(key, cached.uri);
+        rememberLocalUri(key, cached.uri);
+        trimDiskCacheOnce();
         return { uri: cached.uri, headers: {} };
       } catch {
         return source;

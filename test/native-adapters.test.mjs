@@ -19,6 +19,10 @@ test('native media keeps local files, rejects oversized picks, and forwards auth
       assert.equal(intermediates, true);
       mkdirSync(this.path, { recursive: true });
     }
+    list() {
+      if (!existsSync(this.path)) return [];
+      return readdirSync(this.path).map((name) => new File(this, name));
+    }
   }
 
   class File {
@@ -26,6 +30,7 @@ test('native media keeps local files, rejects oversized picks, and forwards auth
       this.path = typeof parent === 'string' ? fileURLToPath(parent) : join(parent.path, name);
     }
     get exists() { return existsSync(this.path); }
+    get name() { return this.path.split('/').pop() ?? ''; }
     get size() { return statSync(this.path).size; }
     get uri() { return pathToFileURL(this.path).href; }
     async copy(target) {
@@ -141,11 +146,18 @@ test('native media keeps local files, rejects oversized picks, and forwards auth
   };
   t.after(() => { globalThis.fetch = origFetch; });
 
+  // Seed >300 dummy cache files before first download so trimDiskCacheOnce exercises disk eviction
+  mkdirSync(join(cacheDir, 'daytwo-media-cache'), { recursive: true });
+  for (let i = 0; i < 305; i += 1) {
+    writeFileSync(join(cacheDir, 'daytwo-media-cache', `old-${String(i).padStart(3, '0')}.jpg`), Uint8Array.of(1));
+  }
+
   const [r1, r2] = await Promise.all([
     media.remoteSource(source, 'remote-1', 'image/jpeg'),
     media.remoteSource(source, 'remote-1', 'image/jpeg'),
   ]);
   assert.equal(fetchCount, 1);
+  assert.ok(readdirSync(join(cacheDir, 'daytwo-media-cache')).length <= 261, 'Disk cache should trim excess old files');
   assert.equal(r1.uri, pathToFileURL(join(cacheDir, 'daytwo-media-cache', 'remote-1.jpg')).href);
   assert.deepEqual(r1, r2);
   assert.equal(await media.localSource('remote-1', 'image/jpeg'), r1.uri);

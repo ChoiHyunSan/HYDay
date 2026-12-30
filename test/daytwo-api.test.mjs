@@ -821,18 +821,23 @@ test('RemoteJournalRepository hydrates cold-start snapshot cache, preserves ETag
 
   // Client UUID is forwarded on memo create, and X-Space-Version updates ETag in-place so next load hits 304
   const clientUuid = '11111111-2222-4333-8444-555555555555';
-  const saved = await repo1.save({
+  const nextInput = {
     ...loaded,
     memos: [
       {
         id: clientUuid, title: '즉시 저장', body: '빠름', owner: 2, pinned: true, collapsed: false,
         size: 'md', order: 0, homeOrder: 0, background: '#FFFFFF', textColor: '#000000',
-        checklist: false, items: [], images: [],
+        checklist: false, items: [], images: [], fontSize: 15,
       },
     ],
-  });
+  };
+  const saved = await repo1.save(nextInput);
   assert.equal(lastMemoPostBody?.id, clientUuid);
   assert.equal(saved.memos[0]?.id, clientUuid);
+  // Copy-on-write: unchanged collections and reconciled input preserve exact references to avoid redundant re-renders
+  assert.equal(saved, nextInput);
+  assert.equal(saved.schedules, loaded.schedules);
+  assert.equal(saved.records, loaded.records);
   await new Promise(setImmediate);
 
   // Fresh repository instance (simulated cold app restart) hydrates cached journal immediately without network, then gets 304 on load()

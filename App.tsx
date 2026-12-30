@@ -161,12 +161,16 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
     };
   }, [session, sync]);
 
+  const lastPushSyncRef = useRef(0);
   useEffect(() => {
     if (!isRemoteEnabled || !session) return;
     let alive = true;
-    const syncPushToken = async () => {
+    const syncPushToken = async (force = false) => {
+      if (!force && pushTokenRef.current && Date.now() - lastPushSyncRef.current < 6 * 60 * 60 * 1000) return;
       const deviceToken = await obtainDevicePushToken();
-      if (!alive || !deviceToken || pushTokenRef.current === deviceToken.token) return;
+      if (!alive || !deviceToken) return;
+      lastPushSyncRef.current = Date.now();
+      if (pushTokenRef.current === deviceToken.token) return;
       try {
         await daytwoApi.registerPushToken(deviceToken.token, deviceToken.platform);
         if (alive) pushTokenRef.current = deviceToken.token;
@@ -174,9 +178,9 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
         // Retry automatically on next launch or foreground resume.
       }
     };
-    void syncPushToken();
+    void syncPushToken(true);
     const stateSub = AppState.addEventListener('change', (value) => {
-      if (value === 'active') void syncPushToken();
+      if (value === 'active') void syncPushToken(false);
     });
     const unsubscribePush = subscribePushResponses((route: PushRoute) => {
       void refresh();
