@@ -6,7 +6,7 @@ import { Button, colors, fonts, ui, useLayout } from '../../../shared/ui/ui';
 import { widgetVerticalGap, type MemoNote, type WidgetFontSizeOffset, type WidgetSize } from '../coupleJournal';
 import { DraggableWidgetGrid } from './DraggableWidgetGrid';
 import { MemoCard, type WidgetEditMode } from './MemoCard';
-import { MenuOption, popoverStyles } from '../shared/MenuOption';
+import { MenuOption, PopoverCard, popoverStyles } from '../shared/MenuOption';
 
 export type { WidgetEditMode };
 
@@ -23,7 +23,7 @@ export function MemoSettingsPopover({
     <>
       <Pressable accessible={false} onPress={onClose} style={popoverStyles.backdrop} />
       <View style={popoverStyles.overlay}>
-        <View style={popoverStyles.card}>
+        <PopoverCard>
           <Text style={popoverStyles.title}>설정</Text>
           <MenuOption
             icon={LayoutGrid}
@@ -39,7 +39,7 @@ export function MemoSettingsPopover({
             active={editMode === 'pin'}
             onPress={() => onSelectMode('pin')}
           />
-        </View>
+        </PopoverCard>
       </View>
     </>
   );
@@ -90,7 +90,7 @@ export const MemoBoard = memo(function MemoBoard({
   onTogglePin: (memoId: string) => void;
   onDeleteMemo: (memoId: string) => void;
 }) {
-  const { width } = useLayout();
+  const { shortScreen, width } = useLayout();
   const scrollRef = useRef<ScrollView>(null);
   const lastDragEndRef = useRef(0);
   const [dragging, setDragging] = useState(false);
@@ -335,18 +335,28 @@ export const MemoBoard = memo(function MemoBoard({
           accessibilityRole="button"
           accessibilityLabel="완료"
           onPress={() => setEditMode(null)}
-          style={({ pressed }) => [styles.editConfirmFab, { bottom: bottomOverlayInset + 20 }, pressed && ui.primaryPressed]}
+          style={({ pressed }) => [
+            styles.editConfirmFab,
+            shortScreen && styles.fabCompact,
+            { bottom: bottomOverlayInset + (shortScreen ? 10 : 20) },
+            pressed && ui.primaryPressed,
+          ]}
         >
-          <Check size={24} color={colors.white} strokeWidth={2.4} />
+          <Check size={shortScreen ? 20 : 24} color={colors.white} strokeWidth={2.4} />
         </Pressable>
       ) : (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="메모 추가"
           onPress={() => onCreateMemo(activeCategory === '전체' ? undefined : activeCategory)}
-          style={({ pressed }) => [styles.fab, { bottom: bottomOverlayInset + 20 }, pressed && ui.primaryPressed]}
+          style={({ pressed }) => [
+            styles.fab,
+            shortScreen && styles.fabCompact,
+            { bottom: bottomOverlayInset + (shortScreen ? 10 : 20) },
+            pressed && ui.primaryPressed,
+          ]}
         >
-          <SquarePen size={24} color={colors.white} strokeWidth={1.9} />
+          <SquarePen size={shortScreen ? 20 : 24} color={colors.white} strokeWidth={1.9} />
         </Pressable>
       )}
     </View>
@@ -530,5 +540,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     boxShadow: '0px 4px 12px rgba(179, 40, 89, 0.30)',
     elevation: 6,
+  },
+  fabCompact: {
+    right: 14,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
   },
 });

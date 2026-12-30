@@ -42,6 +42,7 @@ export function useLayout() {
     width: Math.min(safeWidth, 720),
     height: safeHeight,
     compact: safeHeight < 710,
+    shortScreen: safeHeight < 480,
     columns: safeWidth >= 620 || (safeWidth >= 480 && safeWidth > safeHeight),
   };
 }
@@ -174,7 +175,7 @@ export function Sheet({
   plainHeader?: boolean; headerLeftIcon?: Icon; headerRight?: ReactNode; contentStyle?: StyleProp<ViewStyle>;
   alternateExit?: { prompt: string; label: string; confirm: () => void; cancel: () => void };
 }) {
-  const { compact, height } = useLayout();
+  const { compact, height, shortScreen } = useLayout();
   const { bottom, top } = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const openedWithReducedMotion = useRef(reduced).current;
@@ -249,7 +250,7 @@ export function Sheet({
                 style={[ui.dragTrack, webDrag]}>
                 <View style={ui.dragHandle} />
               </View>}
-              <View style={[ui.sheetHeader, fullHeight && ui.fullSheetHeader, plainHeader && ui.plainSheetToolbar]}>
+              <View style={[ui.sheetHeader, fullHeight && ui.fullSheetHeader, plainHeader && ui.plainSheetToolbar, shortScreen && ui.sheetHeaderShort]}>
                 {hasLeftClose && <IconButton label="닫기" icon={LeftIcon} disabled={locked} onPress={requestClose} />}
                 <View {...pan.panHandlers} testID={plainHeader ? 'sheet-drag-header' : undefined}
                   collapsable={false} style={[ui.grow, ui.titleDrag, webDrag]}>
@@ -302,7 +303,7 @@ export function Sheet({
                 </View>
               );
             })()}
-            {footer && <View style={[ui.sheetFooter, plainHeader && ui.plainSheetFooter]}>{footer}</View>}
+            {footer && <View style={[ui.sheetFooter, plainHeader && ui.plainSheetFooter, shortScreen && ui.sheetFooterShort]}>{footer}</View>}
           </Animated.View>
         </KeyboardAvoidingView>
         {confirming && <View style={confirmation.scrim} accessibilityViewIsModal>
@@ -389,8 +390,10 @@ export const ui = StyleSheet.create({
   sheetCompact: { maxHeight: '100%' },
   sheetScroll: { flexGrow: 0, flexShrink: 1 },
   sheetFooter: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, paddingHorizontal: 18, paddingVertical: 10 },
+  sheetFooterShort: { paddingVertical: 6 },
   sheetContentCompact: { paddingHorizontal: 16, paddingBottom: 16, gap: 10 },
   sheetHeader: { paddingHorizontal: 18, paddingTop: 4, paddingBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 10, justifyContent: 'space-between' },
+  sheetHeaderShort: { paddingTop: 2, paddingBottom: 4 },
   titleDrag: { alignSelf: 'stretch', justifyContent: 'center' },
   sheetTitle: { color: colors.ink, fontSize: 19, fontFamily: fonts.strong, letterSpacing: -0.3 },
   sheetContent: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 28, gap: 14 },

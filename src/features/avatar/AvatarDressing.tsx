@@ -314,7 +314,7 @@ export function AvatarDressing({
   close: () => void;
   save: (next: CoupleOutfitDraft) => Promise<void>;
 }) {
-  const { columns, height, width } = useLayout();
+  const { columns, height, shortScreen, width } = useLayout();
   const { fontScale } = useWindowDimensions();
   const largeChoices = fontScale >= 1.4;
 
@@ -364,10 +364,13 @@ export function AvatarDressing({
   }, []);
 
   const shortPortrait = !columns && height < 620;
+  const coverCompact = shortScreen && !columns;
   const maxStageWidth = columns
     ? Math.min(Math.floor((width - 44) * 0.43), Math.floor(Math.max(120, height - 150) * STAGE_ASPECT_RATIO))
-    : Math.min(width, 720);
-  const stageWidth = Math.max(180, maxStageWidth);
+    : coverCompact
+      ? Math.min(width - 32, Math.floor(Math.max(82, Math.floor(height * 0.27)) * STAGE_ASPECT_RATIO))
+      : Math.min(width, 720);
+  const stageWidth = Math.max(coverCompact ? 150 : 180, maxStageWidth);
   const stageHeight = Math.round(stageWidth / STAGE_ASPECT_RATIO);
   const charWidth = stageWidth * STAGE_CHAR_WIDTH_RATIO;
   const charHeight = charWidth * (studioHeight / studioWidth);
@@ -483,12 +486,12 @@ export function AvatarDressing({
   const tileColumns = largeChoices ? 3 : 4;
   const tileGap = columns || shortPortrait ? 6 : 8;
   const panelWidth = columns ? Math.floor((width - 44) * 0.57) : width - 32;
-  const tileSize = Math.max(54, Math.floor((panelWidth - tileGap * (tileColumns - 1)) / tileColumns));
+  const tileSize = Math.max(coverCompact ? 48 : 54, Math.floor((panelWidth - tileGap * (tileColumns - 1)) / tileColumns));
   const closetCardWidth = Math.max(124, Math.floor((Math.min(width, 640) - 52) / 2));
 
   const stageSection = (
-    <View style={[styles.stageColumn, columns && styles.stageColumnWide]}>
-      <View style={styles.topPillRow}>
+    <View style={[styles.stageColumn, columns && styles.stageColumnWide, coverCompact && styles.stageColumnCover]}>
+      <View style={[styles.topPillRow, coverCompact && styles.topPillRowCover]}>
         {([
           { id: 'male', label: '남자', active: mainTab !== 'background' && side === 'male', onPress: () => selectKit('male') },
           { id: 'female', label: '여자', active: mainTab !== 'background' && side === 'female', onPress: () => selectKit('female') },
@@ -504,14 +507,15 @@ export function AvatarDressing({
             onPress={pill.onPress}
             style={({ pressed }) => [
               styles.topPill,
+              coverCompact && styles.topPillCover,
               pill.active && styles.topPillActive,
               pressed && ui.pressed,
             ]}
           >
             {pill.id === 'background' && (
-              <ImageIcon size={14} color={pill.active ? PINK : '#9A8E94'} strokeWidth={1.9} />
+              <ImageIcon size={coverCompact ? 12 : 14} color={pill.active ? PINK : '#9A8E94'} strokeWidth={1.9} />
             )}
-            <Text style={[styles.topPillText, pill.active && styles.topPillTextActive]}>
+            <Text style={[styles.topPillText, coverCompact && styles.topPillTextCover, pill.active && styles.topPillTextActive]}>
               {pill.label}
             </Text>
           </Pressable>
@@ -522,7 +526,7 @@ export function AvatarDressing({
         testID="couple-stage"
         style={[
           styles.stageFrame,
-          !columns && styles.stageFrameFullBleed,
+          !columns && !coverCompact && styles.stageFrameFullBleed,
           { width: stageWidth, height: stageHeight, backgroundColor: stageBgColor },
         ]}
       >
@@ -634,10 +638,10 @@ export function AvatarDressing({
         }
         footer={message ? <Notice text={message.text} error={message.error} /> : undefined}
       >
-        <View style={[styles.wardrobe, columns && styles.wardrobeColumns]}>
+        <View style={[styles.wardrobe, columns && styles.wardrobeColumns, coverCompact && styles.wardrobeCover]}>
           {stageSection}
 
-          <View style={styles.panel}>
+          <View style={[styles.panel, coverCompact && styles.panelCover]}>
             {mainTab !== 'background' && (
               <View accessibilityRole="tablist" style={[styles.mainTabsRow, !columns && styles.mainTabsFullBleed]}>
                 {mainCategories.map((tab) => {
@@ -652,11 +656,11 @@ export function AvatarDressing({
                       accessibilityState={{ selected }}
                       aria-selected={selected}
                       onPress={() => selectPartTab(tab.id)}
-                      style={[styles.mainTab, selected && styles.mainTabActive]}
+                      style={[styles.mainTab, coverCompact && styles.mainTabCover, selected && styles.mainTabActive]}
                     >
-                      <TabIcon size={20} color={selected ? PINK : '#9E9398'} strokeWidth={1.9} />
+                      <TabIcon size={coverCompact ? 15 : 20} color={selected ? PINK : '#9E9398'} strokeWidth={1.9} />
                       <View style={styles.tabLabelWrap}>
-                        <Text numberOfLines={1} style={[styles.mainTabText, selected && styles.mainTabTextActive]}>
+                        <Text numberOfLines={1} style={[styles.mainTabText, coverCompact && styles.mainTabTextCover, selected && styles.mainTabTextActive]}>
                           {tab.label}
                         </Text>
                         {hasHidden && <View testID={`hidden-dot-${tab.id}`} style={styles.hiddenDot} />}
@@ -895,8 +899,10 @@ const styles = StyleSheet.create({
   },
   wardrobe: { flex: 1, minHeight: 0, paddingHorizontal: 16, paddingTop: 2, gap: 6 },
   wardrobeColumns: { flexDirection: 'row', gap: 12 },
+  wardrobeCover: { paddingTop: 0, gap: 3 },
   stageColumn: { alignItems: 'center', gap: 6 },
   stageColumnWide: { width: '43%', justifyContent: 'center' },
+  stageColumnCover: { gap: 3 },
   topPillRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -904,6 +910,7 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingVertical: 2,
   },
+  topPillRowCover: { gap: 6, paddingVertical: 0 },
   topPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -917,6 +924,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#CECECE',
   },
+  topPillCover: { minWidth: 58, height: 28, paddingHorizontal: 10, gap: 4 },
   topPillActive: {
     backgroundColor: PINK_PILL,
     borderWidth: 1.5,
@@ -928,6 +936,7 @@ const styles = StyleSheet.create({
     color: '#9A8E94',
     letterSpacing: -0.2,
   },
+  topPillTextCover: { fontSize: 12 },
   topPillTextActive: {
     color: PINK,
   },
@@ -983,6 +992,7 @@ const styles = StyleSheet.create({
     minHeight: 0,
     gap: 6,
   },
+  panelCover: { gap: 3 },
   mainTabsRow: {
     flexDirection: 'row',
     borderBottomWidth: 1,
@@ -1005,6 +1015,12 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 4,
   },
+  mainTabCover: {
+    flexDirection: 'row',
+    minHeight: 34,
+    gap: 5,
+    paddingVertical: 4,
+  },
   mainTabActive: {
     backgroundColor: PINK_TAB,
     borderBottomColor: PINK,
@@ -1015,6 +1031,7 @@ const styles = StyleSheet.create({
     color: '#9E9398',
     letterSpacing: -0.2,
   },
+  mainTabTextCover: { fontSize: 12 },
   mainTabTextActive: {
     fontFamily: fonts.strong,
     color: PINK,

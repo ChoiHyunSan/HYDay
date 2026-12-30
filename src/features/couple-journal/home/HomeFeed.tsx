@@ -6,7 +6,7 @@ import { colors, fonts, IconButton, Notice, touchTarget, ui } from '../../../sha
 import { symbolPalette, type CoupleJournal, type PersonIndex, type PhotoComment, type SymbolColors } from '../coupleJournal';
 import { DaylogFeedCard } from '../daylog/DaylogFeedCard';
 import { CommentsSheet, DeleteEntryModal } from '../daylog/PhotoDetail';
-import { MenuOption, popoverStyles } from '../shared/MenuOption';
+import { MenuOption, PopoverCard, popoverStyles } from '../shared/MenuOption';
 
 const indexName = (index: PersonIndex) => (index === 0 ? '파트너' : '나');
 const EMPTY_COMMENTS: PhotoComment[] = [];
@@ -125,7 +125,7 @@ export function HomeSortPopover({
     <>
       <Pressable accessible={false} onPress={onClose} style={popoverStyles.backdrop} />
       <View testID="home-sort-popover" style={[popoverStyles.overlayAnchored, { top, left }]}>
-        <View style={[popoverStyles.card, styles.sortCard]}>
+        <PopoverCard style={styles.sortCard}>
           <Text style={popoverStyles.title}>정렬</Text>
           <MenuOption
             icon={Clock}
@@ -141,7 +141,7 @@ export function HomeSortPopover({
             active={!!randomOrder}
             onPress={() => onSortFeed(true)}
           />
-        </View>
+        </PopoverCard>
       </View>
     </>
   );

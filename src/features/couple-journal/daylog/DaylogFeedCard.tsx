@@ -2,7 +2,7 @@ import { Asset } from 'expo-asset';
 import { setStringAsync } from 'expo-clipboard';
 import { Directory, File } from 'expo-file-system';
 import { Download, MapPin, MessageCircle, MoreHorizontal, Share2, SquarePen, Trash2 } from 'lucide-react-native';
-import { memo, useMemo, useRef, useState, type RefObject } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { PanResponder, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import Svg, { Polygon } from 'react-native-svg';
 import { isDemo } from '../../../config/appVariant';
@@ -50,6 +50,13 @@ function NativePhotoPager({
   scrollRef: RefObject<ScrollView | null>;
 }) {
   const [initialOffset] = useState(() => ({ x: position * width, y: 0 }));
+  const prevWidthRef = useRef(width);
+  useEffect(() => {
+    if (width > 0 && prevWidthRef.current !== width) {
+      prevWidthRef.current = width;
+      scrollRef.current?.scrollTo({ x: position * width, animated: false });
+    }
+  }, [width, position, scrollRef]);
   return (
     <ScrollView
       ref={scrollRef}

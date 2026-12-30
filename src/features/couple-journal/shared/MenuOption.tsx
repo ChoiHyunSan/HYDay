@@ -1,6 +1,23 @@
 import { Check } from 'lucide-react-native';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, fonts, ui, type Icon } from '../../../shared/ui/ui';
+import type { ReactNode } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { colors, fonts, ui, useLayout, type Icon } from '../../../shared/ui/ui';
+
+export function PopoverCard({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const { height } = useLayout();
+  const maxHeight = Math.max(150, height - 88);
+  return (
+    <View style={[popoverStyles.card, style, { maxHeight }]}>
+      <ScrollView
+        bounces={false}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={popoverStyles.cardContent}
+      >
+        {children}
+      </ScrollView>
+    </View>
+  );
+}
 
 export function MenuOption({
   title,
@@ -74,11 +91,14 @@ export const popoverStyles = StyleSheet.create({
     backgroundColor: colors.white,
     borderWidth: 1,
     borderColor: '#AE2B6C',
+    overflow: 'hidden',
+    boxShadow: '0px 4px 12px rgba(92, 48, 66, 0.16)',
+    elevation: 20,
+  },
+  cardContent: {
     paddingVertical: 6,
     paddingHorizontal: 6,
     gap: 2,
-    boxShadow: '0px 4px 12px rgba(92, 48, 66, 0.16)',
-    elevation: 20,
   },
   title: {
     fontFamily: fonts.strong,

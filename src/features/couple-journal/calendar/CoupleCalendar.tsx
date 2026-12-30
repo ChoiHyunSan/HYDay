@@ -4,7 +4,7 @@ import {
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { defaultSymbolColors, scheduleTone, type PersonIndex, type Schedule, type SymbolColors } from '../coupleJournal';
-import { MenuOption, popoverStyles } from '../shared/MenuOption';
+import { MenuOption, PopoverCard, popoverStyles } from '../shared/MenuOption';
 import { koreanHolidays, weekdayOf } from '../../../shared/domain/holidays';
 import { calendarMonth, daysBetween, milestonesForRange, shiftMonth, shortDateLabel, timeLabel, type Occasion } from '../../../shared/domain/model';
 import { hapticLight, hapticMedium, hapticSelection } from '../../../shared/ui/haptics';
@@ -47,6 +47,7 @@ const CalendarWeekRow = memo(function CalendarWeekRow({
   today,
   dayHeight,
   compressed,
+  shortScreen,
   visibleLanes,
   palette,
   selectedDateInWeek,
@@ -67,6 +68,7 @@ const CalendarWeekRow = memo(function CalendarWeekRow({
   today: string;
   dayHeight: number;
   compressed: boolean;
+  shortScreen: boolean;
   visibleLanes: number;
   palette: SymbolColors;
   selectedDateInWeek: string | null;
@@ -124,7 +126,14 @@ const CalendarWeekRow = memo(function CalendarWeekRow({
             ]}
           >
             <View style={styles.dayTopRow}>
-              <View style={[styles.dayNumber, isToday && !active && styles.dayToday, active && styles.daySelected]}>
+              <View
+                style={[
+                  styles.dayNumber,
+                  compressed && shortScreen && styles.dayNumberCompact,
+                  isToday && !active && styles.dayToday,
+                  active && styles.daySelected,
+                ]}
+              >
                 <Text
                   style={[
                     styles.dayText,
@@ -157,7 +166,11 @@ const CalendarWeekRow = memo(function CalendarWeekRow({
         );
       })}
       {compressed ? (
-        <View pointerEvents="none" style={styles.compactMarkers} testID="calendar-compact-markers">
+        <View
+          pointerEvents="none"
+          style={[styles.compactMarkers, shortScreen && styles.compactMarkersShort]}
+          testID="calendar-compact-markers"
+        >
           {dayDotsByCol.map(({ tapes: colItems, hasMilestone }, col) => {
             if (!colItems.length && !hasMilestone) return null;
             return (
@@ -233,7 +246,7 @@ const CalendarWeekRow = memo(function CalendarWeekRow({
                 </View>
               );
             })}
-          {overflow.length > 0 && dayHeight >= 96 && (
+          {overflow.length > 0 && dayHeight >= 29 + visibleLanes * tapeHeight + 12 && (
             <Text pointerEvents="none" style={[styles.overflow, { top: visibleLanes * tapeHeight }]}>
               +{overflow.length}
             </Text>
@@ -261,7 +274,7 @@ export function CalendarSettingsPopover({
     <>
       <Pressable accessible={false} onPress={onClose} style={popoverStyles.backdrop} />
       <View style={popoverStyles.overlay}>
-        <View style={popoverStyles.card}>
+        <PopoverCard>
           <Text style={popoverStyles.title}>설정</Text>
           <MenuOption
             icon={Calendar}
@@ -286,7 +299,7 @@ export function CalendarSettingsPopover({
               />
             </>
           )}
-        </View>
+        </PopoverCard>
       </View>
     </>
   );
@@ -317,7 +330,7 @@ export const CoupleCalendar = memo(function CoupleCalendar({
   edit: (item: Schedule) => void;
   onSetSticker?: (date: string, stickerId: string | null) => void;
 }) {
-  const { columns, height, width } = useLayout();
+  const { columns, height, shortScreen, width } = useLayout();
   const [selected, setSelected] = useState(initialDate ?? today);
   const [highlighted, setHighlighted] = useState(Boolean(initialDate));
   const [showAgenda, setShowAgenda] = useState(() =>
@@ -353,13 +366,15 @@ export const CoupleCalendar = memo(function CoupleCalendar({
     return map;
   }, [firstDay, visibleDays, includeFirstDay]);
   const referenceScale = Math.min(1.05, width / 412);
-  const titleInset = height >= 700 ? 12 : 6;
+  const titleInset = height >= 700 ? 12 : shortScreen ? 2 : 6;
   const compressed = showAgenda && !columns;
   const fullDayHeight = Math.max(
     touchTarget,
-    Math.min((columns ? 72 : 106) * referenceScale, (height - (columns ? 128 : 284) * referenceScale - titleInset) / weeks),
+    Math.min((columns ? 72 : 124) * referenceScale, (height - (columns ? 128 : 284) * referenceScale - titleInset) / weeks),
   );
-  const compactDayHeight = Math.max(46, Math.min(54, Math.floor((height * 0.44 - 102) / weeks)));
+  const compactDayHeight = shortScreen
+    ? 34
+    : Math.max(46, Math.min(54, Math.floor((height * 0.44 - 102) / weeks)));
   const dayHeight = compressed ? compactDayHeight : fullDayHeight;
   const previous = shiftMonth(current, -1);
   const next = shiftMonth(current, 1);
@@ -590,7 +605,7 @@ export const CoupleCalendar = memo(function CoupleCalendar({
     [add],
   );
 
-  const visibleLanes = Math.max(1, Math.min(3, Math.floor((dayHeight - 32) / tapeHeight)));
+  const visibleLanes = Math.max(1, Math.min(4, Math.floor((dayHeight - 32) / tapeHeight)));
   const monthPrefix = current.slice(0, 7);
 
   const grid = (
@@ -648,6 +663,7 @@ export const CoupleCalendar = memo(function CoupleCalendar({
             today={today}
             dayHeight={dayHeight}
             compressed={compressed}
+            shortScreen={shortScreen}
             visibleLanes={visibleLanes}
             palette={palette}
             selectedDateInWeek={selectedDateInWeek}
@@ -670,7 +686,7 @@ export const CoupleCalendar = memo(function CoupleCalendar({
 
   const agendaItems = (
     <>
-      <View style={styles.agendaHeaderRow}>
+      <View style={[styles.agendaHeaderRow, shortScreen && styles.agendaHeaderRowShort]}>
         <View style={ui.grow}>
           <Text numberOfLines={1} ellipsizeMode="tail" style={styles.agendaDateTitle}>
             {fullDateHeader(selected)}
@@ -681,22 +697,34 @@ export const CoupleCalendar = memo(function CoupleCalendar({
             </Text>
           )}
         </View>
-        {onSetSticker && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="날짜 스티커 선택"
-            onPress={() => setPickingSticker(true)}
-            style={({ pressed }) => [styles.agendaStickerBtn, pressed && ui.pressed]}
-          >
-            {selectedSticker ? (
-              <Image source={selectedSticker.source} resizeMode="contain" style={styles.agendaStickerIcon} />
-            ) : (
-              <SmilePlus size={16} color={colors.primary} strokeWidth={1.9} />
-            )}
-            <Text style={styles.agendaStickerText}>{selectedSticker ? '스티커' : '스티커'}</Text>
-          </Pressable>
-        )}
-        {columns && <IconButton label="선택일 일정 닫기" icon={X} onPress={dismissAgenda} />}
+        <View style={styles.agendaHeaderActions}>
+          {onSetSticker && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="날짜 스티커 선택"
+              onPress={() => setPickingSticker(true)}
+              style={({ pressed }) => [styles.agendaStickerBtn, shortScreen && styles.agendaStickerBtnShort, pressed && ui.pressed]}
+            >
+              {selectedSticker ? (
+                <Image source={selectedSticker.source} resizeMode="contain" style={styles.agendaStickerIcon} />
+              ) : (
+                <SmilePlus size={16} color={colors.primary} strokeWidth={1.9} />
+              )}
+              <Text style={styles.agendaStickerText}>스티커</Text>
+            </Pressable>
+          )}
+          {compressed && shortScreen && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="일정 추가"
+              onPress={() => add(selected)}
+              style={({ pressed }) => [styles.agendaAddBtn, pressed && ui.primaryPressed]}
+            >
+              <Plus size={16} color={colors.white} strokeWidth={2.2} />
+            </Pressable>
+          )}
+          {columns && <IconButton label="선택일 일정 닫기" icon={X} onPress={dismissAgenda} />}
+        </View>
       </View>
       {selectedMilestones.map((milestone) => (
         <View key={milestone.id} testID={`agenda-milestone-${milestone.id}`} style={styles.agendaRow}>
@@ -724,7 +752,7 @@ export const CoupleCalendar = memo(function CoupleCalendar({
             accessibilityRole="button"
             accessibilityLabel={item.title}
             onPress={() => edit(item)}
-            style={({ pressed }) => [styles.agendaRow, pressed && ui.pressed]}
+            style={({ pressed }) => [styles.agendaRow, shortScreen && styles.agendaRowShort, pressed && ui.pressed]}
           >
             <View style={[styles.dot, { backgroundColor: tone.fill, borderColor: tone.ink }]} />
             <View style={ui.grow}>
@@ -755,26 +783,39 @@ export const CoupleCalendar = memo(function CoupleCalendar({
       )}
       {compressed ? (
         <View style={styles.compressedLayout}>
-          <View style={styles.compressedTop}>{grid}</View>
+          {shortScreen ? (
+            <ScrollView
+              style={[styles.compressedTop, { maxHeight: Math.floor(Math.max(118, height * 0.42)) }]}
+              showsVerticalScrollIndicator={false}
+            >
+              {grid}
+            </ScrollView>
+          ) : (
+            <View style={styles.compressedTop}>{grid}</View>
+          )}
           <Animated.View
             testID="calendar-agenda-sheet"
-            style={[styles.agendaSheet, { transform: [{ translateY: sheetDragY }] }]}
+            style={[
+              styles.agendaSheet,
+              shortScreen && styles.agendaSheetShort,
+              { transform: [{ translateY: sheetDragY }] },
+            ]}
           >
             <View
               {...sheetPan.panHandlers}
               testID="calendar-agenda-handle"
-              style={[styles.agendaHandleZone, webDragStyle]}
+              style={[styles.agendaHandleZone, shortScreen && styles.agendaHandleZoneShort, webDragStyle]}
             >
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="선택일 일정 닫기"
                 onPress={dismissAgenda}
-                style={styles.agendaHandleTap}
+                style={[styles.agendaHandleTap, shortScreen && styles.agendaHandleTapShort]}
               >
                 <View style={styles.agendaHandleBar} />
               </Pressable>
             </View>
-            <ScrollView contentContainerStyle={[styles.agendaSheetContent, { paddingBottom: bottomOverlayInset + 80 }]}>
+            <ScrollView contentContainerStyle={[styles.agendaSheetContent, shortScreen && styles.agendaSheetContentShort, { paddingBottom: bottomOverlayInset + (shortScreen ? 16 : 80) }]}>
               {agendaItems}
             </ScrollView>
           </Animated.View>
@@ -792,29 +833,41 @@ export const CoupleCalendar = memo(function CoupleCalendar({
           )}
         </ScrollView>
       )}
-      {onSetSticker && (
+      {onSetSticker && !(compressed && shortScreen) && (
         <Pressable
           testID="calendar-sticker-fab"
           accessibilityRole="button"
           accessibilityLabel="스티커 추가"
           onPress={() => setPickingSticker(true)}
-          style={({ pressed }) => [styles.stickerFab, { bottom: bottomOverlayInset + 74 }, pressed && ui.pressed]}
+          style={({ pressed }) => [
+            styles.stickerFab,
+            shortScreen && styles.stickerFabShort,
+            { bottom: bottomOverlayInset + (shortScreen ? 8 : 74) },
+            pressed && ui.pressed,
+          ]}
         >
           {selectedSticker ? (
-            <Image source={selectedSticker.source} resizeMode="contain" style={styles.stickerFabImg} />
+            <Image source={selectedSticker.source} resizeMode="contain" style={shortScreen ? styles.stickerFabImgShort : styles.stickerFabImg} />
           ) : (
-            <SmilePlus size={20} color={colors.primary} strokeWidth={1.9} />
+            <SmilePlus size={shortScreen ? 17 : 20} color={colors.primary} strokeWidth={1.9} />
           )}
         </Pressable>
       )}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="일정 추가"
-        onPress={() => add(selected)}
-        style={({ pressed }) => [styles.add, { bottom: bottomOverlayInset + 16 }, pressed && ui.primaryPressed]}
-      >
-        <Plus size={22} color={colors.white} strokeWidth={2} />
-      </Pressable>
+      {!(compressed && shortScreen) && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="일정 추가"
+          onPress={() => add(selected)}
+          style={({ pressed }) => [
+            styles.add,
+            shortScreen && styles.addShort,
+            { bottom: bottomOverlayInset + (shortScreen ? 8 : 16) },
+            pressed && ui.primaryPressed,
+          ]}
+        >
+          <Plus size={shortScreen ? 19 : 22} color={colors.white} strokeWidth={2} />
+        </Pressable>
+      )}
       {picking && (
         <CoupleDatePicker
           title="연도와 월 선택"
@@ -972,6 +1025,8 @@ const styles = StyleSheet.create({
     zIndex: 20,
   },
   stickerFabImg: { width: 24, height: 24 },
+  stickerFabShort: { right: 62, width: 38, height: 38, borderRadius: 19 },
+  stickerFabImgShort: { width: 20, height: 20 },
   add: {
     position: 'absolute', right: 18, width: 48, height: 48, borderRadius: 24,
     backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center',
@@ -979,7 +1034,9 @@ const styles = StyleSheet.create({
     elevation: 6,
     zIndex: 20,
   },
+  addShort: { right: 14, width: 40, height: 40, borderRadius: 20 },
   dayNumber: { minWidth: 26, minHeight: 26, justifyContent: 'center', alignItems: 'center', borderRadius: 13 },
+  dayNumberCompact: { minWidth: 22, minHeight: 22, borderRadius: 11 },
   dayToday: { backgroundColor: '#FFF0F6', borderWidth: 1, borderColor: '#E9B7C9' },
   daySelected: { backgroundColor: '#AD2B59' },
   daySelectedText: { color: colors.white },
@@ -989,6 +1046,7 @@ const styles = StyleSheet.create({
   mark: { fontSize: 9.5, fontFamily: fonts.strong, lineHeight: 11.5, letterSpacing: -0.25, includeFontPadding: false, textAlign: 'center' },
   overflow: { position: 'absolute', right: 4, ...ui.muted, fontSize: 10, lineHeight: 13 },
   compactMarkers: { position: 'absolute', left: 0, right: 0, top: 32, bottom: 0 },
+  compactMarkersShort: { top: 24 },
   compactDotSlot: { position: 'absolute', top: 0, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 3, height: 10 },
   compactDot: { width: 7, height: 7, borderRadius: 3.5, borderWidth: 1 },
   agendaSheet: {
@@ -1004,15 +1062,27 @@ const styles = StyleSheet.create({
     boxShadow: '0px -3px 12px rgba(80, 54, 64, 0.08)',
     elevation: 8,
   },
+  agendaSheetShort: {
+    minHeight: 104,
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+  },
   agendaHandleZone: {
     alignItems: 'center',
     justifyContent: 'center',
     paddingTop: 10,
     paddingBottom: 6,
   },
+  agendaHandleZoneShort: {
+    paddingTop: 5,
+    paddingBottom: 2,
+  },
   agendaHandleTap: {
     paddingHorizontal: 32,
     paddingVertical: 6,
+  },
+  agendaHandleTapShort: {
+    paddingVertical: 3,
   },
   agendaHandleBar: {
     width: 58,
@@ -1022,6 +1092,9 @@ const styles = StyleSheet.create({
   },
   agendaSheetContent: {
     paddingHorizontal: 22,
+  },
+  agendaSheetContentShort: {
+    paddingHorizontal: 16,
   },
   agendaColumn: {
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -1035,6 +1108,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingTop: 4,
     paddingBottom: 8,
+    gap: 6,
+  },
+  agendaHeaderRowShort: {
+    paddingTop: 2,
+    paddingBottom: 4,
+  },
+  agendaHeaderActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   agendaDateTitle: {
     fontFamily: fonts.body,
@@ -1050,6 +1133,10 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: '#EAEAEA',
+  },
+  agendaRowShort: {
+    minHeight: 42,
+    paddingVertical: 6,
   },
   dot: { width: 15, height: 15, borderRadius: 7.5, borderWidth: 1.2, flexShrink: 0 },
   agendaTitle: {
@@ -1076,6 +1163,19 @@ const styles = StyleSheet.create({
     borderColor: '#E9C4D5',
     backgroundColor: '#FFF5F9',
     marginRight: 4,
+  },
+  agendaStickerBtnShort: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    marginRight: 0,
+  },
+  agendaAddBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   agendaStickerIcon: { width: 16, height: 16 },
   agendaStickerText: {

@@ -53,7 +53,6 @@ export function SymbolColorEditor({
       footer={
         <View style={styles.footer}>
           {failed && <Notice text="색상을 저장할 수 없어요." error />}
-          <Notice text={'바꾼 색은 달력의 모든 일정에 바로 적용돼요.\n자기 색은 자기 폰에서 정하고, 서로 같은 색은 고를 수 없어요.'} />
           <Button title="색상 저장" icon={Check} disabled={busy} onPress={() => void submit()} />
         </View>
       }
@@ -109,6 +108,7 @@ export function SymbolColorEditor({
           </View>
         );
       })}
+      <Notice text={'바꾼 색은 달력의 모든 일정에 바로 적용돼요.\n자기 색은 자기 폰에서 정하고, 서로 같은 색은 고를 수 없어요.'} />
     </Sheet>
   );
 }

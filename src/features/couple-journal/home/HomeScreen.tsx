@@ -17,7 +17,7 @@ import { CommentsSheet, DeleteEntryModal } from '../daylog/PhotoDetail';
 import { DraggableWidgetGrid } from '../memos/DraggableWidgetGrid';
 import { HomeFeed, HomeFeedEmpty, HomeFeedHeader, type PopoverAnchorRect } from './HomeFeed';
 import { MemoCard, type WidgetEditMode } from '../memos/MemoCard';
-import { MenuOption, popoverStyles } from '../shared/MenuOption';
+import { MenuOption, PopoverCard, popoverStyles } from '../shared/MenuOption';
 
 const EMPTY_FEED: DaylogEntry[] = [];
 const EMPTY_COMMENTS: PhotoComment[] = [];
@@ -61,7 +61,7 @@ export function HomeSettingsPopover({
     <>
       <Pressable accessible={false} onPress={onClose} style={popoverStyles.backdrop} />
       <View style={popoverStyles.overlay}>
-        <View style={popoverStyles.card}>
+        <PopoverCard>
           <Text style={popoverStyles.title}>설정</Text>
           <MenuOption
             icon={LayoutGrid}
@@ -149,7 +149,7 @@ export function HomeSettingsPopover({
               </Pressable>
             </View>
           </View>
-        </View>
+        </PopoverCard>
       </View>
     </>
   );
@@ -180,7 +180,7 @@ export function HomeProfilePopover({
     <>
       <Pressable accessible={false} onPress={onClose} style={popoverStyles.backdrop} />
       <View style={[popoverStyles.overlay, popoverStyles.overlayLeftOfGear]}>
-        <View style={popoverStyles.card}>
+        <PopoverCard>
           <Text style={popoverStyles.title}>내 프로필</Text>
           <MenuOption
             icon={User}
@@ -224,7 +224,7 @@ export function HomeProfilePopover({
               onPress={onSwitchProfile}
             />
           ) : null}
-        </View>
+        </PopoverCard>
       </View>
     </>
   );
@@ -242,6 +242,7 @@ export const HomeScreen = memo(function HomeScreen({
   widgetFontOffset = 0,
   columns,
   lowLandscape,
+  shortScreen = false,
   width,
   bottomOverlayInset,
   homeEditMode,
@@ -281,6 +282,7 @@ export const HomeScreen = memo(function HomeScreen({
   widgetFontOffset?: WidgetFontSizeOffset;
   columns: boolean;
   lowLandscape: boolean;
+  shortScreen?: boolean;
   width: number;
   bottomOverlayInset: number;
   homeEditMode: WidgetEditMode;
@@ -399,17 +401,23 @@ export const HomeScreen = memo(function HomeScreen({
     [onCreateMemo, widgetFontOffset],
   );
 
+  const compactHero = lowLandscape || shortScreen;
   const ddaySection = (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="함께한 날 편집"
       onPress={homeEditMode ? handleBackgroundDismiss : onOpenRelationship}
-      style={({ pressed }) => [styles.dday, lowLandscape && styles.ddayLandscape, pressed && ui.pressed]}
+      style={({ pressed }) => [
+        styles.dday,
+        lowLandscape && styles.ddayLandscape,
+        shortScreen && !lowLandscape && styles.ddayShort,
+        pressed && ui.pressed,
+      ]}
     >
       <Text numberOfLines={1} ellipsizeMode="tail" style={styles.coupleName}>
         {data.name || '우리의 디데이'}
       </Text>
-      <Text style={[styles.count, lowLandscape && styles.countLandscape]}>
+      <Text style={[styles.count, compactHero && styles.countLandscape]}>
         {data.firstDay ? (
           elapsed >= 0 ? (
             <>
@@ -438,12 +446,12 @@ export const HomeScreen = memo(function HomeScreen({
           <CouplePair data={data} fullBleed inColumn={columns} />
         </Pressable>
 
-        <View pointerEvents="box-none" style={[styles.homeQuoteWrap, lowLandscape && styles.homeQuoteWrapCompact]}>
+        <View pointerEvents="box-none" style={[styles.homeQuoteWrap, compactHero && styles.homeQuoteWrapCompact]}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="말풍선 한마디 편집"
             onPress={homeEditMode ? handleBackgroundDismiss : onOpenBubble}
-            style={({ pressed }) => [styles.homeQuote, lowLandscape && styles.homeQuoteCompact, pressed && ui.pressed]}
+            style={({ pressed }) => [styles.homeQuote, compactHero && styles.homeQuoteCompact, pressed && ui.pressed]}
           >
             <Text numberOfLines={1} ellipsizeMode="tail" style={styles.quoteText}>
               {activeBubble}
@@ -533,7 +541,7 @@ export const HomeScreen = memo(function HomeScreen({
     // Keep header element identity stable unless actual header content changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
-      homeEditMode, handleBackgroundDismiss, data.name, data.firstDay, data.includeFirstDay, elapsed, lowLandscape,
+      homeEditMode, handleBackgroundDismiss, data.name, data.firstDay, data.includeFirstDay, elapsed, lowLandscape, shortScreen,
       onOpenRelationship, data.outfitSets, columns, onOpenWardrobe, activeBubble, bubbleTailSide,
       onOpenBubble, pinnedMemos, twoWidgetCols, quickMemoButton, renderHomeWidget, onDropReorderMemo, handleDragState,
       leftWidgets, rightWidgets, onOpenMemoBoard, showFeed, feed.length, randomOrder, sortMenu, feedback, error,
@@ -679,6 +687,7 @@ const styles = StyleSheet.create({
   portraitPageHeader: { paddingHorizontal: 20 },
   page: { paddingHorizontal: 20, paddingBottom: 20 },
   dday: { paddingHorizontal: 28, paddingTop: 4, paddingBottom: 14, gap: 2 },
+  ddayShort: { paddingHorizontal: 20, paddingTop: 0, paddingBottom: 4, gap: 0 },
   ddayLandscape: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, paddingVertical: 8 },
   coupleName: { fontFamily: fonts.strong, fontSize: 15, lineHeight: 21, letterSpacing: -0.2, color: colors.ink },
   count: { color: colors.primary, fontFamily: fonts.strong, fontSize: 34, lineHeight: 42, letterSpacing: -0.4 },

@@ -48,7 +48,7 @@ const tabBarRadius = (tabTouchHeight + tabBarPadding * 2) / 2;
 const indexName = (index: PersonIndex) => (index === 0 ? '파트너' : '나');
 
 function AppContent({ fontsReady }: { fontsReady: boolean }) {
-  const { columns, height, width } = useLayout();
+  const { columns, height, shortScreen, width } = useLayout();
   const insets = useSafeAreaInsets();
   const lowLandscape = columns && height < 500;
   const [authReady, setAuthReady] = useState(!isRemoteEnabled);
@@ -513,11 +513,17 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
   }
 
   const headerColor = tab === 'home' ? colors.hero : colors.header;
-  const tabBarBottom = insets.bottom + tabBarBottomGap;
-  const bottomOverlayInset = tabBarBottom + tabTouchHeight + tabBarPadding * 2;
-  const tabPillWidth = width < 350 ? 60 : 70;
-  const tabPillHeight = width < 350 ? 46 : 48;
+  const compactDock = shortScreen && !columns;
+  const activeTabTouchHeight = compactDock ? 42 : tabTouchHeight;
+  const activeTabPadding = compactDock ? 4 : tabBarPadding;
+  const activeTabBottomGap = compactDock ? 6 : tabBarBottomGap;
+  const activeTabRadius = (activeTabTouchHeight + activeTabPadding * 2) / 2;
+  const tabBarBottom = insets.bottom + activeTabBottomGap;
+  const bottomOverlayInset = tabBarBottom + activeTabTouchHeight + activeTabPadding * 2;
+  const tabPillWidth = compactDock ? (width < 350 ? 54 : 62) : (width < 350 ? 60 : 70);
+  const tabPillHeight = compactDock ? 36 : (width < 350 ? 46 : 48);
   const tabPillRadius = tabPillHeight / 2;
+  const tabIconSize = compactDock ? 21 : 25;
   const hasActivePopover =
     (tab === 'home' && (homeMenu || profileMenu || (sortMenu && feed.length > 0))) ||
     (tab === 'calendar' && calendarMenu) ||
@@ -546,7 +552,7 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
           </Svg>
         </View>
 
-        <View style={[styles.top, tab === 'home' ? styles.homeTop : height >= 700 ? styles.roomyTop : styles.compactTop]}>
+        <View style={[styles.top, shortScreen && styles.shortTop, tab === 'home' ? styles.homeTop : shortScreen ? styles.shortSubTop : height >= 700 ? styles.roomyTop : styles.compactTop]}>
           {tab === 'home' ? (
             <>
               <IconButton
@@ -651,6 +657,7 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
                     widgetFontOffset={homeLayout.widgetFontOffset}
                     columns={columns}
                     lowLandscape={lowLandscape}
+                    shortScreen={shortScreen}
                     width={width}
                     bottomOverlayInset={bottomOverlayInset}
                     homeEditMode={homeEditMode}
@@ -764,7 +771,11 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
         </View>
 
         <View pointerEvents="box-none" style={[styles.tabDock, { bottom: tabBarBottom }]}>
-          <View testID="bottom-navigation" accessibilityRole="tablist" style={styles.tabs}>
+          <View
+            testID="bottom-navigation"
+            accessibilityRole="tablist"
+            style={[styles.tabs, { paddingVertical: activeTabPadding, borderRadius: activeTabRadius }]}
+          >
             {tabs.map(([value, title, Icon]) => {
               const active = value === tab;
               return (
@@ -793,7 +804,7 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
                     setCalendarMenu(false);
                     setMemoMenu(false);
                   }}
-                  style={styles.tab}
+                  style={[styles.tab, { minHeight: activeTabTouchHeight }]}
                 >
                   {({ pressed }) => (
                     <View
@@ -821,7 +832,7 @@ function AppContent({ fontsReady }: { fontsReady: boolean }) {
                         </Svg>
                       )}
                       <View pointerEvents="none" style={styles.tabIconGlyph}>
-                        <Icon size={25} color={active ? colors.active : colors.ink} strokeWidth={active ? 2.2 : 1.8} />
+                        <Icon size={tabIconSize} color={active ? colors.active : colors.ink} strokeWidth={active ? 2.2 : 1.8} />
                       </View>
                     </View>
                   )}
@@ -1028,6 +1039,8 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
   },
   homeTop: { justifyContent: 'flex-end', alignItems: 'center', paddingEnd: 8 },
+  shortTop: { minHeight: 40 },
+  shortSubTop: { paddingVertical: 2 },
   roomyTop: { paddingVertical: 12 },
   compactTop: { paddingVertical: 6 },
   body: { flex: 1, minHeight: 0, zIndex: 0 },
