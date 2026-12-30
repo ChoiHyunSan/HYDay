@@ -2,7 +2,7 @@ import { randomUUID } from 'expo-crypto';
 import {
   Check, Image as ImageIcon, Plus, SquareCheck, Trash2, X,
 } from 'lucide-react-native';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, Platform } from 'react-native';
 import { removeAsset } from '../../../services/media/media';
 import { Button, colors, fonts, IconButton, Notice, Sheet, SwitchRow, ui } from '../../../shared/ui/ui';
@@ -10,6 +10,8 @@ import {
   memoBackgrounds, memoTextColors, type MemoBackground, type MemoCheckItem, type MemoNote, type MemoTextColor,
 } from '../coupleJournal';
 import { PhotoMedia } from '../daylog/PhotoMedia';
+
+const EMPTY_CHECK_ITEMS: MemoCheckItem[] = [];
 
 export function QuickMemoEditor({
   memo,
@@ -45,7 +47,9 @@ export function QuickMemoEditor({
   const [textColor, setTextColor] = useState<MemoTextColor>(memo?.textColor ?? '#000000');
   const [openMenu, setOpenMenu] = useState<'background' | 'text' | null>(null);
   const [checklist, setChecklist] = useState(memo?.checklist ?? false);
-  const [items, setItems] = useState<MemoCheckItem[]>(memo?.items ?? []);
+  const initialItems = memo?.items ?? EMPTY_CHECK_ITEMS;
+  const [items, setItems] = useState<MemoCheckItem[]>(initialItems);
+  const initialItemsJson = useMemo(() => JSON.stringify(initialItems), [initialItems]);
   const [images, setImages] = useState<string[]>(memo?.images ?? []);
   const [files] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -90,7 +94,7 @@ export function QuickMemoEditor({
     background !== (memo?.background ?? '#FFFFFF') ||
     textColor !== (memo?.textColor ?? '#000000') ||
     checklist !== (memo?.checklist ?? false) ||
-    JSON.stringify(items) !== JSON.stringify(memo?.items ?? []) ||
+    (items !== initialItems && JSON.stringify(items) !== initialItemsJson) ||
     images.join() !== (memo?.images ?? []).join();
 
   async function discard() {

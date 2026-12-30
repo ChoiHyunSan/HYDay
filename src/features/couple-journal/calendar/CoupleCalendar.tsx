@@ -38,6 +38,212 @@ function weekTapes(days: string[], schedules: Schedule[]) {
   });
 }
 
+type WeekTape = ReturnType<typeof weekTapes>[number];
+
+const CalendarWeekRow = memo(function CalendarWeekRow({
+  dates,
+  tapes,
+  monthPrefix,
+  today,
+  dayHeight,
+  compressed,
+  visibleLanes,
+  palette,
+  selectedDateInWeek,
+  dragStart,
+  dragEnd,
+  hasActiveDrag,
+  holidaysByDate,
+  schedulesByDate,
+  milestonesByDate,
+  stickers,
+  onPressDay,
+  onLongPressDay,
+  onEditSchedule,
+}: {
+  dates: string[];
+  tapes: WeekTape[];
+  monthPrefix: string;
+  today: string;
+  dayHeight: number;
+  compressed: boolean;
+  visibleLanes: number;
+  palette: SymbolColors;
+  selectedDateInWeek: string | null;
+  dragStart: string | null;
+  dragEnd: string | null;
+  hasActiveDrag: boolean;
+  holidaysByDate: Map<string, string>;
+  schedulesByDate: Map<string, Schedule[]>;
+  milestonesByDate: Map<string, Occasion[]>;
+  stickers: Record<string, string>;
+  onPressDay: (date: string, hasItems: boolean, isActive: boolean) => void;
+  onLongPressDay: (date: string) => void;
+  onEditSchedule: (item: Schedule) => void;
+}) {
+  const overflow = tapes.filter(({ lane }) => lane >= visibleLanes);
+  const dayDotsByCol = compressed
+    ? dates.map((d, col) => ({
+        tapes: tapes.filter(({ start, end }) => col >= start && col <= end),
+        hasMilestone: (milestonesByDate.get(d)?.length ?? 0) > 0,
+      }))
+    : [];
+
+  return (
+    <View style={[styles.week, !compressed && styles.weekLine]}>
+      {dates.map((date, weekday) => {
+        const holiday = holidaysByDate.get(date);
+        const disabled = date < firstDate || date > lastDate;
+        const inDragRange = Boolean(dragStart && dragEnd && date >= dragStart && date <= dragEnd);
+        const isDragStart = Boolean(dragStart && date === dragStart);
+        const isDragEnd = Boolean(dragEnd && date === dragEnd);
+        const active = (selectedDateInWeek === date && !hasActiveDrag) || isDragStart || isDragEnd;
+        const isToday = date === today;
+        const items = schedulesByDate.get(date) ?? [];
+        const dayMilestones = milestonesByDate.get(date) ?? [];
+        const hasItems = items.length > 0 || dayMilestones.length > 0;
+        const sticker = stickerById(stickers[date]);
+        return (
+          <Pressable
+            key={date}
+            accessibilityRole="button"
+            accessibilityLabel={date}
+            accessibilityHint={[holiday, ...dayMilestones.map((m) => m.title), ...items.map((item) => item.title)].filter(Boolean).join(', ')}
+            accessibilityState={{ selected: active, disabled }}
+            disabled={disabled}
+            onPress={() => onPressDay(date, hasItems, active)}
+            onLongPress={() => onLongPressDay(date)}
+            delayLongPress={450}
+            style={({ pressed }) => [
+              styles.day,
+              { minHeight: dayHeight },
+              inDragRange && styles.dayInDragRange,
+              isDragStart && styles.dayDragStart,
+              isDragEnd && styles.dayDragEnd,
+              pressed && !hasActiveDrag && ui.pressed,
+            ]}
+          >
+            <View style={styles.dayTopRow}>
+              <View style={[styles.dayNumber, isToday && !active && styles.dayToday, active && styles.daySelected]}>
+                <Text
+                  style={[
+                    styles.dayText,
+                    !date.startsWith(monthPrefix) && styles.outside,
+                    (holiday || weekday === 0) && styles.holiday,
+                    !holiday && weekday === 6 && styles.saturday,
+                    active && styles.daySelectedText,
+                  ]}
+                >
+                  {Number(date.slice(8))}
+                </Text>
+              </View>
+              {sticker && (
+                <Image
+                  testID={`calendar-sticker-${date}`}
+                  source={sticker.source}
+                  resizeMode="contain"
+                  style={styles.cellSticker}
+                />
+              )}
+            </View>
+            {!compressed && dayMilestones.length > 0 && (
+              <View pointerEvents="none" testID={`calendar-milestone-${date}`} style={styles.milestonePill}>
+                <Text numberOfLines={1} ellipsizeMode="tail" style={styles.milestonePillText}>
+                  ♥ {dayMilestones[0].title}
+                </Text>
+              </View>
+            )}
+          </Pressable>
+        );
+      })}
+      {compressed ? (
+        <View pointerEvents="none" style={styles.compactMarkers} testID="calendar-compact-markers">
+          {dayDotsByCol.map(({ tapes: colItems, hasMilestone }, col) => {
+            if (!colItems.length && !hasMilestone) return null;
+            return (
+              <View
+                key={col}
+                style={[
+                  styles.compactDotSlot,
+                  {
+                    left: `${(col * 100) / 7}%`,
+                    width: `${100 / 7}%`,
+                  },
+                ]}
+              >
+                {hasMilestone && (
+                  <View style={[styles.compactDot, styles.milestoneDot]} />
+                )}
+                {colItems.slice(0, hasMilestone ? 2 : 3).map(({ item }) => {
+                  const tone = scheduleTone(item, palette);
+                  return (
+                    <View
+                      key={item.id}
+                      style={[
+                        styles.compactDot,
+                        { backgroundColor: tone.fill, borderColor: tone.ink },
+                      ]}
+                    />
+                  );
+                })}
+              </View>
+            );
+          })}
+        </View>
+      ) : (
+        <View pointerEvents="box-none" style={styles.tapes}>
+          {tapes
+            .filter(({ lane }) => lane < visibleLanes)
+            .map(({ item, start, end, lane }) => {
+              const tone = scheduleTone(item, palette);
+              return (
+                <View
+                  key={item.id}
+                  pointerEvents="box-none"
+                  style={[
+                    styles.tapeSlot,
+                    {
+                      left: `${(start * 100) / 7}%`,
+                      width: `${((end - start + 1) * 100) / 7}%`,
+                      top: lane * tapeHeight,
+                      paddingLeft: 1.5,
+                      paddingRight: 1.5,
+                    },
+                  ]}
+                >
+                  <Pressable
+                    testID="schedule-tape"
+                    accessibilityRole="button"
+                    accessibilityLabel={`${item.title} 일정 열기`}
+                    onPress={() => onEditSchedule(item)}
+                    style={({ pressed }) => [
+                      styles.tape,
+                      { backgroundColor: tone.fill },
+                      pressed && ui.dim,
+                    ]}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      ellipsizeMode="tail"
+                      style={[styles.mark, { color: tone.ink }]}
+                    >
+                      {item.title}
+                    </Text>
+                  </Pressable>
+                </View>
+              );
+            })}
+          {overflow.length > 0 && dayHeight >= 96 && (
+            <Text pointerEvents="none" style={[styles.overflow, { top: visibleLanes * tapeHeight }]}>
+              +{overflow.length}
+            </Text>
+          )}
+        </View>
+      )}
+    </View>
+  );
+});
+
 export function CalendarSettingsPopover({
   active,
   onClose,
@@ -168,12 +374,11 @@ export const CoupleCalendar = memo(function CoupleCalendar({
     const map = new Map<string, string>();
     const years = new Set<number>();
     for (const date of visibleDays) years.add(Number(date.slice(0, 4)));
-    years.add(Number(selected.slice(0, 4)));
     for (const y of years) {
       for (const [k, v] of koreanHolidays(y)) map.set(k, v);
     }
     return map;
-  }, [visibleDays, selected]);
+  }, [visibleDays]);
 
   const schedulesByDate = useMemo(() => {
     const map = new Map<string, Schedule[]>();
@@ -354,6 +559,40 @@ export const CoupleCalendar = memo(function CoupleCalendar({
     [sheetDragY],
   );
 
+  const showAgendaRef = useRef(showAgenda);
+  showAgendaRef.current = showAgenda;
+
+  const handlePressDay = useCallback(
+    (date: string, hasItems: boolean, isActive: boolean) => {
+      if (hasItems) {
+        setSelected(date);
+        setHighlighted(true);
+        setShowAgenda(true);
+      } else if (isActive && !showAgendaRef.current) {
+        hapticLight();
+        add(date);
+      } else {
+        setSelected(date);
+        setHighlighted(true);
+        setShowAgenda(false);
+      }
+    },
+    [add],
+  );
+
+  const handleLongPressDay = useCallback(
+    (date: string) => {
+      hapticMedium();
+      setSelected(date);
+      setHighlighted(true);
+      add(date);
+    },
+    [add],
+  );
+
+  const visibleLanes = Math.max(1, Math.min(3, Math.floor((dayHeight - 32) / tapeHeight)));
+  const monthPrefix = current.slice(0, 7);
+
   const grid = (
     <View style={[columns && ui.grow, compressed && styles.compressedGrid]}>
       <View style={[styles.monthLine, compressed ? styles.monthHeaderCompact : styles.monthHeader, { paddingTop: compressed ? 2 : titleInset }]} testID="calendar-month-header">
@@ -393,186 +632,36 @@ export const CoupleCalendar = memo(function CoupleCalendar({
         {...(!compressed ? rangeDrag.panHandlers : undefined)}
       >
       {weekRows.map(({ dates, tapes }) => {
-        const visibleLanes = Math.max(1, Math.min(3, Math.floor((dayHeight - 32) / tapeHeight)));
-        const overflow = tapes.filter(({ lane }) => lane >= visibleLanes);
-        const dayDotsByCol = compressed
-          ? dates.map((d, col) => ({
-              tapes: tapes.filter(({ start, end }) => col >= start && col <= end),
-              hasMilestone: (milestonesByDate.get(d)?.length ?? 0) > 0,
-            }))
-          : [];
+        const weekFirst = dates[0];
+        const weekLast = dates[dates.length - 1];
+        const selectedDateInWeek =
+          highlighted && !orderedDragRange && selected >= weekFirst && selected <= weekLast ? selected : null;
+        const intersectsDrag = Boolean(
+          orderedDragRange && orderedDragRange.start <= weekLast && orderedDragRange.end >= weekFirst,
+        );
         return (
-          <View key={dates[0]} style={[styles.week, !compressed && styles.weekLine]}>
-            {dates.map((date, weekday) => {
-              const holiday = holidayName(date);
-              const disabled = date < firstDate || date > lastDate;
-              const inDragRange = Boolean(
-                orderedDragRange && date >= orderedDragRange.start && date <= orderedDragRange.end,
-              );
-              const isDragStart = Boolean(orderedDragRange && date === orderedDragRange.start);
-              const isDragEnd = Boolean(orderedDragRange && date === orderedDragRange.end);
-              const active = (highlighted && date === selected && !orderedDragRange) || isDragStart || isDragEnd;
-              const isToday = date === today;
-              const items = schedulesByDate.get(date) ?? [];
-              const dayMilestones = milestonesByDate.get(date) ?? [];
-              const hasItems = items.length > 0 || dayMilestones.length > 0;
-              const sticker = stickerById(stickers[date]);
-              return (
-                <Pressable
-                  key={date}
-                  accessibilityRole="button"
-                  accessibilityLabel={date}
-                  accessibilityHint={[holiday, ...dayMilestones.map((m) => m.title), ...items.map((item) => item.title)].filter(Boolean).join(', ')}
-                  accessibilityState={{ selected: active, disabled }}
-                  disabled={disabled}
-                  onPress={() => {
-                    if (hasItems) {
-                      setSelected(date);
-                      setHighlighted(true);
-                      setShowAgenda(true);
-                    } else if (active && !showAgenda) {
-                      hapticLight();
-                      add(date);
-                    } else {
-                      setSelected(date);
-                      setHighlighted(true);
-                      setShowAgenda(false);
-                    }
-                  }}
-                  onLongPress={() => {
-                    hapticMedium();
-                    setSelected(date);
-                    setHighlighted(true);
-                    add(date);
-                  }}
-                  delayLongPress={450}
-                  style={({ pressed }) => [
-                    styles.day,
-                    { minHeight: dayHeight },
-                    inDragRange && styles.dayInDragRange,
-                    isDragStart && styles.dayDragStart,
-                    isDragEnd && styles.dayDragEnd,
-                    pressed && !orderedDragRange && ui.pressed,
-                  ]}
-                >
-                  <View style={styles.dayTopRow}>
-                    <View style={[styles.dayNumber, isToday && !active && styles.dayToday, active && styles.daySelected]}>
-                      <Text
-                        style={[
-                          styles.dayText,
-                          !date.startsWith(current.slice(0, 7)) && styles.outside,
-                          (holiday || weekday === 0) && styles.holiday,
-                          !holiday && weekday === 6 && styles.saturday,
-                          active && styles.daySelectedText,
-                        ]}
-                      >
-                        {Number(date.slice(8))}
-                      </Text>
-                    </View>
-                    {sticker && (
-                      <Image
-                        testID={`calendar-sticker-${date}`}
-                        source={sticker.source}
-                        resizeMode="contain"
-                        style={styles.cellSticker}
-                      />
-                    )}
-                  </View>
-                  {!compressed && dayMilestones.length > 0 && (
-                    <View pointerEvents="none" testID={`calendar-milestone-${date}`} style={styles.milestonePill}>
-                      <Text numberOfLines={1} ellipsizeMode="tail" style={styles.milestonePillText}>
-                        ♥ {dayMilestones[0].title}
-                      </Text>
-                    </View>
-                  )}
-                </Pressable>
-              );
-            })}
-            {compressed ? (
-              <View pointerEvents="none" style={styles.compactMarkers} testID="calendar-compact-markers">
-                {dayDotsByCol.map(({ tapes: colItems, hasMilestone }, col) => {
-                  if (!colItems.length && !hasMilestone) return null;
-                  return (
-                    <View
-                      key={col}
-                      style={[
-                        styles.compactDotSlot,
-                        {
-                          left: `${(col * 100) / 7}%`,
-                          width: `${100 / 7}%`,
-                        },
-                      ]}
-                    >
-                      {hasMilestone && (
-                        <View style={[styles.compactDot, styles.milestoneDot]} />
-                      )}
-                      {colItems.slice(0, hasMilestone ? 2 : 3).map(({ item }) => {
-                        const tone = scheduleTone(item, palette);
-                        return (
-                          <View
-                            key={item.id}
-                            style={[
-                              styles.compactDot,
-                              { backgroundColor: tone.fill, borderColor: tone.ink },
-                            ]}
-                          />
-                        );
-                      })}
-                    </View>
-                  );
-                })}
-              </View>
-            ) : (
-              <View pointerEvents="box-none" style={styles.tapes}>
-                {tapes
-                  .filter(({ lane }) => lane < visibleLanes)
-                  .map(({ item, start, end, lane }) => {
-                    const tone = scheduleTone(item, palette);
-                    return (
-                      <View
-                        key={item.id}
-                        pointerEvents="box-none"
-                        style={[
-                          styles.tapeSlot,
-                          {
-                            left: `${(start * 100) / 7}%`,
-                            width: `${((end - start + 1) * 100) / 7}%`,
-                            top: lane * tapeHeight,
-                            paddingLeft: 1.5,
-                            paddingRight: 1.5,
-                          },
-                        ]}
-                      >
-                        <Pressable
-                          testID="schedule-tape"
-                          accessibilityRole="button"
-                          accessibilityLabel={`${item.title} 일정 열기`}
-                          onPress={() => edit(item)}
-                          style={({ pressed }) => [
-                            styles.tape,
-                            { backgroundColor: tone.fill },
-                            pressed && ui.dim,
-                          ]}
-                        >
-                          <Text
-                            numberOfLines={1}
-                            ellipsizeMode="tail"
-                            style={[styles.mark, { color: tone.ink }]}
-                          >
-                            {item.title}
-                          </Text>
-                        </Pressable>
-                      </View>
-                    );
-                  })}
-                {overflow.length > 0 && dayHeight >= 96 && (
-                  <Text pointerEvents="none" style={[styles.overflow, { top: visibleLanes * tapeHeight }]}>
-                    +{overflow.length}
-                  </Text>
-                )}
-              </View>
-            )}
-          </View>
+          <CalendarWeekRow
+            key={weekFirst}
+            dates={dates}
+            tapes={tapes}
+            monthPrefix={monthPrefix}
+            today={today}
+            dayHeight={dayHeight}
+            compressed={compressed}
+            visibleLanes={visibleLanes}
+            palette={palette}
+            selectedDateInWeek={selectedDateInWeek}
+            dragStart={intersectsDrag ? orderedDragRange!.start : null}
+            dragEnd={intersectsDrag ? orderedDragRange!.end : null}
+            hasActiveDrag={Boolean(orderedDragRange)}
+            holidaysByDate={holidaysByDate}
+            schedulesByDate={schedulesByDate}
+            milestonesByDate={milestonesByDate}
+            stickers={stickers}
+            onPressDay={handlePressDay}
+            onLongPressDay={handleLongPressDay}
+            onEditSchedule={edit}
+          />
         );
       })}
       </View>

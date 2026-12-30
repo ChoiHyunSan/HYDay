@@ -74,7 +74,7 @@ export const CouplePair = memo(function CouplePair({
       accessible={false}
     >
       {illustratedBg && (
-        <Image source={illustratedBg} resizeMode="cover" fadeDuration={0} style={styles.illustratedBg} />
+        <Image source={illustratedBg} resizeMode="cover" resizeMethod="resize" fadeDuration={0} style={styles.illustratedBg} />
       )}
       {([0, 1] as const).map((index) => {
         const isFemale = index === 1;

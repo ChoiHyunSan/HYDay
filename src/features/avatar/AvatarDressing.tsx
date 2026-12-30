@@ -11,6 +11,7 @@ import {
 } from 'lucide-react-native';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  FlatList,
   Image,
   Pressable,
   ScrollView,
@@ -132,7 +133,7 @@ const StageMiniPreview = memo(function StageMiniPreview({
   return (
     <View style={[styles.miniStage, { width, height, backgroundColor: bgColor }]}>
       {hasBg && (
-        <Image source={illustratedBackgrounds[background]} resizeMode="cover" fadeDuration={0} style={styles.stageBgImage} />
+        <Image source={illustratedBackgrounds[background]} resizeMode="cover" resizeMethod="resize" fadeDuration={0} style={styles.stageBgImage} />
       )}
       {([
         { look: male, isFemale: false },
@@ -213,6 +214,7 @@ const WardrobeTile = memo(function WardrobeTile({
           accessible={false}
           source={thumbSource}
           resizeMode="contain"
+          resizeMethod="resize"
           fadeDuration={0}
           style={[styles.thumb, showLabel && styles.thumbWithLabel]}
         />
@@ -242,6 +244,61 @@ const WardrobeTile = memo(function WardrobeTile({
         </View>
       )}
     </Pressable>
+  );
+});
+
+const ClosetCard = memo(function ClosetCard({
+  entry,
+  index,
+  cardWidth,
+  disabled,
+  onLoad,
+  onDelete,
+}: {
+  entry: SavedCoupleOutfit;
+  index: number;
+  cardWidth: number;
+  disabled: boolean;
+  onLoad: (entry: SavedCoupleOutfit) => void;
+  onDelete: (id: string) => void;
+}) {
+  return (
+    <View style={[styles.closetCard, { width: cardWidth }]} testID={`saved-outfit-${index}`}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`저장한 코디 ${index + 1} 불러오기`}
+        onPress={() => onLoad(entry)}
+        style={({ pressed }) => [styles.savedPreviewBtn, pressed && ui.pressed]}
+      >
+        <StageMiniPreview
+          male={entry.male}
+          female={entry.female}
+          background={entry.background}
+          width={cardWidth - 2}
+        />
+      </Pressable>
+      <View style={styles.closetCardFooter}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`저장한 코디 ${index + 1} 입히기`}
+          onPress={() => onLoad(entry)}
+          style={({ pressed }) => [styles.closetLoadBtn, pressed && ui.pressed]}
+        >
+          <Text style={styles.closetLoadText}>불러오기</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`저장한 코디 ${index + 1} 삭제`}
+          disabled={disabled}
+          accessibilityState={{ disabled }}
+          onPress={() => onDelete(entry.id)}
+          style={({ pressed }) => [styles.savedDeleteBtn, pressed && ui.pressed]}
+        >
+          <Trash2 size={12} color={colors.subInk} />
+          <Text style={styles.savedDeleteText}>삭제</Text>
+        </Pressable>
+      </View>
+    </View>
   );
 });
 
@@ -322,7 +379,7 @@ export function AvatarDressing({
   const stageBgColor =
     !hasIllustratedBg && draft.background !== 'transparent' ? draft.background : STAGE_CREAM_BG;
 
-  const baseline = resolveSet(outfitSet);
+  const baseline = useMemo(() => resolveSet(outfitSet), [outfitSet]);
   const lookDirty = !sameStage(draft, baseline);
 
   function selectKit(next: AvatarKit) {
@@ -372,30 +429,43 @@ export function AvatarDressing({
     }
   }
 
-  async function deleteSavedOutfit(id: string) {
-    if (loadingSavedOutfits || savedOutfitWrite.current) return;
-    savedOutfitWrite.current = true;
-    setWritingSavedOutfit(true);
-    try {
-      const next = await deleteSavedOutfitEntry(id, savedOutfits);
-      setSavedOutfits(next);
-    } catch {
-      setMessage({ text: '저장한 코디를 삭제할 수 없어요.', error: true });
-    } finally {
-      savedOutfitWrite.current = false;
-      setWritingSavedOutfit(false);
-    }
-  }
+  const deleteSavedOutfit = useCallback(
+    async (id: string) => {
+      if (loadingSavedOutfits || savedOutfitWrite.current) return;
+      savedOutfitWrite.current = true;
+      setWritingSavedOutfit(true);
+      try {
+        const next = await deleteSavedOutfitEntry(id, savedOutfits);
+        setSavedOutfits(next);
+      } catch {
+        setMessage({ text: '저장한 코디를 삭제할 수 없어요.', error: true });
+      } finally {
+        savedOutfitWrite.current = false;
+        setWritingSavedOutfit(false);
+      }
+    },
+    [loadingSavedOutfits, savedOutfits],
+  );
 
-  function loadSavedOutfit(entry: SavedCoupleOutfit) {
-    updateStage(() => ({
-      male: resolveStudioLook(entry.male, 0),
-      female: resolveStudioLook(entry.female, 1),
-      background: entry.background,
-    }));
-    setClosetOpen(false);
-    setMessage({ text: '코디 보관함에서 불러왔어요.', error: false });
-  }
+  const handleDeleteSavedOutfit = useCallback(
+    (id: string) => {
+      void deleteSavedOutfit(id);
+    },
+    [deleteSavedOutfit],
+  );
+
+  const loadSavedOutfit = useCallback(
+    (entry: SavedCoupleOutfit) => {
+      updateStage(() => ({
+        male: resolveStudioLook(entry.male, 0),
+        female: resolveStudioLook(entry.female, 1),
+        background: entry.background,
+      }));
+      setClosetOpen(false);
+      setMessage({ text: '코디 보관함에서 불러왔어요.', error: false });
+    },
+    [updateStage],
+  );
 
   async function submit() {
     setBusy(true);
@@ -628,6 +698,8 @@ export function AvatarDressing({
                               accessible={false}
                               source={illustratedBackgrounds[bg.value]}
                               resizeMode="cover"
+                              resizeMethod="resize"
+                              fadeDuration={0}
                               style={styles.bgThumb}
                             />
                           ) : (
@@ -712,29 +784,41 @@ export function AvatarDressing({
           close={() => setClosetOpen(false)}
           fullHeight
           plainHeader
+          scroll={false}
           headerRight={
             <Text style={styles.closetHeaderCount}>
               {savedOutfits.length} / {MAX_SAVED_OUTFITS}
             </Text>
           }
         >
-          <View style={styles.closetContainer} testID="outfit-closet-sheet">
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="현재 코디 보관함에 추가"
-              disabled={savedOutfitActionsDisabled}
-              onPress={() => void saveToWardrobeList()}
-              style={({ pressed }) => [
-                styles.closetAddBanner,
-                savedOutfitActionsDisabled && styles.headerActionDisabled,
-                pressed && !savedOutfitActionsDisabled && ui.pressed,
-              ]}
-            >
-              <BookmarkPlus size={17} color={PINK} strokeWidth={2} />
-              <Text style={styles.closetAddText}>현재 꾸민 커플 코디 보관하기</Text>
-            </Pressable>
-
-            {savedOutfits.length === 0 ? (
+          <FlatList
+            testID="outfit-closet-sheet"
+            data={savedOutfits}
+            numColumns={2}
+            keyExtractor={(entry) => entry.id}
+            initialNumToRender={4}
+            maxToRenderPerBatch={2}
+            windowSize={3}
+            style={styles.closetList}
+            contentContainerStyle={styles.closetContainer}
+            columnWrapperStyle={styles.closetRow}
+            ListHeaderComponent={
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="현재 코디 보관함에 추가"
+                disabled={savedOutfitActionsDisabled}
+                onPress={() => void saveToWardrobeList()}
+                style={({ pressed }) => [
+                  styles.closetAddBanner,
+                  savedOutfitActionsDisabled && styles.headerActionDisabled,
+                  pressed && !savedOutfitActionsDisabled && ui.pressed,
+                ]}
+              >
+                <BookmarkPlus size={17} color={PINK} strokeWidth={2} />
+                <Text style={styles.closetAddText}>현재 꾸민 커플 코디 보관하기</Text>
+              </Pressable>
+            }
+            ListEmptyComponent={
               <View style={styles.closetEmpty}>
                 <Archive size={28} color={colors.muted} strokeWidth={1.6} />
                 <Text style={styles.closetEmptyText}>
@@ -743,49 +827,18 @@ export function AvatarDressing({
                     : '아직 저장한 코디가 없어요.\n마음에 드는 코디를 보관해 보세요.'}
                 </Text>
               </View>
-            ) : (
-              <View style={styles.closetGrid}>
-                {savedOutfits.map((entry, index) => (
-                  <View key={entry.id} style={[styles.closetCard, { width: closetCardWidth }]} testID={`saved-outfit-${index}`}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`저장한 코디 ${index + 1} 불러오기`}
-                      onPress={() => loadSavedOutfit(entry)}
-                      style={({ pressed }) => [styles.savedPreviewBtn, pressed && ui.pressed]}
-                    >
-                      <StageMiniPreview
-                        male={entry.male}
-                        female={entry.female}
-                        background={entry.background}
-                        width={closetCardWidth - 2}
-                      />
-                    </Pressable>
-                    <View style={styles.closetCardFooter}>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`저장한 코디 ${index + 1} 입히기`}
-                        onPress={() => loadSavedOutfit(entry)}
-                        style={({ pressed }) => [styles.closetLoadBtn, pressed && ui.pressed]}
-                      >
-                        <Text style={styles.closetLoadText}>불러오기</Text>
-                      </Pressable>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`저장한 코디 ${index + 1} 삭제`}
-                        disabled={savedOutfitActionsDisabled}
-                        accessibilityState={{ disabled: savedOutfitActionsDisabled }}
-                        onPress={() => void deleteSavedOutfit(entry.id)}
-                        style={({ pressed }) => [styles.savedDeleteBtn, pressed && ui.pressed]}
-                      >
-                        <Trash2 size={12} color={colors.subInk} />
-                        <Text style={styles.savedDeleteText}>삭제</Text>
-                      </Pressable>
-                    </View>
-                  </View>
-                ))}
-              </View>
+            }
+            renderItem={({ item, index }) => (
+              <ClosetCard
+                entry={item}
+                index={index}
+                cardWidth={closetCardWidth}
+                disabled={savedOutfitActionsDisabled}
+                onLoad={loadSavedOutfit}
+                onDelete={handleDeleteSavedOutfit}
+              />
             )}
-          </View>
+          />
         </Sheet>
       )}
     </>
@@ -1136,9 +1189,17 @@ const styles = StyleSheet.create({
     color: colors.muted,
     paddingHorizontal: 8,
   },
+  closetList: {
+    flex: 1,
+  },
   closetContainer: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 28,
     gap: 14,
-    paddingBottom: 24,
+  },
+  closetRow: {
+    gap: 12,
   },
   closetAddBanner: {
     flexDirection: 'row',
@@ -1170,11 +1231,6 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: colors.muted,
     textAlign: 'center',
-  },
-  closetGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
   },
   closetCard: {
     gap: 6,

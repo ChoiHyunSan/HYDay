@@ -1,6 +1,6 @@
 import { randomUUID } from 'expo-crypto';
 import { Bell, Check, ChevronRight, Clipboard, Clock, HelpCircle, Plus, SquareCheck, Trash2, Users, X } from 'lucide-react-native';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import {
   defaultOtherScheduleColor,
@@ -48,11 +48,27 @@ export function ScheduleEditor({
   erase: (id: string) => Promise<void>;
   close: () => void;
 }) {
-  const [draft, setDraft] = useState<Schedule>(() => ({
+  const [initialDraft] = useState<Schedule>(() => ({
     ...item,
     color: item.color ?? defaultOtherScheduleColor,
     items: item.items ?? [],
   }));
+  const [draft, setDraft] = useState<Schedule>(initialDraft);
+  const initialItemsJson = useMemo(() => JSON.stringify(initialDraft.items ?? []), [initialDraft.items]);
+  const dirty =
+    draft !== initialDraft &&
+    (draft.title !== initialDraft.title ||
+      draft.date !== initialDraft.date ||
+      draft.endDate !== initialDraft.endDate ||
+      draft.start !== initialDraft.start ||
+      draft.end !== initialDraft.end ||
+      draft.allDay !== initialDraft.allDay ||
+      draft.note !== initialDraft.note ||
+      draft.location !== initialDraft.location ||
+      draft.owner !== initialDraft.owner ||
+      draft.color !== initialDraft.color ||
+      draft.reminder !== initialDraft.reminder ||
+      (draft.items !== initialDraft.items && JSON.stringify(draft.items ?? []) !== initialItemsJson));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const [confirm, setConfirm] = useState(false);
@@ -174,7 +190,7 @@ export function ScheduleEditor({
       title=""
       close={close}
       locked={busy}
-      dirty={JSON.stringify(draft) !== JSON.stringify(item)}
+      dirty={dirty}
       unsavedMessage="지금 닫으면 입력한 일정 정보가 저장되지 않아요"
       headerLeftIcon={X}
       headerRight={
