@@ -9,6 +9,7 @@ const require = createRequire(import.meta.url);
 const appJson = require('../app.json');
 const appConfig = require('../app.config.js');
 const withAndroidReleaseSigning = require('../plugins/withAndroidReleaseSigning.js');
+const withFoldableSupport = require('../plugins/withFoldableSupport.js');
 const withHydayWidgets = require('../plugins/withHydayWidgets.js');
 
 test('computeAndroidVersionCode maps semver to monotonic positive integers and supports overrides', () => {
@@ -41,6 +42,7 @@ test('app.config.js builds distinct production and demo Android configs with ver
     assert.equal(prod.android.versionCode, 1_002_003);
     assert.ok(prod.plugins.includes(withAndroidReleaseSigning));
     assert.ok(prod.plugins.includes(withHydayWidgets));
+    assert.ok(prod.plugins.includes(withFoldableSupport));
     assert.ok(
       prod.plugins.some(
         (p) => Array.isArray(p) && p[0] === '@react-native-google-signin/google-signin' && p[1].iosUrlScheme === 'com.googleusercontent.apps.123-abc',
@@ -64,6 +66,7 @@ test('app.config.js builds distinct production and demo Android configs with ver
     assert.equal(demo.android.versionCode, 1_002_003);
     assert.ok(demo.plugins.includes(withAndroidReleaseSigning));
     assert.ok(demo.plugins.includes(withHydayWidgets));
+    assert.ok(demo.plugins.includes(withFoldableSupport));
     assert.equal(
       demo.plugins.some((p) => Array.isArray(p) && p[0] === '@react-native-google-signin/google-signin'),
       false,
@@ -127,4 +130,46 @@ test('withHydayWidgets resolves app scheme and copies font & sticker assets clea
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('withFoldableSupport enables resizeableActivity, density configChanges, and Samsung FlexWindow metadata idempotently', () => {
+  const sampleManifest = {
+    manifest: {
+      application: [
+        {
+          $: { 'android:name': '.MainApplication' },
+          activity: [
+            {
+              $: {
+                'android:name': '.MainActivity',
+                'android:configChanges': 'keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode|smallestScreenSize|assetsPaths',
+              },
+              'intent-filter': [
+                {
+                  action: [{ $: { 'android:name': 'android.intent.action.MAIN' } }],
+                  category: [{ $: { 'android:name': 'android.intent.category.LAUNCHER' } }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  };
+
+  const once = withFoldableSupport.applyFoldableManifest(sampleManifest);
+  const app = once.manifest.application[0];
+  const activity = app.activity[0];
+  assert.equal(app.$['android:resizeableActivity'], 'true');
+  assert.equal(activity.$['android:resizeableActivity'], 'true');
+  assert.ok(activity.$['android:configChanges'].split('|').includes('density'));
+  assert.ok(activity.$['android:configChanges'].split('|').includes('assetsPaths'));
+  const metaNames = (app['meta-data'] || []).map((item) => [item.$['android:name'], item.$['android:value']]);
+  assert.ok(metaNames.some(([k, v]) => k === 'android.max_aspect' && v === '2.5'));
+  assert.ok(metaNames.some(([k, v]) => k === 'com.samsung.android.multidisplay.keep_process_alive' && v === 'true'));
+
+  // Applying a second time stays idempotent without duplicate configChanges flags
+  const twice = withFoldableSupport.applyFoldableManifest(once);
+  const flags = twice.manifest.application[0].activity[0].$['android:configChanges'].split('|');
+  assert.equal(flags.length, new Set(flags).size);
 });

@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const withAndroidReleaseSigning = require('./plugins/withAndroidReleaseSigning');
+const withFoldableSupport = require('./plugins/withFoldableSupport');
 const withHydayWidgets = require('./plugins/withHydayWidgets');
 
 function computeAndroidVersionCode(version, override) {
@@ -30,6 +31,9 @@ const appConfig = ({ config }) => {
   }
   if (!plugins.includes(withHydayWidgets)) {
     plugins.push(withHydayWidgets);
+  }
+  if (!plugins.includes(withFoldableSupport)) {
+    plugins.push(withFoldableSupport);
   }
 
   const isDemoVariant = process.env.EXPO_PUBLIC_APP_VARIANT === 'demo';
