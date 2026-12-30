@@ -81,19 +81,21 @@ jobs:
         shell: bash
         run: |
           if ! command -v ccache >/dev/null; then
-            if ! sudo apt-get install -y -qq ccache; then
+            if ! sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get install -y -qq --no-install-recommends ccache; then
               sudo apt-get update -qq
-              sudo apt-get install -y -qq ccache
+              sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get install -y -qq --no-install-recommends ccache
             fi
           fi
           mkdir -p "$HOME/.cache/ccache"
           {
             echo "CCACHE_DIR=$HOME/.cache/ccache"
             echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+            echo "CCACHE_NOHASHDIR=true"
+            echo "CCACHE_PCH_EXTSUM=true"
             echo "CCACHE_COMPILERCHECK=content"
             echo "CCACHE_MAXSIZE=500M"
             echo "CCACHE_COMPRESS=true"
-            echo "CCACHE_SLOPPINESS=time_macros,include_file_mtime,include_file_ctime"
+            echo "CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime"
             echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
             echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
           } >> "$GITHUB_ENV"
@@ -103,10 +105,10 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/ccache
-          key: ccache-v2-${{ runner.os }}-${{ runner.arch }}-${{ env.DAYTWO_ANDROID_ABIS }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+          key: ccache-v3-${{ runner.os }}-${{ runner.arch }}-${{ env.DAYTWO_ANDROID_ABIS }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
           restore-keys: |
-            ccache-v2-${{ runner.os }}-${{ runner.arch }}-${{ env.DAYTWO_ANDROID_ABIS }}-${{ hashFiles('package-lock.json') }}-
-            ccache-v2-${{ runner.os }}-${{ runner.arch }}-${{ env.DAYTWO_ANDROID_ABIS }}-
+            ccache-v3-${{ runner.os }}-${{ runner.arch }}-${{ env.DAYTWO_ANDROID_ABIS }}-${{ hashFiles('package-lock.json') }}-
+            ccache-v3-${{ runner.os }}-${{ runner.arch }}-${{ env.DAYTWO_ANDROID_ABIS }}-
 
       - name: Restore Metro transform cache
         uses: actions/cache@v6
@@ -189,17 +191,6 @@ jobs:
             done
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload APK workflow artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: hyday-android-production-apk
-          path: |
-            artifacts/android/hyday-v*.apk
-            artifacts/android/hyday-v*.apk.sha256
-          retention-days: 30
-          if-no-files-found: error
-          compression-level: 0
-
       - name: Attach APK to tagged GitHub Release
         if: ${{ inputs.release_tag != '' }}
         shell: bash
@@ -216,43 +207,11 @@ jobs:
           done
           exit 1
 
-      - name: Save updated ccache
-        if: ${{ steps.ccache.outputs.cache-hit != 'true' && steps.apk.outputs.ccache_misses > 0 }}
-        uses: actions/cache/save@v6
-        continue-on-error: true
-        with:
-          path: ~/.cache/ccache
-          key: ${{ steps.ccache.outputs.cache-primary-key }}
-
-      - name: Clean up temporary keystore
-        if: always()
-        shell: bash
-        run: rm -f "$RUNNER_TEMP/daytwo-release.keystore" "$RUNNER_TEMP/google-services.json"
-
-  publish-latest:
-    name: Publish latest GitHub Release
-    needs: build
-    if: >-
-      ${{ (inputs.release_tag != '' && github.ref == 'refs/heads/main') ||
-        (inputs.release_tag == '' && (github.event_name == 'push' ||
-          (github.event_name == 'workflow_dispatch' && inputs.publish_release != false))) }}
-    concurrency:
-      group: hyday-android-publish-latest
-      cancel-in-progress: false
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.ref || github.sha }}
-
-      - name: Download built APK artifacts
-        uses: actions/download-artifact@v8
-        with:
-          name: hyday-android-production-apk
-          path: release-assets
-
       - name: Update rolling "latest" GitHub Release
+        if: >-
+          ${{ (inputs.release_tag != '' && github.ref == 'refs/heads/main') ||
+            (inputs.release_tag == '' && (github.event_name == 'push' ||
+              (github.event_name == 'workflow_dispatch' && inputs.publish_release != false))) }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -275,9 +234,9 @@ jobs:
           commit_subject="$(git log -1 --pretty=%s)"
           built_at="$(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M KST')"
 
-          mkdir -p upload-assets
-          target="upload-assets/hyday-latest.apk"
-          cp "release-assets/hyday-v${version}.apk" "$target"
+          mkdir -p "$RUNNER_TEMP/upload-assets"
+          target="$RUNNER_TEMP/upload-assets/hyday-latest.apk"
+          cp "artifacts/android/hyday-v${version}.apk" "$target"
           size="$(du -h "$target" | cut -f1)"
           sha="$(sha256sum "$target" | awk '{print $1}')"
 
@@ -329,3 +288,27 @@ jobs:
               gh release delete-asset latest "$existing_asset" --yes || true
             fi
           done < <(gh release view latest --json assets --jq '.assets[].name')
+
+      - name: Upload APK workflow artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: hyday-android-production-apk
+          path: |
+            artifacts/android/hyday-v*.apk
+            artifacts/android/hyday-v*.apk.sha256
+          retention-days: 30
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Save updated ccache
+        if: ${{ steps.ccache.outputs.cache-hit != 'true' && steps.apk.outputs.ccache_misses > 0 }}
+        uses: actions/cache/save@v6
+        continue-on-error: true
+        with:
+          path: ~/.cache/ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+
+      - name: Clean up temporary keystore
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/daytwo-release.keystore" "$RUNNER_TEMP/google-services.json"

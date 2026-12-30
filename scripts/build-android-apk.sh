@@ -55,15 +55,30 @@ else
   build_dir="$stage"
 fi
 
+if command -v ccache >/dev/null 2>&1; then
+  export CCACHE_BASEDIR="${CCACHE_BASEDIR:-$build_dir}"
+  export CCACHE_NOHASHDIR="${CCACHE_NOHASHDIR:-true}"
+  export CCACHE_PCH_EXTSUM="${CCACHE_PCH_EXTSUM:-true}"
+  export CCACHE_COMPILERCHECK="${CCACHE_COMPILERCHECK:-content}"
+  export CCACHE_COMPRESS="${CCACHE_COMPRESS:-true}"
+  export CCACHE_SLOPPINESS="${CCACHE_SLOPPINESS:-pch_defines,time_macros,include_file_mtime,include_file_ctime}"
+  export CMAKE_C_COMPILER_LAUNCHER="${CMAKE_C_COMPILER_LAUNCHER:-ccache}"
+  export CMAKE_CXX_COMPILER_LAUNCHER="${CMAKE_CXX_COMPILER_LAUNCHER:-ccache}"
+fi
+
 cd "$build_dir"
 ./node_modules/.bin/expo prebuild --platform android --no-install --clean
 node -e '
   const fs = require("fs");
   const file = "android/gradle.properties";
   const updates = {
-    "org.gradle.jvmargs": "-Xmx4096m -XX:MaxMetaspaceSize=1024m",
+    "org.gradle.jvmargs": "-Xmx4096m -XX:MaxMetaspaceSize=1024m -XX:+UseParallelGC",
+    "kotlin.daemon.jvmargs": "-Xmx2048m -XX:+UseParallelGC",
     "org.gradle.caching": "true",
     "org.gradle.parallel": "true",
+    "org.gradle.vfs.watch": "false",
+    "reactNativeDevServerIp": "localhost",
+    "reactNativeDevServerPort": "8081",
     "android.enableMinifyInReleaseBuilds": "true",
     "android.enableShrinkResourcesInReleaseBuilds": "true",
     "android.enablePngCrunchInReleaseBuilds": "true",

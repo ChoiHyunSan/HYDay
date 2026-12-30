@@ -32,13 +32,15 @@ npm run build:android:apk:demo
 
 ## 반복 빌드 속도
 
-2026-12-16~19 일반 APK 성공 빌드 4건의 전체 시간은 `5분 18초~6분 47초`, APK 생성 단계는 `3분 30초~4분 58초`였다. C++ 캐시는 복원되었으나 적중률이 `0%`였으며 2026-12-22 저장소 캐시 사용량은 약 `10.48GB`였다. [빌드 기록](https://github.com/ChoiHyunSan/daytwo/actions/workflows/build-android-apk.yml)
+2026-12-16~19 일반 APK 성공 빌드 4건의 전체 시간은 `5분 18초~6분 47초`, APK 생성 단계는 `3분 30초~4분 58초`였다. 2026-12-30 실측(`run 52659071180`, `52665193828`) 기준 `Build Android APK`는 `2분 31초~2분 45초`, 전체 푸시→`latest` 게시까지는 `4분 25초~4분 30초`였으며 세 가지 구조적 병목이 확인됐다: (1) `@react-native/gradle-plugin`이 릴리즈 빌드에도 매 러너마다 달라지는 호스트 IP를 `react_native_dev_server_ip` 리소스로 주입해 순수 JS 커밋에서도 `mergeReleaseResources`·`processReleaseResources`·`:app:minifyReleaseWithR8`(60~68초) 캐시가 매번 무효화됨, (2) `expo-modules-core` PCH 때문에 `ccache` 적중률이 `44.76%(47/105)`에 머무름, (3) 별도 `publish-latest` 잡이 ~35~45초의 추가 지연을 발생시킴.
 
 - `setup-gradle`의 의존성·빌드 캐시와 Metro 변환 캐시를 재사용한다.
-- C++ 컴파일 캐시는 컴파일러 내용과 체크아웃 경로를 기준으로 재사용하고, OS·러너 아키텍처·ABI·의존성을 포함한 키로 복원한다. 새 컴파일 결과가 있을 때만 커밋 단위로 저장해 캐시 사용량을 억제하고 빌드마다 적중률을 기록한다.
-- 릴리즈 PR의 merge/squash 푸시에서는 일반 APK 빌드를 건너뛰고 Release Please가 호출하는 정식 빌드에서 단일 APK를 두 릴리즈에 사용한다. `latest` 게시를 직렬화한다.
+- `scripts/build-android-apk.sh`에서 릴리즈 빌드에 `reactNativeDevServerIp=localhost`·`reactNativeDevServerPort=8081`을 고정해 러너별 임시 IP로 인한 `generateReleaseResValues`→`mergeReleaseResources`→`processReleaseResources`→`minifyReleaseWithR8`(60~68초) 캐시 무효화와 ~96MB `gradle-build-cache` 재업로드를 제거했다.
+- C++ 컴파일 캐시(`ccache-v3`)는 `pch_defines`, `CCACHE_NOHASHDIR=true`, `CCACHE_PCH_EXTSUM=true`를 활성화해 `expo-modules-core` 사전 컴파일 헤더(`ExpoHeader.pch`) 소비 파일 58건까지 캐시 적중시키고, 미스가 있을 때만 저장한다. 로컬 빌드 스크립트(`scripts/build-android-apk.sh`)도 `ccache`가 설치되어 있으면 `CCACHE_BASEDIR`와 동일한 설정을 자동 적용한다.
+- Gradle/Kotlin 데몬에 `-XX:+UseParallelGC` 및 `org.gradle.vfs.watch=false`를 적용해 일회성 릴리즈 빌드(R8·Kotlin 컴파일) 처리량을 높였다.
+- 단일 APK 체제에 맞춰 `latest` GitHub Release 갱신을 `build` 잡 직후 단계로 통합해 별도 러너 부팅·체크아웃·아티팩트 재다운로드 지연을 제거했다. `latest` 태그는 `compare/${BUILD_SHA}...${latest_sha}` 가드로 최신 커밋만 게시한다.
+- 릴리즈 PR의 merge/squash 푸시에서는 일반 APK 빌드를 건너뛰고 Release Please가 호출하는 정식 빌드에서 단일 APK를 두 릴리즈에 사용한다.
 - R8, 리소스 축소, 서명, APK 무결성 검사는 기존 배포 빌드와 동일하게 수행한다.
-- 새 C++ 캐시 기준을 최초 적용한 빌드에서는 캐시를 생성하고, 이후 빌드의 `ccache -s` 적중률과 APK 생성 시간을 비교해 실제 개선량을 확인한다.
 
 ## 서명 키 시크릿
 
