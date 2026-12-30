@@ -28,6 +28,7 @@ export function useCoupleJournal(repository: JournalRepository = defaultJournalR
   const current = useRef(emptyCoupleJournal);
   const pendingOps = useRef<PendingMutation[]>([]);
   const nextOpId = useRef(1);
+  const mutationEpoch = useRef(0);
   const pending = useRef<Promise<void>>(Promise.resolve());
   const refreshingRef = useRef(false);
 
@@ -39,7 +40,9 @@ export function useCoupleJournal(repository: JournalRepository = defaultJournalR
     setLoading(true);
     setFailed(false);
     try {
+      const epochBeforeLoad = mutationEpoch.current;
       const next = await repository.load();
+      if (mutationEpoch.current !== epochBeforeLoad) return;
       committed.current = next;
       const view = replayPending(next, pendingOps.current);
       current.current = view;
@@ -57,7 +60,10 @@ export function useCoupleJournal(repository: JournalRepository = defaultJournalR
     refreshingRef.current = true;
     try {
       await pending.current;
+      const epochBeforeLoad = mutationEpoch.current;
       const next = await repository.load();
+      // Discard snapshot if a user mutation started/committed while this background sync was in flight
+      if (mutationEpoch.current !== epochBeforeLoad) return;
       committed.current = next;
       const view = replayPending(next, pendingOps.current);
       if (view !== current.current) {
@@ -79,7 +85,9 @@ export function useCoupleJournal(repository: JournalRepository = defaultJournalR
     const startedAt = Date.now();
     try {
       await pending.current;
+      const epochBeforeLoad = mutationEpoch.current;
       const next = await repository.load();
+      if (mutationEpoch.current !== epochBeforeLoad) return;
       committed.current = next;
       const view = replayPending(next, pendingOps.current);
       if (view !== current.current) {
@@ -139,6 +147,7 @@ export function useCoupleJournal(repository: JournalRepository = defaultJournalR
   }, [repository, enabled, load, sync]);
 
   const replace = useCallback((next: CoupleJournal) => {
+    mutationEpoch.current += 1;
     committed.current = next;
     pendingOps.current = [];
     current.current = next;
@@ -149,6 +158,7 @@ export function useCoupleJournal(repository: JournalRepository = defaultJournalR
   const update = useCallback(
     (mutate: (data: CoupleJournal) => CoupleJournal) => {
       // Enqueue mutation and apply optimistically on the calling tick (<16ms UI feedback)
+      mutationEpoch.current += 1;
       const op: PendingMutation = { id: nextOpId.current++, mutate };
       pendingOps.current = [...pendingOps.current, op];
       const optimistic = replayPending(committed.current, pendingOps.current);

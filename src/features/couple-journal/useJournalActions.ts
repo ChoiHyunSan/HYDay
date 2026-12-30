@@ -92,14 +92,22 @@ export function useJournalActions({
     }
 
     async function saveMemo(memo: MemoNote, files: Record<string, string>) {
-      const { update: runUpdate } = ctxRef.current;
-      let unusedAssets: Array<[string, string]> = [];
+      const { data: currentData, update: runUpdate } = ctxRef.current;
+      const existingBefore = currentData.memos.find((item) => item.id === memo.id);
+      const unused = existingBefore?.images.filter((id) => !memo.images.includes(id)) ?? [];
+      const unusedAssets: Array<[string, string]> = unused.map((id) => [id, currentData.media[id]]);
+      const hasAddedFiles = Object.keys(files).length > 0;
       await runUpdate((old) => {
         const existing = old.memos.find((item) => item.id === memo.id);
-        const unused = existing?.images.filter((id) => !memo.images.includes(id)) ?? [];
-        unusedAssets = unused.map((id) => [id, old.media[id]]);
-        const media = { ...old.media, ...files };
-        unused.forEach((id) => delete media[id]);
+        const dropIds = existing?.images.filter((id) => !memo.images.includes(id)) ?? [];
+        const media =
+          hasAddedFiles || dropIds.length > 0
+            ? (() => {
+                const nextMedia = { ...old.media, ...files };
+                dropIds.forEach((id) => delete nextMedia[id]);
+                return nextMedia;
+              })()
+            : old.media;
         const exists = Boolean(existing);
         const nextMemos = exists
           ? old.memos.map((item) => (item.id === memo.id ? memo : item))
@@ -109,17 +117,26 @@ export function useJournalActions({
             ];
         return { ...old, memos: nextMemos, media };
       });
-      await Promise.allSettled(unusedAssets.map(([id, mime]) => removeAsset(id, mime)));
+      if (unusedAssets.length) {
+        await Promise.allSettled(unusedAssets.map(([id, mime]) => removeAsset(id, mime)));
+      }
     }
 
     async function deleteMemo(memoId: string) {
-      const { update: runUpdate } = ctxRef.current;
-      let removedAssets: Array<[string, string]> = [];
+      const { data: currentData, update: runUpdate } = ctxRef.current;
+      const existingBefore = currentData.memos.find((item) => item.id === memoId);
+      const removedAssets: Array<[string, string]> = (existingBefore?.images ?? []).map((id) => [id, currentData.media[id]]);
       await runUpdate((old) => {
         const existing = old.memos.find((item) => item.id === memoId);
-        removedAssets = (existing?.images ?? []).map((id) => [id, old.media[id]]);
-        const media = { ...old.media };
-        existing?.images.forEach((id) => delete media[id]);
+        const dropIds = existing?.images ?? [];
+        const media =
+          dropIds.length > 0
+            ? (() => {
+                const nextMedia = { ...old.media };
+                dropIds.forEach((id) => delete nextMedia[id]);
+                return nextMedia;
+              })()
+            : old.media;
         return { ...old, memos: old.memos.filter((item) => item.id !== memoId), media };
       });
       if (removedAssets.length) {
@@ -158,28 +175,50 @@ export function useJournalActions({
       const { data: currentData, update: runUpdate } = ctxRef.current;
       const original = currentData.records.find(({ id }) => id === entry.id);
       const unused = original?.media.filter((id) => !entry.media.includes(id)) ?? [];
+      const hasAddedFiles = Object.keys(files).length > 0;
       await runUpdate((old) => {
-        const authors = { ...old.authors };
-        authors[entry.id] ??= old.active;
-        const media = { ...old.media, ...files };
-        unused.forEach((id) => delete media[id]);
+        const authors = entry.id in old.authors ? old.authors : { ...old.authors, [entry.id]: old.active };
+        const media =
+          hasAddedFiles || unused.length > 0
+            ? (() => {
+                const nextMedia = { ...old.media, ...files };
+                unused.forEach((id) => delete nextMedia[id]);
+                return nextMedia;
+              })()
+            : old.media;
         return { ...old, records: [entry, ...old.records.filter(({ id }) => id !== entry.id)], media, authors };
       });
-      await Promise.allSettled(unused.map((id) => removeAsset(id, currentData.media[id])));
+      if (unused.length) {
+        await Promise.allSettled(unused.map((id) => removeAsset(id, currentData.media[id])));
+      }
     }
 
     async function erasePhoto(entry: DaylogEntry) {
       const { data: currentData, update: runUpdate, onAfterErasePhoto: afterErase } = ctxRef.current;
       await runUpdate((old) => {
-        const media = { ...old.media };
-        const comments = { ...old.comments };
-        const authors = { ...old.authors };
-        entry.media.forEach((id) => delete media[id]);
-        delete comments[entry.id];
-        delete authors[entry.id];
+        const media =
+          entry.media.length > 0
+            ? (() => {
+                const nextMedia = { ...old.media };
+                entry.media.forEach((id) => delete nextMedia[id]);
+                return nextMedia;
+              })()
+            : old.media;
+        const comments = entry.id in old.comments ? (() => {
+          const nextComments = { ...old.comments };
+          delete nextComments[entry.id];
+          return nextComments;
+        })() : old.comments;
+        const authors = entry.id in old.authors ? (() => {
+          const nextAuthors = { ...old.authors };
+          delete nextAuthors[entry.id];
+          return nextAuthors;
+        })() : old.authors;
         return { ...old, records: old.records.filter(({ id }) => id !== entry.id), media, comments, authors };
       });
-      await Promise.allSettled(entry.media.map((id) => removeAsset(id, currentData.media[id])));
+      if (entry.media.length) {
+        await Promise.allSettled(entry.media.map((id) => removeAsset(id, currentData.media[id])));
+      }
       afterErase();
     }
 

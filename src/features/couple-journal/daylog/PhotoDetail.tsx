@@ -245,20 +245,16 @@ export function PhotoDetail({
   const [commentsEntryId, setCommentsEntryId] = useState<string | undefined>(startReply ? initialId : undefined);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
-  const [busy, setBusy] = useState(false);
   const [deletingEntry, setDeletingEntry] = useState<DaylogEntry>();
 
-  async function confirmEraseEntry() {
-    if (!deletingEntry || busy) return;
-    setBusy(true);
-    try {
-      await erase(deletingEntry);
-      setDeletingEntry(undefined);
-    } catch {
+  function confirmEraseEntry() {
+    if (!deletingEntry) return;
+    const target = deletingEntry;
+    setDeletingEntry(undefined);
+    setError('');
+    void erase(target).catch(() => {
       setError('게시물을 삭제할 수 없어요.');
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   const listHeader = useMemo(
@@ -315,9 +311,8 @@ export function PhotoDetail({
         fullHeight
         plainHeader
         scroll={false}
-        locked={busy}
       >
-        <PullToRefresh refreshing={refreshing} onRefresh={onRefresh} enabled={Boolean(onRefresh) && !busy}>
+        <PullToRefresh refreshing={refreshing} onRefresh={onRefresh} enabled={Boolean(onRefresh)}>
           {({ onScroll, scrollProps }) => (
             <FlatList
               data={orderedFeed}
@@ -352,8 +347,7 @@ export function PhotoDetail({
 
       {!!deletingEntry && (
         <DeleteEntryModal
-          busy={busy}
-          onConfirm={() => void confirmEraseEntry()}
+          onConfirm={confirmEraseEntry}
           onCancel={() => setDeletingEntry(undefined)}
         />
       )}

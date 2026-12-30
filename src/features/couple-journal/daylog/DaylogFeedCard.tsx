@@ -113,20 +113,25 @@ export const DaylogFeedCard = memo(function DaylogFeedCard({
   onDeleteEntry: (entry: DaylogEntry) => void;
   onFeedback: (text: string) => void;
 }) {
+  const { width: viewportWidth, height } = useLayout();
+  const estimatedWidth =
+    height < 700
+      ? Math.min(viewportWidth, Math.max(110, Math.floor(((height - 160) * 3) / 4)))
+      : Math.min(viewportWidth, 720);
   const [position, setPosition] = useState(Math.min(initialIndex, Math.max(0, entry.media.length - 1)));
   const [expanded, setExpanded] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [photoWidth, setPhotoWidth] = useState(0);
+  const [photoWidth, setPhotoWidth] = useState(() => (Platform.OS !== 'web' ? estimatedWidth : 0));
   const photoScroll = useRef<ScrollView>(null);
-  const { height } = useLayout();
 
-  const id = entry.media[position];
   const photoCount = entry.media.length;
+  const safePosition = photoCount > 0 ? Math.min(position, photoCount - 1) : 0;
+  const id = entry.media[safePosition];
   const nativePaging = Platform.OS !== 'web' && photoCount > 1;
   const isMine = authorIndex === active;
 
   function movePhoto(direction: number) {
-    const next = Math.min(photoCount - 1, Math.max(0, position + direction));
+    const next = Math.min(photoCount - 1, Math.max(0, safePosition + direction));
     if (nativePaging) photoScroll.current?.scrollTo({ x: next * photoWidth, animated: false });
     setPosition(next);
   }
@@ -181,7 +186,7 @@ export const DaylogFeedCard = memo(function DaylogFeedCard({
             if (!response.ok) throw new Error('download failed');
             const bytes = new Uint8Array(await response.arrayBuffer());
             const extension = (type.split('/')[1] || 'bin').replace(/[^a-z0-9]/gi, '');
-            const filename = `데이로그-${entry.date}-${position + 1}.${extension}`;
+            const filename = `데이로그-${entry.date}-${safePosition + 1}.${extension}`;
             const directory = await Directory.pickDirectoryAsync();
             const destination = directory.createFile(filename, type);
             try {
@@ -196,7 +201,7 @@ export const DaylogFeedCard = memo(function DaylogFeedCard({
         }
       }
       const extension = (type.split('/')[1] || 'bin').replace(/[^a-z0-9]/gi, '');
-      const filename = `데이로그-${entry.date}-${position + 1}.${extension}`;
+      const filename = `데이로그-${entry.date}-${safePosition + 1}.${extension}`;
       if (Platform.OS === 'web') {
         const link = document.createElement('a');
         link.href = uri;
@@ -284,7 +289,7 @@ export const DaylogFeedCard = memo(function DaylogFeedCard({
                   accessibilityLabel="게시물 편집"
                   onPress={() => {
                     setMoreOpen(false);
-                    onEditEntry(entry, position);
+                    onEditEntry(entry, safePosition);
                   }}
                   style={({ pressed }) => [styles.postMenuRow, pressed && ui.pressed]}
                 >
@@ -326,7 +331,16 @@ export const DaylogFeedCard = memo(function DaylogFeedCard({
 
       {!!id && (
         <View
-          onLayout={nativePaging ? ({ nativeEvent }) => setPhotoWidth(nativeEvent.layout.width) : undefined}
+          onLayout={
+            nativePaging
+              ? ({ nativeEvent }) => {
+                  const measured = Math.round(nativeEvent.layout.width);
+                  if (measured > 0) {
+                    setPhotoWidth((prev) => (Math.abs(prev - measured) > 1 ? measured : prev));
+                  }
+                }
+              : undefined
+          }
           style={
             height < 700
               ? { width: '100%', maxWidth: Math.max(110, Math.floor(((height - 160) * 3) / 4)), alignSelf: 'center' }
@@ -339,7 +353,7 @@ export const DaylogFeedCard = memo(function DaylogFeedCard({
               ids={entry.media}
               media={media}
               width={photoWidth}
-              position={position}
+              position={safePosition}
               onPage={setPosition}
               scrollRef={photoScroll}
             />
@@ -351,8 +365,8 @@ export const DaylogFeedCard = memo(function DaylogFeedCard({
               <ZoomablePhoto id={id} mime={media[id]} view frame3x4 />
             </View>
           )}
-          {position > 0 && <PhotoArrow onPress={() => movePhoto(-1)} />}
-          {position < photoCount - 1 && <PhotoArrow next onPress={() => movePhoto(1)} />}
+          {safePosition > 0 && <PhotoArrow onPress={() => movePhoto(-1)} />}
+          {safePosition < photoCount - 1 && <PhotoArrow next onPress={() => movePhoto(1)} />}
         </View>
       )}
 

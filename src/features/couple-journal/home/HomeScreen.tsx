@@ -316,7 +316,6 @@ export const HomeScreen = memo(function HomeScreen({
   const [deletingEntry, setDeletingEntry] = useState<DaylogEntry>();
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (scrollTopTick > 0) {
@@ -339,19 +338,15 @@ export const HomeScreen = memo(function HomeScreen({
     }
   }, [homeEditMode, homeDragging, onSetHomeEditMode]);
 
-  const confirmEraseEntry = useCallback(async () => {
-    if (!deletingEntry || busy) return;
-    setBusy(true);
+  const confirmEraseEntry = useCallback(() => {
+    if (!deletingEntry) return;
+    const target = deletingEntry;
+    setDeletingEntry(undefined);
     setError('');
-    try {
-      await onEraseRecord(deletingEntry);
-      setDeletingEntry(undefined);
-    } catch {
+    void onEraseRecord(target).catch(() => {
       setError('게시물을 삭제할 수 없어요.');
-    } finally {
-      setBusy(false);
-    }
-  }, [deletingEntry, busy, onEraseRecord]);
+    });
+  }, [deletingEntry, onEraseRecord]);
 
   const clearFeedback = useCallback(() => setFeedback(''), []);
   const clearError = useCallback(() => setError(''), []);
@@ -669,8 +664,7 @@ export const HomeScreen = memo(function HomeScreen({
       )}
       {!columns && !!deletingEntry && (
         <DeleteEntryModal
-          busy={busy}
-          onConfirm={() => void confirmEraseEntry()}
+          onConfirm={confirmEraseEntry}
           onCancel={() => setDeletingEntry(undefined)}
         />
       )}

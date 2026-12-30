@@ -180,7 +180,6 @@ export const HomeFeed = memo(function HomeFeed({
   const [deletingEntry, setDeletingEntry] = useState<DaylogEntry>();
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
   const [visibleCount, setVisibleCount] = useState(HOME_FEED_PAGE_SIZE);
   const sortTriggerRef = useRef<View>(null);
 
@@ -215,18 +214,14 @@ export const HomeFeed = memo(function HomeFeed({
     }
   }
 
-  async function confirmEraseEntry() {
-    if (!deletingEntry || busy) return;
-    setBusy(true);
+  function confirmEraseEntry() {
+    if (!deletingEntry) return;
+    const target = deletingEntry;
+    setDeletingEntry(undefined);
     setError('');
-    try {
-      await onEraseEntry(deletingEntry);
-      setDeletingEntry(undefined);
-    } catch {
+    void onEraseEntry(target).catch(() => {
       setError('게시물을 삭제할 수 없어요.');
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   return (
@@ -329,8 +324,7 @@ export const HomeFeed = memo(function HomeFeed({
 
       {!!deletingEntry && (
         <DeleteEntryModal
-          busy={busy}
-          onConfirm={() => void confirmEraseEntry()}
+          onConfirm={confirmEraseEntry}
           onCancel={() => setDeletingEntry(undefined)}
         />
       )}

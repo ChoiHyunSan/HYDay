@@ -246,10 +246,14 @@ function DraggableItem({
     };
   }, [index, isDragging, reducedMotion, useNative, wobble]);
 
-  const wobbleRotate = wobble.interpolate({
-    inputRange: [-1, 1],
-    outputRange: ['-1.2deg', '1.2deg'],
-  });
+  const wobbleRotate = useMemo(
+    () =>
+      wobble.interpolate({
+        inputRange: [-1, 1],
+        outputRange: ['-1.2deg', '1.2deg'],
+      }),
+    [wobble],
+  );
 
   const pan = useMemo(
     () =>
