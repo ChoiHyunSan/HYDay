@@ -1,5 +1,5 @@
 import { Search, X } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button, colors, fonts, IconButton, Sheet, touchTarget, ui } from '../../../shared/ui/ui';
 import { weekdayOf } from '../../../shared/domain/holidays';
@@ -22,7 +22,7 @@ export type SearchItem = {
   open: () => void;
 };
 
-export function JournalSearch({
+export const JournalSearch = memo(function JournalSearch({
   scope,
   items,
   history,
@@ -157,7 +157,7 @@ export function JournalSearch({
       ))}
     </Sheet>
   );
-}
+});
 
 const styles = StyleSheet.create({
   inputRow: {

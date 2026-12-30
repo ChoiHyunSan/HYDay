@@ -83,6 +83,24 @@ export type Catalog = {
 };
 
 const catalogCache: Partial<Record<AvatarKit, Catalog>> = {};
+const catalogIndexCache = new WeakMap<Catalog, Record<StudioSection, Map<string, Part>>>();
+
+function getCatalogIndex(catalog: Catalog): Record<StudioSection, Map<string, Part>> {
+  let index = catalogIndexCache.get(catalog);
+  if (!index) {
+    const built = {} as Record<StudioSection, Map<string, Part>>;
+    for (const [section] of studioSections) {
+      const map = new Map<string, Part>();
+      for (const part of catalog.groups[section]) {
+        map.set(part.id, part);
+      }
+      built[section] = map;
+    }
+    catalogIndexCache.set(catalog, built);
+    index = built;
+  }
+  return index;
+}
 
 export function setCatalogOverride(kit: AvatarKit, catalog: Catalog) {
   catalogCache[kit] = catalog;
@@ -114,8 +132,8 @@ export function studioDefault(avatar: number, kit: AvatarKit = avatar === 1 ? 'f
 
 function findPart(catalog: Catalog, section: StudioSection, selection: unknown): Part | undefined {
   if (selection == null || selection === '') return undefined;
-  const id = typeof selection === 'number' ? `${section}-${String(selection + 1).padStart(2, '0')}` : selection;
-  return catalog.groups[section].find((part) => part.id === id);
+  const id = typeof selection === 'number' ? `${section}-${String(selection + 1).padStart(2, '0')}` : String(selection);
+  return getCatalogIndex(catalog)[section].get(id);
 }
 
 function kitToAvatar(kit: AvatarKit): number {
@@ -173,17 +191,19 @@ export function isBaldActive(look: StudioAvatarLook): boolean {
 }
 
 export function getHiddenSections(look: StudioAvatarLook): Set<StudioSection> {
-  const { studio } = resolveStudioLook(look, 0);
+  const { kit, studio } = resolveStudioLook(look, 0);
+  const catalog = getCatalog(kit);
+  const accessory = findPart(catalog, 'accessory', studio.accessory);
   const hidden = new Set<StudioSection>();
-  if (isHairHiddenByHat(look)) {
+  if (accessory?.hideHair) {
     if (studio.bang) hidden.add('bang');
     if (studio.side) hidden.add('side');
   }
-  if (isOutfitActive(look)) {
+  if (findPart(catalog, 'outfit', studio.outfit)) {
     if (studio.top) hidden.add('top');
     if (studio.bottom) hidden.add('bottom');
   }
-  if (isMouthHiddenByAccessory(look)) {
+  if (accessory?.hideMouth) {
     if (studio.mouth) hidden.add('mouth');
   }
   return hidden;
@@ -225,16 +245,18 @@ export function applyPartSelection(
 }
 
 export function getHiddenStatusLines(look: StudioAvatarLook, label: string): string[] {
+  const { kit, studio } = resolveStudioLook(look, 0);
+  const catalog = getCatalog(kit);
+  const accessory = findPart(catalog, 'accessory', studio.accessory);
   const lines: string[] = [];
-  if (isHairHiddenByHat(look)) {
-    const { kit, studio } = resolveStudioLook(look, 0);
-    const hatName = findPart(getCatalog(kit), 'accessory', studio.accessory)?.label ?? '모자·특수헤어';
+  if (accessory?.hideHair) {
+    const hatName = accessory.label ?? '모자·특수헤어';
     lines.push(`${label} · ${hatName} 착용 중 · 앞머리·옆머리 잠시 숨김`);
   }
-  if (isOutfitActive(look)) {
+  if (findPart(catalog, 'outfit', studio.outfit)) {
     lines.push(`${label} · 전신 착용 중 · 상의·하의 잠시 숨김`);
   }
-  if (isMouthHiddenByAccessory(look)) {
+  if (accessory?.hideMouth) {
     lines.push(`${label} · 삐에로 코 착용 중 · 입 잠시 숨김`);
   }
   return lines;

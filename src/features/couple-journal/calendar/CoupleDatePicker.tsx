@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button, colors, Sheet, touchTarget, ui } from '../../../shared/ui/ui';
 
@@ -7,12 +7,17 @@ export const lastCalendarDate = '2100-12-31';
 const years = range(1900, 2100);
 const months = range(1, 12);
 const rowHeight = touchTarget;
+const getRowLayout = (_: ArrayLike<number> | null | undefined, index: number) => ({
+  index,
+  length: rowHeight,
+  offset: index * rowHeight,
+});
 
 function range(first: number, last: number) {
   return Array.from({ length: last - first + 1 }, (_, index) => first + index);
 }
 
-function ChoiceColumn({ unit, values, selected, onSelect }: {
+const ChoiceColumn = memo(function ChoiceColumn({ unit, values, selected, onSelect }: {
   unit: string; values: number[]; selected: number; onSelect: (value: number) => void;
 }) {
   return <View style={ui.grow}>
@@ -24,7 +29,7 @@ function ChoiceColumn({ unit, values, selected, onSelect }: {
       extraData={selected}
       keyExtractor={String}
       initialScrollIndex={Math.max(0, Math.min(values.length - 5, values.indexOf(selected) - 2))}
-      getItemLayout={(_, index) => ({ index, length: rowHeight, offset: index * rowHeight })}
+      getItemLayout={getRowLayout}
       nestedScrollEnabled
       renderItem={({ item }) => <Pressable accessibilityRole="radio" accessibilityLabel={item + unit}
         aria-checked={item === selected} accessibilityState={{ checked: item === selected }} onPress={() => onSelect(item)}
@@ -33,7 +38,7 @@ function ChoiceColumn({ unit, values, selected, onSelect }: {
       </Pressable>}
     />
   </View>;
-}
+});
 
 export function CoupleDatePicker({ title, date, close, choose, monthOnly = false, minimum = firstCalendarDate }: {
   title: string; date: string; close: () => void; choose: (date: string) => void; monthOnly?: boolean; minimum?: string;
@@ -44,10 +49,14 @@ export function CoupleDatePicker({ title, date, close, choose, monthOnly = false
   const [month, setMonth] = useState(() => Number(initial.slice(5, 7)));
   const [day, setDay] = useState(() => Number(initial.slice(8, 10)));
   const [minYear, minMonth, minDay] = lowerBound.split('-').map(Number);
-  const visibleMonths = year === minYear ? months.slice(minMonth - 1) : months;
+  const visibleYears = useMemo(() => years.slice(minYear - years[0]), [minYear]);
+  const visibleMonths = useMemo(() => (year === minYear ? months.slice(minMonth - 1) : months), [year, minYear, minMonth]);
   const visibleMonth = Math.max(month, visibleMonths[0]);
   const firstDay = year === minYear && visibleMonth === minMonth ? minDay : 1;
-  const days = range(firstDay, new Date(Date.UTC(year, visibleMonth, 0)).getUTCDate());
+  const days = useMemo(
+    () => range(firstDay, new Date(Date.UTC(year, visibleMonth, 0)).getUTCDate()),
+    [firstDay, year, visibleMonth],
+  );
   const visibleDay = Math.max(firstDay, Math.min(day, days[days.length - 1]));
   const value = [year, visibleMonth, monthOnly ? 1 : visibleDay].map((part) => String(part).padStart(2, '0')).join('-');
 
@@ -58,7 +67,7 @@ export function CoupleDatePicker({ title, date, close, choose, monthOnly = false
         {year}년 {visibleMonth}월{monthOnly ? '' : ` ${visibleDay}일`}
       </Text>
       <View accessibilityRole="radiogroup" style={styles.columns}>
-        <ChoiceColumn unit="년" values={years.slice(minYear - years[0])} selected={year} onSelect={setYear} />
+        <ChoiceColumn unit="년" values={visibleYears} selected={year} onSelect={setYear} />
         <ChoiceColumn key={visibleMonths[0]} unit="월" values={visibleMonths} selected={visibleMonth} onSelect={setMonth} />
         {!monthOnly && <ChoiceColumn key={`${year}-${visibleMonth}`} unit="일" values={days} selected={visibleDay} onSelect={setDay} />}
       </View>

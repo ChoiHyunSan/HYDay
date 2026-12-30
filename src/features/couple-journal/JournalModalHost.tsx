@@ -1,9 +1,9 @@
-import { memo } from 'react';
+import { memo, useCallback, useMemo } from 'react';
 import { reminderSupported, requestReminders } from '../../services/reminders/reminders';
 import type { DaylogEntry } from '../../shared/domain/model';
 import { AvatarDressing } from '../avatar/AvatarDressing';
 import { ScheduleEditor } from './calendar/ScheduleEditor';
-import { JournalSearch } from './shared/JournalSearch';
+import { JournalSearch, type SearchItem } from './shared/JournalSearch';
 import {
   BubbleEditor, NameEditor, PartnerInviteSheet, RelationshipEditor, SupportDraft,
 } from './shared/JournalSheets';
@@ -30,6 +30,9 @@ export type Panel =
   | 'colors'
   | 'partnerInvite'
   | 'help';
+
+const EMPTY_SEARCH_ITEMS: SearchItem[] = [];
+const EMPTY_HISTORY: string[] = [];
 
 export const JournalModalHost = memo(function JournalModalHost({
   data,
@@ -104,6 +107,59 @@ export const JournalModalHost = memo(function JournalModalHost({
   refreshing?: boolean;
   onRefresh?: () => void;
 }) {
+  const searchItems = useMemo<SearchItem[]>(() => {
+    if (!searchScope) return EMPTY_SEARCH_ITEMS;
+    if (searchScope === 'calendar') {
+      return [...data.schedules]
+        .sort((a, b) => b.date.localeCompare(a.date))
+        .map((item) => ({
+          ...item,
+          category: relativeOwner(item.owner),
+          color: item.owner === 3 ? (item.color ?? 3) : symbolColors[item.owner],
+          open: () => {
+            setSearchScope(undefined);
+            onFocusCalendarDate(item.date);
+          },
+        }));
+    }
+    return records.map((entry) => {
+      const author = data.authors[entry.id] ?? 0;
+      return {
+        id: entry.id,
+        date: entry.date,
+        note: entry.note,
+        location: entry.location,
+        category: relativeOwner(author),
+        color: symbolColors[author],
+        open: () => {
+          setSearchScope(undefined);
+          setViewing({ id: entry.id, index: 0 });
+        },
+      };
+    });
+  }, [
+    searchScope,
+    data.schedules,
+    data.authors,
+    records,
+    relativeOwner,
+    symbolColors,
+    setSearchScope,
+    onFocusCalendarDate,
+    setViewing,
+  ]);
+
+  const closeSearch = useCallback(() => setSearchScope(undefined), [setSearchScope]);
+  const saveSearchHistory = useCallback(
+    (terms: string[]) => {
+      if (!searchScope) return;
+      void update((old) => ({ ...old, searchHistory: { ...old.searchHistory, [searchScope]: terms } })).catch(() =>
+        onError('검색 기록을 저장할 수 없어요.'),
+      );
+    },
+    [searchScope, update, onError],
+  );
+
   if (!panel && !schedule && !viewing && !composing && !searchScope) {
     return null;
   }
@@ -244,42 +300,10 @@ export const JournalModalHost = memo(function JournalModalHost({
       {searchScope && (
         <JournalSearch
           scope={searchScope}
-          history={data.searchHistory?.[searchScope] ?? []}
-          saveHistory={(terms) => {
-            void update((old) => ({ ...old, searchHistory: { ...old.searchHistory, [searchScope]: terms } })).catch(() =>
-              onError('검색 기록을 저장할 수 없어요.'),
-            );
-          }}
-          close={() => setSearchScope(undefined)}
-          items={
-            searchScope === 'calendar'
-              ? [...data.schedules]
-                  .sort((a, b) => b.date.localeCompare(a.date))
-                  .map((item) => ({
-                    ...item,
-                    category: relativeOwner(item.owner),
-                    color: item.owner === 3 ? (item.color ?? 3) : symbolColors[item.owner],
-                    open: () => {
-                      setSearchScope(undefined);
-                      onFocusCalendarDate(item.date);
-                    },
-                  }))
-              : records.map((entry) => {
-                  const author = data.authors[entry.id] ?? 0;
-                  return {
-                    id: entry.id,
-                    date: entry.date,
-                    note: entry.note,
-                    location: entry.location,
-                    category: relativeOwner(author),
-                    color: symbolColors[author],
-                    open: () => {
-                      setSearchScope(undefined);
-                      setViewing({ id: entry.id, index: 0 });
-                    },
-                  };
-                })
-          }
+          history={data.searchHistory?.[searchScope] ?? EMPTY_HISTORY}
+          saveHistory={saveSearchHistory}
+          close={closeSearch}
+          items={searchItems}
         />
       )}
 
